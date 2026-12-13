@@ -1,8 +1,21 @@
 import { sectionGuidance } from '@/lib/sectionGuidance';
 import type { UhpabWritingContext } from '@/lib/uhpabWritingEngine';
-export default function SectionExplanation({ context }: {
-    context: UhpabWritingContext;
-}) {
-    const guide = sectionGuidance(context);
-    return <details className="mb-4 border-b pb-3 text-sm"><summary className="cursor-pointer font-medium">What belongs in this section?</summary><div className="mt-3 space-y-2 text-muted-foreground"><p>{guide.purpose}</p><p>{guide.length}</p><p>{guide.citationPolicy === 'none' ? 'No citations are expected here.' : guide.citationPolicy === 'evidence' ? 'Support factual claims with real sources.' : 'No citations are required by default. Cite only specific borrowed claims when needed.'}</p><p className="font-medium text-foreground">Example / guidance, not your study findings</p><p>{guide.example}</p></div></details>;
+
+type Props = { context: UhpabWritingContext } | { guide: ReturnType<typeof sectionGuidance> };
+
+export default function SectionExplanation(props: Props) {
+  const guide = 'context' in props ? sectionGuidance(props.context) : props.guide;
+  return (
+    <details className="mb-4 border-b pb-3 text-sm">
+      <summary className="cursor-pointer font-medium">What belongs in this section?</summary>
+      <div className="mt-2 max-w-2xl space-y-2 border-l-2 border-primary/40 pl-3 leading-6 text-muted-foreground">
+        {'context' in props && <p>{guide.purpose}</p>}
+        {guide.tense && <p>{guide.tense}</p>}
+        {guide.length && <p>Drafting guide · {guide.length}</p>}
+        {guide.citationPolicy === 'evidence' && <p>Support factual claims with sources you have read.{'guide' in props && ' Use Insert citation while editing.'}</p>}
+        {guide.citationPolicy === 'only-if-borrowed' && <p>Cite any ideas, definitions or methods you borrow.</p>}
+        <p className="text-foreground"><strong>Before you move on</strong> · {guide.check}</p>
+      </div>
+    </details>
+  );
 }

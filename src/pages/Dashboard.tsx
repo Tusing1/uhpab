@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Archive, BookOpen, Check, FileSearch, FileText, HelpCircle, Lightbulb, PenLine, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Archive, BookOpen, FileSearch, FileText, HelpCircle, Lightbulb, PenLine, Plus } from 'lucide-react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -8,7 +8,9 @@ import { WorkspacePage } from '@/components/workspace/WorkspacePage';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProjects } from '@/contexts/ProjectContext';
 import { listAnalysisRecords, type StoredAnalysisRecord } from '@/lib/documentAnalysisStore';
+import { savedWritingSection } from '@/lib/projectSectionNavigation';
 import type { Project } from '@/types';
+import { savedMarkingSummary } from '@/lib/markingPresentation';
 
 const projectProgress = (project: Project) => {
   const values = Object.values(project.progress || {}).filter((value): value is number =>
@@ -26,7 +28,7 @@ const dateLabel = (value: string) => {
 const Dashboard = () => {
   const { user } = useAuth();
   const { projects, isLoading } = useProjects();
-  const navigate = useNavigate();
+
   const [checks, setChecks] = useState<StoredAnalysisRecord[]>([]);
   const [checksLoading, setChecksLoading] = useState(true);
   const [checksError, setChecksError] = useState(false);
@@ -59,66 +61,39 @@ const Dashboard = () => {
       ? { label: 'Start my proposal', route: '/projects/new?type=proposal' }
       : { label: 'Find my research topic', route: '/research-topic-generator' };
 
-  const openNextAction = () => navigate(nextAction.route, !activeProject && hasTopic
-    ? { state: { prefillTitle: user?.researchTopic } } : undefined);
-  const currentStage = activeProject ? completed ? 2 : 1 : hasTopic ? 1 : 0;
-  const journey = [
-    { title: activeProject || hasTopic ? 'Your topic' : 'Find your topic', detail: activeProject || hasTopic ? 'Topic saved' : 'Start with an idea', route: activeProject ? `/projects/${activeProject.id}` : hasTopic ? '/projects/new?type=proposal' : '/research-topic-generator' },
-    { title: 'Write your research', detail: activeProject ? `${activeProject.type === 'report' ? 'Report' : 'Proposal'} workspace` : 'Build your proposal', route: activeProject ? `/projects/${activeProject.id}/edit` : '/projects/new?type=proposal' },
-    { title: 'Check and revise', detail: 'Before submission', route: '/document-analysis' },
-  ];
+  const otherProjects = sortedProjects.filter(project => project.id !== activeProject?.id);
+  const resumeLabel = activeProject && !completed
+    ? savedWritingSection(activeProject.type, activeProject.chapters?._activeWritingStep)
+    : null;
 
   return (
     <DashboardLayout>
-      <WorkspacePage className="research-dashboard space-y-7 sm:space-y-8">
-        <header className="research-arrive flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Your research workspace</p>
-            <h1 className="text-2xl font-semibold sm:text-3xl">My research</h1>
-            <p className="mt-2 text-sm text-muted-foreground">A clear path from your first idea to your final submission.</p>
-          </div>
+      <WorkspacePage className="research-dashboard space-y-5 sm:space-y-6">
+        <header className="research-arrive flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold sm:text-3xl">My research</h1>
           <Button variant="ghost" size="sm" asChild className="gap-2">
             <Link to="/getting-started"><HelpCircle size={16} />Start here</Link>
           </Button>
         </header>
 
-        <nav aria-label="Your research journey" className="research-arrive research-arrive-later">
-          <ol className="research-journey grid grid-cols-3 gap-2 sm:gap-5">
-            {journey.map((step, index) => (
-              <li key={step.title} aria-current={!isLoading && currentStage === index ? 'step' : undefined} className="min-w-0">
-                <Link to={step.route} state={index < 2 && !activeProject && hasTopic ? { prefillTitle: user?.researchTopic } : undefined} className="journey-step group block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-stage={isLoading ? 'future' : index < currentStage ? 'done' : index === currentStage ? 'current' : 'future'}>
-                  <div className="journey-track flex items-center gap-2 pb-2.5">
-                    <span className="journey-number flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:h-8 sm:w-8">
-                      {!isLoading && index < currentStage ? <Check size={15} aria-label="Completed step" /> : `0${index + 1}`}
-                    </span>
-                    <span className="journey-line h-px flex-1" aria-hidden="true" />
-                  </div>
-                  <span className="block text-xs font-semibold leading-5 group-hover:text-primary sm:text-sm">{step.title}</span>
-                  <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{step.detail}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </nav>
-
-        <section aria-labelledby="next-step-heading" className="research-next-step research-arrive research-arrive-later relative border-y px-4 py-6 sm:px-6 sm:py-7">
+        <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="research-next-step research-arrive research-arrive-later relative border-y px-4 py-6 sm:px-6 sm:py-7">
           {isLoading ? (
             <div role="status" className="min-h-40 animate-pulse motion-reduce:animate-none">
               <p className="text-sm text-muted-foreground">Loading your research...</p>
             </div>
           ) : (
-            <div className="grid min-h-44 gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-[minmax(0,1fr)_190px]">
+            <div className={activeProject ? "min-w-0" : "grid gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-[minmax(0,1fr)_190px]"}>
               <div className="min-w-0">
                 <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase text-teal-800 dark:text-teal-200">
                   {activeProject ? <PenLine size={15} /> : <Lightbulb size={15} />}
-                  {activeProject ? completed ? 'Your latest project' : 'Continue your research' : 'Your next step'}
+                  {activeProject ? completed ? 'Your latest project' : 'In progress' : 'Your next step'}
                 </p>
-                <h2 id="next-step-heading" className="max-w-2xl break-words text-xl font-semibold leading-snug sm:text-2xl">
+                <h2 id="next-step-heading" className="max-w-3xl break-words text-lg font-semibold leading-snug sm:text-xl">
                   {activeProject ? activeProject.title : hasTopic ? 'Your topic is ready. Start your proposal.' : 'A good research project starts with a topic.'}
                 </h2>
                 {activeProject ? (
                   <div className="mt-4 max-w-md">
-                    <div className="mb-2 flex justify-between gap-3 text-xs text-muted-foreground">
+                    <div className="mb-2 flex flex-wrap justify-between gap-3 text-xs text-muted-foreground">
                       <span className="capitalize">{activeProject.type} - Updated {dateLabel(activeProject.updatedAt)}</span>
                       <span>{projectProgress(activeProject)}% complete</span>
                     </div>
@@ -129,38 +104,33 @@ const Dashboard = () => {
                     {hasTopic ? user?.researchTopic : 'Choose a health issue, who you want to study and where the study will take place.'}
                   </p>
                 )}
-                <div className="mt-5 flex flex-col items-stretch gap-1 sm:items-start">
-                <Button onClick={openNextAction} className="research-primary min-h-11 gap-2 shadow-sm">
+                {resumeLabel && <p className="mt-4 break-words text-sm">Resume at <strong>{resumeLabel}</strong></p>}
+                <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                <Button asChild className="research-primary min-h-11 gap-2 shadow-sm">
+                  <Link to={nextAction.route} state={!activeProject && hasTopic ? { prefillTitle: user?.researchTopic } : undefined}>
                   {activeProject ? <PenLine size={17} /> : hasTopic ? <Plus size={17} /> : <Lightbulb size={17} />}
-                  {nextAction.label}<ArrowRight size={16} />
+                  {nextAction.label}<ArrowRight size={16} /></Link>
                 </Button>
+                {activeProject && !completed && <Button asChild variant="ghost"><Link to={`/projects/${activeProject.id}`}>Project overview</Link></Button>}
                 {!activeProject && !hasTopic && (
                   <Button variant="ghost" size="sm" asChild><Link to="/projects/new?type=proposal">I already have a topic</Link></Button>
                 )}
                 </div>
               </div>
-              <div className="pointer-events-none hidden justify-self-end sm:block" aria-hidden="true">
-                {activeProject ? (
-                  <div className="research-paper relative flex aspect-[210/270] w-32 flex-col border bg-white p-4 text-center text-zinc-800 shadow-md lg:w-36">
-                    <span className="mb-4 text-[9px] font-semibold uppercase text-teal-700">Research {activeProject.type}</span>
-                    <span className="line-clamp-6 break-words font-serif text-xs font-bold uppercase leading-5">{activeProject.title}</span>
-                    <span className="mt-auto pt-3 font-serif text-[10px]">UHPAB</span>
-                  </div>
-                ) : <img src="/research-notebook.webp" alt="" width={1536} height={1024} className="h-auto w-40 object-contain lg:w-52" decoding="async" />}
-              </div>
+              {!activeProject && <img src="/research-notebook.webp" alt="" width={1536} height={1024} className="hidden h-auto w-40 justify-self-end object-contain sm:block lg:w-52" decoding="async" />}
             </div>
           )}
         </section>
 
         <section aria-label="Research tasks" className="research-arrive research-arrive-last grid gap-3 sm:grid-cols-2">
-          <Link to="/document-analysis" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+          <Link to="/document-analysis" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><FileSearch size={21} /></span>
-            <div className="min-w-0 flex-1"><h2 className="font-semibold">Check my document</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Upload an existing proposal or report for practice marking and corrections.</p></div>
+            <div className="min-w-0 flex-1"><h2 className="font-semibold">Check my document</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Upload a draft for practice marking and corrections.</p></div>
             <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
           </Link>
-          <Link to="/guidelines" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+          <Link to="/guidelines" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><BookOpen size={21} /></span>
-            <div className="min-w-0 flex-1"><h2 className="font-semibold">Read the UHPAB guidelines</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Find the required sections, order and document formatting.</p></div>
+            <div className="min-w-0 flex-1"><h2 className="font-semibold">UHPAB guidelines</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Check section order and formatting.</p></div>
             <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
           </Link>
         </section>
@@ -168,12 +138,12 @@ const Dashboard = () => {
         <div className="research-arrive research-arrive-last grid min-w-0 gap-8 lg:grid-cols-2 lg:gap-10">
         <section aria-labelledby="projects-heading" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="projects-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-teal-600" aria-hidden="true" />Recent projects</h2>
+            <h2 id="projects-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-teal-600" aria-hidden="true" />{activeProject ? 'Other projects' : 'Projects'}</h2>
             <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects">All projects<ArrowRight size={15} /></Link></Button>
           </div>
-          {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : sortedProjects.length ? (
+          {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : otherProjects.length ? (
             <ul className="divide-y border-y">
-              {sortedProjects.slice(0, 3).map((project) => (
+              {otherProjects.slice(0, 3).map((project) => (
                 <li key={project.id}>
                   <Link to={`/projects/${project.id}`} className="flex min-h-20 items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <FileText size={19} className="shrink-0 text-muted-foreground" />
@@ -183,7 +153,7 @@ const Dashboard = () => {
                 </li>
               ))}
             </ul>
-          ) : <div className="research-empty border-y py-7"><FileText size={25} className="mb-3 text-muted-foreground/60" aria-hidden="true" /><p className="mb-1 text-sm font-medium">Room for your next idea</p><p className="max-w-xs text-sm leading-6 text-muted-foreground">Your projects will appear here once you start a proposal or report.</p></div>}
+          ) : <p className="border-t pt-3 text-sm text-muted-foreground">{activeProject ? "Your only project is shown above." : "Your first project will appear here."}</p>}
           {sortedProjects.length > 0 && <Button variant="outline" size="sm" asChild className="mt-4 gap-2"><Link to="/projects/new"><Plus size={15} />New project</Link></Button>}
         </section>
 
@@ -199,12 +169,12 @@ const Dashboard = () => {
               {checks.map((check) => (
                 <li key={check.id}><Link to="/document-analysis" state={{ documentAnalysisRecordId: check.id }} className="flex min-h-20 items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <FileSearch size={19} className="shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-medium">{check.fileName}</h3><p className="mt-1 text-xs text-muted-foreground">{check.result.rubricScore ? `${check.result.rubricScore.awarded}/${check.result.rubricScore.total} practice marks` : 'Structure check'} - {dateLabel(check.updatedAt)}</p></div>
+                  <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-medium">{check.fileName}</h3><p className="mt-1 text-xs text-muted-foreground">{savedMarkingSummary(check.result.rubricScore).primary} - {dateLabel(check.updatedAt)}</p></div>
                   <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
                 </Link></li>
               ))}
             </ul>
-          ) : <div className="research-empty border-y py-7"><FileSearch size={25} className="mb-3 text-muted-foreground/60" aria-hidden="true" /><p className="mb-1 text-sm font-medium">Your feedback, kept together</p><p className="max-w-xs text-sm leading-6 text-muted-foreground">No saved checks yet. Completed document checks will appear here.</p></div>}
+          ) : <p className="border-t pt-3 text-sm text-muted-foreground">Completed document checks will appear here.</p>}
         </section>
         </div>
       </WorkspacePage>

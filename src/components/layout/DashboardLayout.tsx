@@ -22,7 +22,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Presentation,
-  MessageSquareWarning
+  MessageSquareWarning,
+  PenLine,
+  Sparkles,
+  Highlighter,
+  ClipboardCheck
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useReportProblem } from '@/contexts/feedbackContextValue';
@@ -31,6 +35,10 @@ import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/brand/BrandLogo';
+import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
+import { PreparedDownloadRegion } from './PreparedDownloadRegion';
+import { observeCssHeight } from '@/lib/measuredCssHeight';
+import { isWorkspaceNavActive, workspaceBackRoute, workspaceBreadcrumbs, workspaceNavigation, type WorkspaceRole, type WorkspaceNavIcon } from '@/lib/workspaceNavigation';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   applyFontSizePreference,
@@ -47,16 +55,20 @@ interface NavItemProps {
   label: string;
   badge?: string;
   active?: boolean;
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
   desktopCollapsed?: boolean;
 }
 
-type NavItemConfig = Pick<NavItemProps, "to" | "icon" | "label" | "badge">;
-
-interface NavGroupConfig {
-  label: string;
-  items: NavItemConfig[];
-}
+const navigationIcons: Record<WorkspaceNavIcon, React.ReactNode> = {
+  home: <LayoutDashboard size={18}/>, projects: <FileText size={18}/>,
+  topic: <Lightbulb size={18}/>, chapters: <BookOpen size={18}/>,
+  document: <FileSearch size={18}/>, writing: <PenLine size={18}/>,
+  wording: <Sparkles size={18}/>, sources: <Highlighter size={18}/>,
+  slides: <Presentation size={18}/>, guidelines: <BookOpen size={18}/>,
+  marking: <ClipboardCheck size={18}/>, help: <HelpCircle size={18}/>,
+  feedback: <MessageSquareWarning size={18}/>, school: <GraduationCap size={18}/>,
+  supervisor: <UserCheck size={18}/>, students: <GraduationCap size={18}/>,
+};
 
 const NavItem: React.FC<NavItemProps> = ({
   to,
@@ -71,7 +83,7 @@ const NavItem: React.FC<NavItemProps> = ({
     <Link
       to={to}
       className={cn(
-        "relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-[background-color,color,padding,gap] duration-200 ease-out motion-reduce:transition-none",
+        "relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none",
         desktopCollapsed && "lg:justify-center lg:gap-0 lg:px-2",
         active
           ? "bg-primary/[0.07] text-primary before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-r before:bg-primary"
@@ -82,13 +94,13 @@ const NavItem: React.FC<NavItemProps> = ({
       aria-current={active ? "page" : undefined}
       title={desktopCollapsed ? label : undefined}
     >
-      <span className={cn("shrink-0 transition-transform duration-200 ease-out", desktopCollapsed && "lg:scale-105")}>
+      <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden="true">
         {icon}
       </span>
       <span
         className={cn(
-          "truncate transition-[opacity,transform,width] duration-150 ease-out",
-          desktopCollapsed && "lg:w-0 lg:translate-x-1 lg:opacity-0"
+          "min-w-0 truncate",
+          desktopCollapsed && "lg:hidden"
         )}
       >
         {label}
@@ -111,37 +123,6 @@ interface DashboardLayoutProps {
 
 const NAVIGATION_STACK_KEY = 'uhpab:navigation-stack';
 let inMemoryNavigationStack: string[] = [];
-
-const getPageLabel = (pathname: string) => {
-  if (pathname.startsWith('/projects/new')) return 'Create project';
-  if (pathname.startsWith('/projects')) return 'My research work';
-  if (pathname.startsWith('/supervisor-students/')) return 'Student review';
-  if (pathname.startsWith('/student-workspace')) return 'Student workspace';
-
-  const labels: Record<string, string> = {
-    '/dashboard': 'My research',
-    '/getting-started': 'Start here',
-    '/review-history': 'My research work',
-    '/school-dashboard': 'School workspace',
-    '/student-workspace': 'Student workspace',
-    '/supervisor-dashboard': 'Supervisor workspace',
-    '/supervisor-students': 'Assigned students',
-    '/guidelines': 'UHPAB guidelines',
-    '/marking-guide': 'Marking guide',
-    '/document-analysis': 'Check my document',
-    '/defence-slides': 'Defence slides',
-    '/content-improvement': 'Improve my writing',
-    '/humanizer': 'Polish wording',
-    '/plagiarism-checker': 'Check originality',
-    '/research-topic-generator': 'Find a topic',
-    '/chapter-work': 'Work on a chapter',
-    '/premium': 'Premium',
-    '/settings': 'Settings',
-    '/feedback': 'Feedback and support',
-  };
-
-  return labels[pathname] || (pathname.startsWith('/chapter-work/') ? 'Work on a chapter' : 'UHPAB Research');
-};
 
 const readNavigationStack = () => {
   if (inMemoryNavigationStack.length > 0) return inMemoryNavigationStack;
@@ -180,22 +161,6 @@ const getSameOriginReferrerRoute = (currentRoute: string) => {
   }
 };
 
-const getFallbackBackRoute = (pathname: string) => {
-  if (pathname === '/dashboard') return null;
-  if (pathname === '/supervisor-dashboard') return null;
-  if (pathname === '/student-workspace') return null;
-  if (pathname.startsWith('/supervisor-students/')) return '/supervisor-students';
-  if (pathname === '/supervisor-students') return '/supervisor-dashboard';
-  if (pathname === '/projects/new') return '/projects';
-  if (pathname === '/projects') return '/dashboard';
-
-  const projectEditMatch = pathname.match(/^\/projects\/([^/]+)\/edit$/);
-  if (projectEditMatch) return `/projects/${projectEditMatch[1]}`;
-  if (pathname.startsWith('/projects/')) return '/projects';
-
-  return '/dashboard';
-};
-
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const { user, logout, isPremium, isSchoolAdmin, isSchoolSupervisor, isSchoolStudent } = useAuth();
   const navigate = useNavigate();
@@ -203,6 +168,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const reportProblem = useReportProblem();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (headerRef.current && contentRef.current) return observeCssHeight(headerRef.current, contentRef.current, '--workspace-header-height');
+  }, []);
   const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(
     () => getSidebarDefaultPreference() === "compact"
   );
@@ -213,7 +183,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const schoolSupervisor = isSchoolSupervisor();
   const schoolStudent = isSchoolStudent();
   const schoolStaff = schoolAdmin || schoolSupervisor || schoolStudent;
-  const homeRoute = schoolAdmin ? "/school-dashboard" : schoolSupervisor ? "/supervisor-dashboard" : schoolStudent ? "/student-workspace" : "/dashboard";
+  const workspaceRole: WorkspaceRole = schoolAdmin ? 'school-admin' : schoolSupervisor ? 'school-supervisor' : schoolStudent ? 'school-student' : 'researcher';
+  const navigation = workspaceNavigation(workspaceRole);
+  const homeRoute = navigation.home.to;
 
   const handleLogout = async () => {
     try {
@@ -222,7 +194,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       navigate('/login');
     } catch (error) {
       console.error("Logout error:", error);
-      toast.error("Failed to log out. Please try again.");
+      toast.error(error instanceof Error ? error.message : "Sign-out could not be confirmed. Reconnect before sharing this device.");
     }
   };
 
@@ -230,15 +202,25 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     setIsSidebarOpen(false);
   };
 
+
+  useEffect(() => {
+    if (!location.hash) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname, location.hash]);
+
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
+    const content = contentRef.current;
     const sync = () => {
       sidebarRef.current?.toggleAttribute('inert', !desktop.matches && !isSidebarOpen);
+      content?.toggleAttribute('inert', !desktop.matches && isSidebarOpen);
       if (desktop.matches && isSidebarOpen) setIsSidebarOpen(false);
     };
     sync();
     desktop.addEventListener('change', sync);
-    return () => desktop.removeEventListener('change', sync);
+    return () => {
+      desktop.removeEventListener('change', sync);
+      content?.removeAttribute('inert');
+    };
   }, [isSidebarOpen]);
 
   useEffect(() => {
@@ -246,11 +228,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     const previousFocus = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusable = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') || [])
+    const focusable = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), summary') || [])
       .filter((element) => element.getClientRects().length > 0);
     focusable()[0]?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"]')) return;
       if (event.key === 'Escape') setIsSidebarOpen(false);
       if (event.key !== 'Tab') return;
       const items = focusable();
@@ -270,13 +253,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   useEffect(() => {
     const stack = readNavigationStack();
     const referrerBackRoute = getSameOriginReferrerRoute(routeKey);
-    const fallbackBackRoute = getFallbackBackRoute(location.pathname);
-    const resolvedFallbackBackRoute =
-      schoolStaff && fallbackBackRoute === "/dashboard"
-        ? location.pathname === homeRoute
-          ? null
-          : homeRoute
-        : fallbackBackRoute;
+    const fallbackBackRoute = workspaceBackRoute(location.pathname, location.search, workspaceRole);
     const last = stack[stack.length - 1];
     let nextStack = stack;
 
@@ -290,8 +267,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     }
 
     writeNavigationStack(nextStack);
-    setCanGoBack(nextStack.length > 1 || Boolean(referrerBackRoute) || Boolean(resolvedFallbackBackRoute));
-  }, [homeRoute, location.pathname, routeKey, schoolStaff]);
+    setCanGoBack(nextStack.length > 1 || Boolean(referrerBackRoute) || Boolean(fallbackBackRoute));
+  }, [location.pathname, location.search, routeKey, workspaceRole]);
 
   useEffect(() => {
     const syncPreferences = (event?: Event) => {
@@ -346,25 +323,18 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       return;
     }
 
-    const fallbackBackRoute = getFallbackBackRoute(location.pathname);
-    const resolvedFallbackBackRoute =
-      schoolStaff && fallbackBackRoute === "/dashboard"
-        ? location.pathname === homeRoute
-          ? null
-          : homeRoute
-        : fallbackBackRoute;
-    if (resolvedFallbackBackRoute) {
-      writeNavigationStack([resolvedFallbackBackRoute]);
-      setCanGoBack(resolvedFallbackBackRoute !== homeRoute);
+    const fallbackBackRoute = workspaceBackRoute(location.pathname, location.search, workspaceRole);
+    if (fallbackBackRoute) {
+      writeNavigationStack([fallbackBackRoute]);
+      setCanGoBack(fallbackBackRoute !== homeRoute);
       closeMobileSidebar();
-      navigate(resolvedFallbackBackRoute);
+      navigate(fallbackBackRoute);
     }
   };
 
-  const pageLabel = getPageLabel(location.pathname);
+  const breadcrumbs = workspaceBreadcrumbs(location.pathname, location.search, workspaceRole);
   const showPrimaryAction = schoolStaff && location.pathname !== homeRoute;
   const primaryActionLabel = schoolAdmin ? "School workspace" : schoolSupervisor ? "Supervisor workspace" : schoolStudent ? "Student workspace" : "Create project";
-  const primaryActionShortLabel = schoolAdmin ? "School" : schoolSupervisor ? "Review" : schoolStudent ? "Work" : "Create";
   const primaryActionRoute = schoolStaff ? homeRoute : "/projects/new";
   const planLabel = schoolAdmin ? "School plan" : schoolSupervisor ? "Supervisor" : schoolStudent ? "Student" : isPremium() ? "Premium" : "Free";
   const visibleUserName = privacyMode ? "Private workspace" : user?.name;
@@ -381,52 +351,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       .toUpperCase() ||
     user?.email?.slice(0, 2).toUpperCase() ||
     "UR";
-  const isNavActive = (to: string) => location.pathname === to ||
-    (to === '/chapter-work' && location.pathname.startsWith('/chapter-work/')) ||
-    (to === '/dashboard' && (location.pathname.startsWith('/projects') || location.pathname === '/review-history')) ||
-    (to === '/projects' && location.pathname.startsWith('/projects'));
-  const navGroups: NavGroupConfig[] = [
-    {
-      label: schoolAdmin ? "School" : schoolSupervisor ? "Supervision" : schoolStudent ? "Student" : "Research",
-      items: schoolAdmin
-        ? [
-            { to: '/school-dashboard', icon: <GraduationCap size={18} />, label: 'School workspace' },
-          ]
-        : schoolSupervisor
-          ? [
-              { to: '/supervisor-dashboard', icon: <UserCheck size={18} />, label: 'Supervisor workspace' },
-              { to: '/supervisor-students', icon: <GraduationCap size={18} />, label: 'Assigned students' },
-            ]
-          : schoolStudent
-            ? [
-                { to: '/student-workspace', icon: <FileCheck2 size={18} />, label: 'Student workspace' },
-                { to: '/projects', icon: <FileText size={18} />, label: 'My research work' },
-              ]
-        : [
-            { to: '/dashboard', icon: <LayoutDashboard size={18} />, label: 'My research' },
-          ],
-    },
-    {
-      label: "Work",
-      items: [
-        { to: '/research-topic-generator', icon: <Lightbulb size={18} />, label: 'Find a topic' },
-        { to: '/chapter-work', icon: <BookOpen size={18} />, label: 'Work on a chapter' },
-        { to: '/document-analysis', icon: <FileSearch size={18} />, label: 'Check my document' },
-        { to: '/defence-slides', icon: <Presentation size={18} />, label: 'Defence slides' },
-      ],
-    },
-    {
-      label: "Help",
-      items: [
-        { to: '/guidelines', icon: <BookOpen size={18} />, label: 'UHPAB guidelines' },
-        { to: '/getting-started', icon: <HelpCircle size={18} />, label: 'Start here' },
-        { to: '/feedback', icon: <MessageSquareWarning size={18} />, label: 'Feedback and support' },
-      ],
-    },
-  ];
+  const isNavActive = (to: string) => isWorkspaceNavActive(to, location.pathname);
 
   return (
-    <div className={cn("study-surface flex min-h-screen", location.pathname === '/dashboard' && 'research-dashboard-shell')}>
+    <div className={cn("study-surface workspace-shell flex min-h-screen", location.pathname === '/dashboard' && 'research-dashboard-shell')}
+      style={{ '--workspace-nav-width': isDesktopSidebarCollapsed ? '4.75rem' : '17rem' } as React.CSSProperties}>
+      <a href="#workspace-main" className="sr-only fixed left-4 top-3 z-[60] rounded-md bg-card p-3 text-sm font-medium shadow-md focus:not-sr-only" onClick={() => document.getElementById('workspace-main')?.focus()}>Skip to workspace</a>
       {/* Backdrop overlay */}
       {isSidebarOpen && (
         <button
@@ -438,17 +368,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       )}
       
       {/* Sidebar */}
-      <aside ref={sidebarRef} aria-label="Research sidebar"
+      <aside id="workspace-navigation" ref={sidebarRef} aria-label="Workspace navigation" role={isSidebarOpen ? 'dialog' : undefined} aria-modal={isSidebarOpen ? true : undefined}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 h-dvh w-72 shrink-0 transform overflow-hidden border-r bg-card shadow-xl transition-[transform,width,border-color] duration-300 motion-reduce:transition-none [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] lg:sticky lg:top-0 lg:z-20 lg:translate-x-0 lg:shadow-none",
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-          isDesktopSidebarCollapsed ? "lg:w-20" : "lg:w-72"
+          "fixed inset-y-0 left-0 z-50 h-dvh w-72 max-w-[calc(100vw-3rem)] shrink-0 overflow-hidden border-r bg-card shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:z-20 lg:visible lg:w-[var(--workspace-nav-width)] lg:max-w-none lg:translate-x-0 lg:shadow-none lg:transition-none",
+          isSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         )}
       >
         <div className={cn(
           "flex h-full w-full flex-col"
         )}>
-          <div className={cn("flex min-h-20 items-center justify-between border-b border-border/60 px-5 py-4", isDesktopSidebarCollapsed && "lg:justify-center lg:px-3")}>
+          <div className={cn("flex min-h-16 items-center justify-between border-b border-border/60 px-5 py-3", isDesktopSidebarCollapsed && "lg:justify-center lg:px-3")}>
             <div
               className="min-w-0"
               title="UHPAB Study"
@@ -459,8 +388,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                 title="UHPAB Study"
                 markClassName="h-9 w-9"
                 textClassName={cn(
-                  "transition-[opacity,transform,width] duration-150 ease-out",
-                  isDesktopSidebarCollapsed && "lg:w-0 lg:translate-x-1 lg:opacity-0"
+                  isDesktopSidebarCollapsed && "lg:hidden"
                 )}
               />
             </div>
@@ -470,31 +398,41 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
           </div>
           
           <nav aria-label="Main navigation" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {navGroups.map((group, groupIndex) => (
-              <div key={group.label}>
-                {groupIndex > 0 && <Separator className="my-3" />}
-                <p className={cn(
-                  "px-3 pb-2 text-[11px] font-semibold uppercase text-muted-foreground transition-[opacity,height,padding] duration-150 ease-out",
-                  isDesktopSidebarCollapsed && "lg:h-0 lg:overflow-hidden lg:p-0 lg:opacity-0"
-                )}>
-                  {group.label}
-                </p>
+            {navigation.groups.map((group, groupIndex) => {
+              const optional = group.items.some(item => item.icon === 'guidelines' || item.icon === 'help');
+              const current = group.items.some(item => isNavActive(item.to));
+              const links = (
                 <div className="space-y-1">
                   {group.items.map((item) => (
                     <NavItem
                       key={item.to}
                       to={item.to}
-                      icon={item.icon}
+                      icon={navigationIcons[item.icon]}
                       label={item.label}
-                      badge={item.badge}
                       active={isNavActive(item.to)}
                       onClick={closeMobileSidebar}
                       desktopCollapsed={isDesktopSidebarCollapsed}
                     />
                   ))}
                 </div>
-              </div>
-            ))}
+              );
+              return (
+                <div key={group.label}>
+                  {groupIndex > 0 && <Separator className="my-2" />}
+                  {optional && (!isDesktopSidebarCollapsed || isSidebarOpen) ? (
+                    <details key={String(current)} open={current}>
+                      <summary className="min-h-11 cursor-pointer rounded-md px-3 py-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">{group.label}</summary>
+                      {links}
+                    </details>
+                  ) : (
+                    <>
+                      <p className={cn("px-3 pb-1 text-xs font-medium text-muted-foreground", isDesktopSidebarCollapsed && "lg:hidden")}>{group.label}</p>
+                      {links}
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </nav>
           
           <div className="shrink-0 space-y-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -524,10 +462,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       </aside>
       
       {/* Main content */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div ref={contentRef} className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-xl">
-          <div className="container flex min-h-14 items-center gap-3 py-2">
+        <header ref={headerRef} className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-xl">
+          <div className="container flex min-h-16 items-center gap-2 py-2 sm:gap-3">
             <Button 
               variant="ghost" 
               size="icon" 
@@ -535,6 +473,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               onClick={() => setIsSidebarOpen(true)}
               aria-label="Open mobile navigation"
               title="Open mobile navigation"
+              aria-expanded={isSidebarOpen}
+              aria-controls="workspace-navigation"
             >
               <Menu size={20} />
             </Button>
@@ -546,6 +486,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               aria-label={isDesktopSidebarCollapsed ? "Open navigation" : "Collapse navigation"}
               title={isDesktopSidebarCollapsed ? "Open navigation" : "Collapse navigation"}
               aria-expanded={!isDesktopSidebarCollapsed}
+              aria-controls="workspace-navigation"
             >
               {isDesktopSidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
             </Button>
@@ -553,7 +494,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+                className="min-h-11 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground sm:min-h-9"
                 onClick={handleGoBack}
                 aria-label="Go back to previous page"
                 title="Go back"
@@ -563,42 +504,29 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               </Button>
             )}
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Link to={homeRoute} className="hidden text-xs font-medium text-muted-foreground hover:text-foreground sm:inline">
-                  UHPAB Study
-                </Link>
-                <span className="hidden text-muted-foreground/40 sm:inline">/</span>
-                <p className="truncate text-sm font-semibold sm:text-base">{pageLabel}</p>
-              </div>
-              {schoolStaff && <p className="hidden text-xs text-muted-foreground md:block">
-                {schoolAdmin
-                  ? "School workspace: candidates, cohorts, supervisors, assignments, and submissions."
-                  : schoolSupervisor
-                    ? "Supervisor workspace: assigned candidates, review decisions, comments, and submissions."
-                    : schoolStudent
-                      ? "Student workspace: assignments, submissions, correction requests, and supervisor responses."
-                  : "Your research workspace: roadmap, document checks, writing help, and UHPAB guidance."}
-              </p>}
+            <div className="min-w-0 flex-1">
+              <WorkspaceBreadcrumbs items={breadcrumbs}/>
             </div>
             
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <Button variant="ghost" size="icon" className="shrink-0" onClick={() => reportProblem()} aria-label="Report a problem" title="Report a problem"><MessageSquareWarning size={18} /></Button>
               {showPrimaryAction && (
                 <Button
                   variant="default"
                   size="sm"
-                  className="gap-2"
+                  className="h-10 w-10 gap-2 p-0 sm:h-9 sm:w-auto sm:px-3"
+                  aria-label={primaryActionLabel}
+                  title={primaryActionLabel}
                   onClick={() => navigate(primaryActionRoute)}
                 >
                   {schoolAdmin ? <GraduationCap size={15} /> : schoolSupervisor ? <UserCheck size={15} /> : schoolStudent ? <FileCheck2 size={15} /> : <Plus size={15} />}
                   <span className="hidden sm:inline">{primaryActionLabel}</span>
-                  <span className="sm:hidden">{primaryActionShortLabel}</span>
                 </Button>
               )}
             </div>
           </div>
         </header>
+        <PreparedDownloadRegion />
         
         {/* Main */}
         {!isSupabaseConfigured && schoolStaff && (/^\/(school-dashboard|student-workspace|supervisor-dashboard|supervisor-students)/.test(location.pathname) || location.pathname === '/getting-started') && (
@@ -606,17 +534,17 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             <div className="container"><strong>Local demonstration.</strong> Candidate records, submissions and comments stay in this browser and are not sent to other accounts. Use test information only.</div>
           </div>
         )}
-        <main className="flex-1">
+        <main id="workspace-main" tabIndex={-1} className="min-w-0 flex-1 scroll-mt-20 outline-none">
           {children}
         </main>
         
         {/* Footer */}
         <footer className="border-t bg-card py-4">
-          <div className="container flex flex-col gap-3 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
+            <div className="container flex flex-col gap-3 text-sm text-muted-foreground xl:flex-row xl:items-center xl:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               <BrandLogo to={homeRoute} markClassName="h-8 w-8" textClassName="font-semibold text-foreground" />
               <span className="hidden h-4 w-px bg-border sm:block" />
-              <p className="min-w-0 truncate">
+              <p className="min-w-0 text-xs leading-5 sm:text-sm">
                 {schoolAdmin
                   ? "School administration workspace for UHPAB research candidates."
                   : schoolSupervisor
@@ -629,8 +557,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <p>Copyright {new Date().getFullYear()} UHPAB Research Assistant.</p>
-              <Link to="/privacy" className="hover:text-foreground">Privacy Policy</Link>
-              <Link to="/terms" className="hover:text-foreground">Terms of Service</Link>
+              <Link to="/privacy" className="inline-flex min-h-10 items-center hover:text-foreground">Privacy Policy</Link>
+              <Link to="/terms" className="inline-flex min-h-10 items-center hover:text-foreground">Terms of Service</Link>
+              <a href="/third-party-notices.txt" className="inline-flex min-h-10 items-center hover:text-foreground">Open-source notices</a>
             </div>
           </div>
         </footer>

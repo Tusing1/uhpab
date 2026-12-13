@@ -1,4 +1,5 @@
 import type { ImprovementResult } from "@/lib/contentImprovementEngine";
+import { assertDocumentDeletionAllowed } from './researchRetention';
 import type { HumanReviewResult } from "@/lib/humanReviewEngine";
 import type { PlagiarismReport } from "@/lib/researchTextMarkers";
 import type { ReviewToolHandoff } from "@/lib/toolHandoff";
@@ -16,8 +17,8 @@ export type ToolResultPayload = {
 };
 
 export const TOOL_ENGINE_VERSION: Record<StoredToolKind, number> = {
-  "content-improvement": 1,
-  "plagiarism-checker": 4,
+  "content-improvement": 2,
+  "plagiarism-checker": 5,
   humanizer: 4,
 };
 
@@ -140,7 +141,7 @@ export const findReusableToolResult = async <TTool extends StoredToolKind>({
       transactionStore(db, "readonly").index("byExactToolInput"),
       IDBKeyRange.only([userId, tool, fingerprint.contentHash])
     );
-    const exactMatch = exactMatches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    const exactMatch = exactMatches.filter(item => item.engineVersion === TOOL_ENGINE_VERSION[tool]).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
     if (exactMatch && exactMatch.engineVersion === TOOL_ENGINE_VERSION[tool]) {
       return { record: exactMatch, reused: true };
@@ -162,6 +163,14 @@ export const saveToolResult = async <TTool extends StoredToolKind>({
   sourceContext,
   reusedFromId,
 }: SaveToolResultInput<TTool>): Promise<StoredToolResultRecord<TTool>> => {
+  if (reusedFromId) {
+    const existing = await getToolResultRecord<TTool>(reusedFromId);
+    if (!existing || existing.userId !== userId || existing.tool !== tool || existing.contentHash !== fingerprint.contentHash || existing.engineVersion !== TOOL_ENGINE_VERSION[tool]) {
+      throw new Error('This saved review does not match the current account, text or tool version.');
+    }
+    // Reopening a review must never rewrite its result, source context or timestamps.
+    return existing;
+  }
   const db = await openToolResultsDb();
   const now = new Date().toISOString();
   const normalizedInput = normalizeInputText(inputText);
@@ -169,26 +178,7 @@ export const saveToolResult = async <TTool extends StoredToolKind>({
 
   try {
     const store = transactionStore(db, "readwrite");
-    const existing = reusedFromId
-      ? await requestToPromise<StoredToolResultRecord<TTool> | undefined>(store.get(reusedFromId))
-      : undefined;
-
-    const record: StoredToolResultRecord<TTool> = existing
-      ? {
-          ...existing,
-          fileName: fileName || existing.fileName,
-          documentType: context?.documentType ?? existing.documentType,
-          section: context?.section ?? existing.section,
-          issueLabel: context?.issueLabel ?? existing.issueLabel,
-          pageNumber: context?.pageNumber ?? existing.pageNumber,
-          sourceContext: context ?? existing.sourceContext,
-          inputText: normalizedInput,
-          result,
-          updatedAt: now,
-          runs: existing.runs + 1,
-          engineVersion: TOOL_ENGINE_VERSION[tool],
-        }
-      : {
+    const record: StoredToolResultRecord<TTool> = {
           id: crypto.randomUUID(),
           userId,
           tool,
@@ -210,7 +200,13 @@ export const saveToolResult = async <TTool extends StoredToolKind>({
           engineVersion: TOOL_ENGINE_VERSION[tool],
         };
 
-    await requestToPromise(store.put(record));
+    const committed = new Promise<void>((resolve, reject) => {
+      store.transaction.oncomplete = () => resolve();
+      store.transaction.onabort = () => reject(store.transaction.error || new Error('The review save was not confirmed.'));
+      store.transaction.onerror = () => reject(store.transaction.error || new Error('The review save failed.'));
+    });
+    store.put(record);
+    await committed;
     return record;
   } finally {
     db.close();
@@ -253,6 +249,7 @@ export const getToolResultRecord = async <TTool extends StoredToolKind>(
 };
 
 export const deleteToolResultRecord = async (recordId: string, userId: string): Promise<boolean> => {
+  assertDocumentDeletionAllowed();
   const db = await openToolResultsDb();
 
   try {
@@ -272,6 +269,7 @@ export const deleteToolResultsForSourceDocument = async (
   userId: string,
   fileName: string
 ): Promise<string[]> => {
+  assertDocumentDeletionAllowed();
   const db = await openToolResultsDb();
   const normalizedFileName = fileName.trim().toLowerCase();
 

@@ -17,7 +17,7 @@ const factSchema = z.object({ value: z.string().max(100000), source: z.string().
 export const defenceSourceSnapshotSchema = z.object({
   version: z.literal(1), kind: z.enum(['project', 'upload', 'topic', 'handoff', 'reviewed']), name: z.string().min(1).max(1000),
   projectId: z.string().min(1).max(200).optional(), sourceVersion: z.string().min(1).max(200).optional(), capturedAt: z.string().datetime(),
-  facts: z.record(factSchema).refine(facts => Object.keys(facts).length === DEFENCE_FACT_FIELDS.length && DEFENCE_FACT_FIELDS.every(({ key }) => key in facts)),
+  facts: z.record(z.string(), factSchema).refine(facts => Object.keys(facts).length === DEFENCE_FACT_FIELDS.length && DEFENCE_FACT_FIELDS.every(({ key }) => key in facts)),
 }).strict().refine(snapshot => JSON.stringify(snapshot).length <= 500000);
 
 export function readDefenceSourceSnapshot(value: unknown): DefenceSourceSnapshot | null {

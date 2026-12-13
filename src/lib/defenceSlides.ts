@@ -131,7 +131,8 @@ function researchListItems(value: string, key: 'objectives' | 'questions'): stri
   // a general question. Plain sources retain list markers for the same selection.
   let source = value;
   if (!/<li\b/i.test(value)) {
-    const lines = plainText(value).split(/\n+|\s+(?=\d+[.)]\s+(?:To|What|How|Which|Is|Are|Does|Do|Why|When|Where)\b)/i).filter(Boolean);
+    // Inline list markers cannot cross a line break or consume a sentence-ending year.
+    const lines = plainText(value).split(/\n+|[\t ]+(?=\d{1,3}[.)][\t ]+(?:To|What|How|Which|Is|Are|Does|Do|Why|When|Where)\b)/i).filter(Boolean);
     const marked = lines.filter(line => /^\s*(?:[-*\u2022]|\d+[.)]|[ivxlcdm]+[.)])\s+/i.test(line));
     source = (marked.length ? marked : lines).join('\n');
   }
@@ -382,15 +383,16 @@ function factBullets(key: DefenceFactKey, fact: DefenceFact, count = 1): string[
   const label = fieldFor(key).label;
   if (key === 'aim' || fieldFor(key).group === 'Identity') return [`${label}: ${compact(value)}`];
   if (key === 'references') return ['References: Supplied entries in speaker notes.'];
-  const allSentences = sentences(value);
+  const allSentences = value.split(/\n+/).flatMap(sentences);
   const focus: Partial<Record<DefenceFactKey, RegExp>> = {
     problem: /\b(?:however|despite|gap|paucity|unknown|limited|low uptake|suboptimal)\b/i,
-    literature: /\b(?:gap|paucity|inconsistent|understudied|limited evidence|limited research)\b/i,
+    literature: /\b(?:(?:local|research|evidence|knowledge|study) gap|paucity|understudied|inconsistent (?:findings|evidence|results|studies)|limited evidence|limited research)\b/i,
     contribution: /\b(?:will (?:inform|guide|contribute|help|support|benefit)|expected to|findings will)\b/i,
     sample: /\b(?:total sample size|final sample size|sample size of \d|total of \d|target of \d)\b/i,
     population: /\b(?:accessible population|consists of|comprises)\b/i,
   };
-  const focused = focus[key] ? allSentences.filter(sentence => sentence.length <= 240 && focus[key]!.test(sentence)) : [];
+  const focused = focus[key] ? allSentences.filter(sentence => sentence.length <= 240 && focus[key]!.test(sentence)
+    && !(key === 'literature' && /^\d+(?:\.\d+)+\s+[A-Za-z][^.!?]*$/.test(sentence))) : [];
   const selected = (focused.length ? focused : allSentences).slice(0, count);
   // A long sentence is not silently cut mid-claim or separated from its citation.
   return selected.map(sentence => sentence.length > 240

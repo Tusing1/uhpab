@@ -17,7 +17,8 @@ export const TopicAssessmentResults: React.FC<TopicAssessmentResultsProps> = ({
   onProceed,
   onEditTopic
 }) => {
-  const { topic, isValid, score, feedback, variables, recommendation } = result;
+  const { topic, score, feedback, variables, recommendation } = result;
+  const isSelfCheck = result.assessmentType === 'finer-self-check';
   
   const getRecommendationIcon = () => {
     switch (recommendation.type) {
@@ -54,7 +55,7 @@ export const TopicAssessmentResults: React.FC<TopicAssessmentResultsProps> = ({
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">Topic Assessment Results</h2>
         <p className="text-muted-foreground">
-          Review your topic assessment results based on the FINER criteria.
+          {isSelfCheck ? 'Self-reported FINER review. This is not topic validation or ethics approval.' : 'Previously saved assessment. Its score and feedback have not been recalculated; it does not establish ethics approval.'}
         </p>
       </div>
       
@@ -87,11 +88,11 @@ export const TopicAssessmentResults: React.FC<TopicAssessmentResultsProps> = ({
         </CardContent>
       </Card>
       
-      <Alert variant={isValid ? "default" : "destructive"} className="mt-4">
+      <Alert className="mt-4">
         <div className="flex items-center gap-2">
           {getRecommendationIcon()}
           <AlertTitle className={getRecommendationColor()}>
-            FINER Assessment Score: {score}/10
+            {isSelfCheck ? `FINER self-check: ${score}/5` : `Saved assessment score: ${score}`}
           </AlertTitle>
         </div>
         <AlertDescription className="mt-2">
@@ -115,15 +116,15 @@ export const TopicAssessmentResults: React.FC<TopicAssessmentResultsProps> = ({
       )}
       
       <div className="flex gap-3 justify-end">
-        <Button variant="outline" onClick={onEditTopic}>
+        <Button type="button" variant="outline" onClick={onEditTopic}>
           Edit Topic
         </Button>
         <Button 
+          type="button"
           onClick={onProceed} 
-          disabled={!isValid && recommendation.type === 'stop'} 
           className="gap-2"
         >
-          {isValid ? 'Proceed to Create Project' : 'Proceed Anyway'} 
+          Continue to Project Details
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>

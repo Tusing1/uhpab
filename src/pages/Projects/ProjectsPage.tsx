@@ -1,27 +1,28 @@
 
 import React from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import {
   WorkspaceEmptyState,
   WorkspaceMetric,
+  WorkspaceInputField,
 } from '@/components/workspace/WorkspaceWorkflow';
+import { WorkspaceRecords, WorkspacePagination } from '@/components/workspace/WorkspaceRecords';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { 
   Archive,
   FileText,
   Plus,
   Search,
-  Calendar,
-  Clock,
   FileEdit,
   FilePlus,
   Loader2,
 } from 'lucide-react';
 import { useProjects } from '@/contexts/ProjectContext';
 import { Progress } from '@/components/ui/progress';
-import { Input } from '@/components/ui/input';
 import { 
   Select,
   SelectContent,
@@ -32,17 +33,18 @@ import {
 import { Badge } from '@/components/ui/badge';
 import type { Project } from '@/types';
 import { ReviewArchivePanel } from '@/pages/ReviewArchive';
-import { cn } from '@/lib/utils';
 
 type ResearchWorkView = 'projects' | 'archive';
 
 const ProjectsPage = () => {
-  const { projects, isLoading } = useProjects();
+  const { projects, isLoading, loadError, reloadProjects } = useProjects();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = React.useState('');
   const [sortBy, setSortBy] = React.useState('updated');
   const [filterType, setFilterType] = React.useState('all');
+  const [page, setPage] = React.useState(1);
+  const pageSize = 20;
   const activeView: ResearchWorkView = searchParams.get('view') === 'archive' ? 'archive' : 'projects';
 
   const setActiveView = (view: ResearchWorkView) => {
@@ -94,6 +96,8 @@ const ProjectsPage = () => {
       }
       return 0;
     });
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredProjects.length / pageSize)));
+  const visibleProjects = filteredProjects.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <DashboardLayout>
@@ -124,81 +128,36 @@ const ProjectsPage = () => {
             </div>
           }
           aside={
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            activeView === 'projects' ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               <WorkspaceMetric label="Projects" value={projects.length} detail="Total workspaces" tone="info" />
               <WorkspaceMetric label="Proposals / reports" value={`${proposalCount}/${reportCount}`} detail="Current split" tone="success" />
-              <WorkspaceMetric label="Average progress" value={`${averageProgress}%`} detail="Across all projects" tone={averageProgress >= 70 ? 'success' : averageProgress >= 35 ? 'warning' : 'neutral'} />
-            </div>
+              <WorkspaceMetric className="col-span-2 sm:col-span-1" label="Average section progress" value={`${averageProgress}%`} detail="Across all projects" tone={averageProgress >= 70 ? 'success' : averageProgress >= 35 ? 'warning' : 'neutral'} />
+            </div> : undefined
           }
         />
 
-        <section className="grid gap-3 md:grid-cols-2" aria-label="Research work areas">
-          <button
-            type="button"
-            onClick={() => setActiveView('projects')}
-            aria-pressed={activeView === 'projects'}
-            className={cn(
-              "flex min-h-[106px] items-start gap-3 rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5",
-              activeView === 'projects' && "border-primary/50 bg-primary/5"
-            )}
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <FileText className="h-5 w-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2 font-semibold">
-                Research projects
-                {activeView === 'projects' && <Badge>Open</Badge>}
-              </span>
-              <span className="mt-1 block text-sm leading-6 text-muted-foreground">
-                Proposal and report workspaces, progress, and project files.
-              </span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveView('archive')}
-            aria-pressed={activeView === 'archive'}
-            className={cn(
-              "flex min-h-[106px] items-start gap-3 rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5",
-              activeView === 'archive' && "border-primary/50 bg-primary/5"
-            )}
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Archive className="h-5 w-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2 font-semibold">
-                Saved review archive
-                {activeView === 'archive' && <Badge>Open</Badge>}
-              </span>
-              <span className="mt-1 block text-sm leading-6 text-muted-foreground">
-                Marking-guide reports, writing corrections, human reviews, and originality checks.
-              </span>
-            </span>
-          </button>
-        </section>
-
+        <Tabs value={activeView} onValueChange={value => setActiveView(value as ResearchWorkView)}>
+          <TabsList aria-label="Research work areas" className="h-auto max-w-full flex-wrap justify-start gap-1">
+            <TabsTrigger value="projects" className="min-h-11 gap-2 whitespace-normal"><FileText size={16}/>Research projects</TabsTrigger>
+            <TabsTrigger value="archive" className="min-h-11 gap-2 whitespace-normal"><Archive size={16}/>Saved reviews</TabsTrigger>
+          </TabsList>
+          <TabsContent value={activeView} className="mt-6 min-w-0">
         {activeView === 'archive' ? (
           <ReviewArchivePanel />
         ) : (
           <>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search projects..."
-                  className="pl-8"
+            <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(140px,180px)]">
+                <WorkspaceInputField id="project-search" label="Search projects"
+                  placeholder="Search by title"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                 />
-              </div>
+              <div className="grid gap-2"><Label htmlFor="project-type-filter">Project type</Label>
               <Select
                 value={filterType}
-                onValueChange={setFilterType}
+                onValueChange={value => { setFilterType(value); setPage(1); }}
               >
-                <SelectTrigger className="w-full sm:w-[180px]">
+                <SelectTrigger id="project-type-filter" className="min-h-11 border-foreground/35">
                   <SelectValue placeholder="Filter by type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -207,20 +166,23 @@ const ProjectsPage = () => {
                   <SelectItem value="report">Reports</SelectItem>
                 </SelectContent>
               </Select>
+              </div>
+              <div className="grid gap-2"><Label htmlFor="project-sort">Sort projects</Label>
               <Select
                 value={sortBy}
-                onValueChange={setSortBy}
+                onValueChange={value => { setSortBy(value); setPage(1); }}
               >
-                <SelectTrigger className="w-full sm:w-[180px]">
+                <SelectTrigger id="project-sort" className="min-h-11 border-foreground/35">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="updated">Last updated</SelectItem>
                   <SelectItem value="created">Recently created</SelectItem>
                   <SelectItem value="alphabetical">Alphabetical</SelectItem>
-                  <SelectItem value="progress">Highest Progress</SelectItem>
+                  <SelectItem value="progress">Highest progress</SelectItem>
                 </SelectContent>
               </Select>
+              </div>
             </div>
 
             {isLoading ? (
@@ -229,6 +191,9 @@ const ProjectsPage = () => {
                 title="Loading projects"
                 description="Your research workspaces are being prepared."
               />
+            ) : loadError ? (
+              <WorkspaceEmptyState tone="danger" icon={<FileText size={22} />} title="Projects could not be loaded" description={loadError}
+                actions={<Button onClick={reloadProjects}>Try loading again</Button>} />
             ) : filteredProjects.length === 0 ? (
               <WorkspaceEmptyState
                 icon={searchTerm || filterType !== 'all' ? <Search size={22} /> : <FileText size={22} />}
@@ -246,6 +211,7 @@ const ProjectsPage = () => {
                       onClick={() => {
                         setSearchTerm('');
                         setFilterType('all');
+                        setPage(1);
                       }}
                     >
                       <Search size={16} />
@@ -260,58 +226,20 @@ const ProjectsPage = () => {
                 }
               />
             ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {filteredProjects.map((project) => (
-                  <button
-                    type="button"
-                    key={project.id}
-                    className="bg-card text-card-foreground border rounded-lg shadow-sm hover:shadow-md transition-shadow overflow-hidden cursor-pointer group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    onClick={() => navigate(`/projects/${project.id}`)}
-                    aria-label={`View project: ${project.title}`}
-                  >
-                    <div className={`h-1 w-full ${project.type === 'proposal' ? 'bg-blue-500' : 'bg-green-500'}`} />
-                    <div className="p-5">
-                      <div className="flex justify-between items-start mb-3">
-                        <Badge variant={project.type === 'proposal' ? 'default' : 'secondary'} className="capitalize">
-                          {project.type === 'proposal' ? (
-                            <FilePlus size={12} className="mr-1" />
-                          ) : (
-                            <FileEdit size={12} className="mr-1" />
-                          )}
-                          {project.type}
-                        </Badge>
-                        <div className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Clock size={12} />
-                          <span>{new Date(project.updatedAt).toLocaleDateString()}</span>
-                        </div>
-                      </div>
-
-                      <h3 className="font-medium line-clamp-2 mb-2 group-hover:text-primary transition-colors">
-                        {project.title}
-                      </h3>
-
-                      <div className="space-y-2 mb-3">
-                        <div className="flex justify-between items-center text-xs mb-1">
-                          <span>Overall progress</span>
-                          <span className="font-medium">{Math.round(getAverageProgress(project))}%</span>
-                        </div>
-                        <Progress value={getAverageProgress(project)} className="h-1.5" />
-                      </div>
-
-                      <div className="flex justify-between items-center text-xs text-muted-foreground">
-                        <div className="flex items-center gap-1">
-                          <Calendar size={12} />
-                          <span>Created: {new Date(project.createdAt).toLocaleDateString()}</span>
-                        </div>
-                        <span className="text-primary font-medium text-xs">View project</span>
-                      </div>
-                    </div>
-                  </button>
-                ))}
+              <div className="mt-5 min-w-0">
+                <WorkspaceRecords id="project-records" label="Research projects" records={visibleProjects} recordKey={project => project.id} columns={[
+                  { key: 'title', label: 'Project', className: 'md:w-[42%]', render: project => <Link to={`/projects/${project.id}`} className="font-semibold leading-6 text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{project.title}</Link> },
+                  { key: 'type', label: 'Type', render: project => <Badge variant="outline" className="gap-1">{project.type === 'proposal' ? <FilePlus size={14}/> : <FileEdit size={14}/>}{project.type === 'proposal' ? 'Proposal' : 'Report'}</Badge> },
+                  { key: 'progress', label: 'Section progress', render: project => <div className="space-y-2"><span>{Math.round(getAverageProgress(project))}%</span><Progress value={getAverageProgress(project)} aria-label={`Section progress for ${project.title}`} className="h-1.5"/></div> },
+                  { key: 'updated', label: 'Last updated', render: project => <time dateTime={project.updatedAt}>{new Date(project.updatedAt).toLocaleDateString()}</time> },
+                ]}/>
+                <WorkspacePagination page={currentPage} total={filteredProjects.length} pageSize={pageSize} onPageChange={setPage} resultsId="project-records" noun="projects" singularNoun="project"/>
               </div>
             )}
           </>
         )}
+          </TabsContent>
+        </Tabs>
       </WorkspacePage>
     </DashboardLayout>
   );

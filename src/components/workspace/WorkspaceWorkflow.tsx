@@ -12,13 +12,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type WorkflowTone = "neutral" | "info" | "success" | "warning" | "danger";
 type WorkflowActionVariant = "default" | "outline" | "secondary" | "ghost" | "destructive";
 
 const metricTones: Record<WorkflowTone, string> = {
-  neutral: "border-slate-200 bg-slate-50 text-slate-800",
+  neutral: "border-border bg-muted/30 text-foreground",
   info: "border-info/20 bg-info-muted text-info-foreground",
   success: "border-success/20 bg-success-muted text-success-foreground",
   warning: "border-warning/20 bg-warning-muted text-warning-foreground",
@@ -26,7 +28,7 @@ const metricTones: Record<WorkflowTone, string> = {
 };
 
 const panelTones: Record<WorkflowTone, string> = {
-  neutral: "border-slate-200 bg-white/80 text-slate-900",
+  neutral: "border-border bg-card text-card-foreground",
   info: "border-info/20 bg-info-muted text-info-foreground",
   success: "border-success/25 bg-success-muted text-success-foreground",
   warning: "border-warning/25 bg-warning-muted text-warning-foreground",
@@ -34,11 +36,11 @@ const panelTones: Record<WorkflowTone, string> = {
 };
 
 const iconTones: Record<WorkflowTone, string> = {
-  neutral: "border-slate-200 bg-white text-slate-700",
-  info: "border-info/20 bg-white text-info",
-  success: "border-success/25 bg-white text-success",
-  warning: "border-warning/25 bg-white text-warning",
-  danger: "border-destructive/20 bg-white text-rose-700",
+  neutral: "border-border bg-card text-muted-foreground",
+  info: "border-info/20 bg-card text-info",
+  success: "border-success/25 bg-card text-success",
+  warning: "border-warning/25 bg-card text-warning",
+  danger: "border-destructive/20 bg-card text-destructive",
 };
 
 interface WorkspaceSectionHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -52,15 +54,15 @@ const WorkspaceSectionHeader = React.forwardRef<HTMLDivElement, WorkspaceSection
   ({ className, title, description, icon, actions, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between", className)}
+      className={cn("mb-4 flex gap-3", actions ? "flex-col" : "items-start justify-between", className)}
       {...props}
     >
-      <div className="min-w-0">
-        <h2 className="text-xl font-semibold leading-7">{title}</h2>
+      <div className="min-w-0 flex-1">
+        <h2 className="break-words text-lg font-semibold leading-6">{title}</h2>
         {description && <p className="mt-0.5 text-sm leading-6 text-muted-foreground">{description}</p>}
       </div>
       {(icon || actions) && (
-        <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {icon && <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</span>}
           {actions}
         </div>
@@ -78,6 +80,7 @@ interface DocumentUploadFieldProps {
   accept: string;
   fileName?: string | null;
   disabled?: boolean;
+  errorId?: string;
   onChange: React.ChangeEventHandler<HTMLInputElement>;
   className?: string;
 }
@@ -90,30 +93,73 @@ const DocumentUploadField = ({
   accept,
   fileName,
   disabled,
+  errorId,
   onChange,
   className,
 }: DocumentUploadFieldProps) => (
   <div className={cn("grid min-w-0 gap-2", className)}>
-    <Label htmlFor={id}>{label}</Label>
-    <input id={id} type="file" accept={accept} onChange={onChange} disabled={disabled} className="sr-only" />
+    <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
+    <input id={id} type="file" accept={accept} onChange={onChange} disabled={disabled} aria-labelledby={`${id}-label`} aria-describedby={[`${id}-help`, errorId].filter(Boolean).join(' ')} aria-invalid={errorId ? true : undefined} className="peer sr-only" />
     <Label
       htmlFor={id}
       className={cn(
-        "flex min-h-24 cursor-pointer items-center gap-3 rounded-lg border border-dashed bg-muted/35 p-4 transition-colors hover:border-primary/40 hover:bg-info-muted",
+        "grid min-h-24 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-md border border-dashed border-foreground/35 bg-card p-4 transition-colors hover:border-primary hover:bg-info-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
         disabled && "pointer-events-none opacity-50"
       )}
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-card text-primary shadow-sm">
         <Upload size={19} />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-semibold">{fileName || prompt}</span>
-        <span className="mt-1 block text-xs leading-5 text-muted-foreground">{description}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{fileName || prompt}</span>
+        <span id={`${id}-help`} className="mt-1 block text-sm leading-5 text-muted-foreground">{description}</span>
       </span>
-      <span className="hidden shrink-0 text-sm font-medium text-primary sm:block">{fileName ? "Replace" : "Browse"}</span>
+      <span className="col-start-2 text-sm font-medium text-primary sm:col-start-auto">{fileName ? "Replace" : "Browse"}</span>
     </Label>
   </div>
 );
+
+interface WorkspaceTextFieldProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+const WorkspaceTextField = React.forwardRef<HTMLTextAreaElement, WorkspaceTextFieldProps>(
+  ({ id, label, description, className, "aria-describedby": describedBy, ...props }, ref) => (
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Textarea
+        {...props}
+        ref={ref}
+        id={id}
+        aria-describedby={[describedBy, description && `${id}-help`].filter(Boolean).join(" ") || undefined}
+        className={cn("min-h-72 resize-y border-foreground/35 bg-card text-base leading-7 focus-visible:border-primary", className)}
+      />
+      {description && <p id={`${id}-help`} className="text-sm leading-5 text-muted-foreground">{description}</p>}
+    </div>
+  )
+);
+WorkspaceTextField.displayName = "WorkspaceTextField";
+
+interface WorkspaceInputFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+const WorkspaceInputField = React.forwardRef<HTMLInputElement, WorkspaceInputFieldProps>(
+  ({ id, label, description, className, "aria-describedby": describedBy, ...props }, ref) => (
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input {...props} ref={ref} id={id}
+        aria-describedby={[describedBy, description && `${id}-help`].filter(Boolean).join(" ") || undefined}
+        className={cn("min-h-11 border-foreground/35 bg-card text-base focus-visible:border-primary read-only:bg-muted/30", className)}/>
+      {description && <p id={`${id}-help`} className="text-sm leading-5 text-muted-foreground">{description}</p>}
+    </div>
+  )
+);
+WorkspaceInputField.displayName = "WorkspaceInputField";
 
 interface WorkspaceMetricProps extends React.HTMLAttributes<HTMLDivElement> {
   label: string;
@@ -124,10 +170,10 @@ interface WorkspaceMetricProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const WorkspaceMetric = React.forwardRef<HTMLDivElement, WorkspaceMetricProps>(
   ({ className, label, value, detail, tone = "neutral", ...props }, ref) => (
-    <div ref={ref} className={cn("rounded-lg border p-4", metricTones[tone], className)} {...props}>
-      <p className="text-sm opacity-75">{label}</p>
-      <p className="mt-1 text-2xl font-bold leading-8">{value}</p>
-      {detail && <p className="mt-1 text-xs leading-5 opacity-75">{detail}</p>}
+    <div ref={ref} className={cn("min-w-0 rounded-md border p-3 [overflow-wrap:anywhere]", metricTones[tone], className)} {...props}>
+      <p className="text-sm leading-5 opacity-80">{label}</p>
+      <p className="mt-1 text-2xl font-semibold leading-8 tabular-nums">{value}</p>
+      {detail && <p className="mt-1 text-sm leading-5 opacity-80">{detail}</p>}
     </div>
   )
 );
@@ -170,10 +216,12 @@ interface WorkspaceStatusNoteProps extends React.HTMLAttributes<HTMLDivElement> 
 }
 
 const WorkspaceStatusNote = React.forwardRef<HTMLDivElement, WorkspaceStatusNoteProps>(
-  ({ className, icon, title, description, actions, tone = "neutral", ...props }, ref) => (
+  ({ className, icon, title, description, actions, tone = "neutral", role, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("rounded-lg border p-4 shadow-sm", panelTones[tone], className)}
+      role={role ?? (tone === "danger" ? "alert" : "status")}
+      aria-atomic="true"
+      className={cn("min-w-0 rounded-md border p-4 [overflow-wrap:anywhere]", panelTones[tone], className)}
       {...props}
     >
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -188,7 +236,7 @@ const WorkspaceStatusNote = React.forwardRef<HTMLDivElement, WorkspaceStatusNote
             {description && <div className="mt-1 text-sm leading-6 opacity-80">{description}</div>}
           </div>
         </div>
-        {actions && <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">{actions}</div>}
       </div>
     </div>
   )
@@ -245,25 +293,24 @@ const WorkspaceActionDock = ({
   width = "standard",
 }: WorkspaceActionDockProps) => (
   <div
-    className={cn(
-      "fixed bottom-3 left-3 right-3 z-30 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur",
-      "sm:left-auto sm:right-6 sm:max-w-[calc(100vw-3rem)] lg:right-8",
-      width === "wide" ? "sm:w-[56rem]" : "sm:w-[40rem]"
-    )}
+    role="region"
+    aria-label="Result actions"
+    className="workspace-action-dock fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 shadow-[0_-4px_16px_-12px_rgba(0,0,0,0.2)] backdrop-blur lg:left-[var(--workspace-nav-width,0rem)]"
   >
-    <div className="flex min-w-0 items-center gap-3">
-      <div className="min-w-0 flex-1">
+    <div className={cn("container py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]", width === "wide" ? "max-w-7xl" : "max-w-6xl")}>
+    <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <div className="sr-only sm:not-sr-only sm:min-w-0 sm:flex-1">
         <p className="truncate text-sm font-semibold sm:text-base">{title}</p>
         <p className="hidden truncate text-sm text-muted-foreground sm:block">{description}</p>
       </div>
 
-      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+      <div className="hidden max-w-full flex-wrap items-center justify-end gap-2 sm:flex">
         {secondaryActions.map((action) => (
           <Button
             key={action.label}
             type="button"
             variant={action.variant || "outline"}
-            className="gap-2"
+            className="min-h-10 h-auto max-w-full gap-2 whitespace-normal text-left"
             onClick={action.onClick}
             disabled={action.disabled}
           >
@@ -274,7 +321,7 @@ const WorkspaceActionDock = ({
         <Button
           type="button"
           variant={primaryAction.variant || "default"}
-          className="gap-2"
+          className="min-h-10 h-auto max-w-full gap-2 whitespace-normal text-left"
           onClick={primaryAction.onClick}
           disabled={primaryAction.disabled}
         >
@@ -283,37 +330,38 @@ const WorkspaceActionDock = ({
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 sm:hidden">
+      <div className="flex w-full min-w-0 items-center gap-2 sm:hidden">
         <Button
           type="button"
           variant={primaryAction.variant || "default"}
-          className="max-w-[13rem] gap-2"
+          className="min-h-10 h-auto min-w-0 flex-1 gap-2 whitespace-normal text-left [overflow-wrap:anywhere] [&>svg]:shrink-0"
           onClick={primaryAction.onClick}
           disabled={primaryAction.disabled}
         >
           {primaryAction.icon}
-          <span className="truncate">{primaryAction.label}</span>
+          <span>{primaryAction.label}</span>
         </Button>
         {secondaryActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon" aria-label="More report actions">
+              <Button type="button" variant="outline" size="icon" aria-label="More report actions" title="More report actions">
                 <MoreHorizontal size={18} />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-56">
+            <DropdownMenuContent align="end" side="top" className="max-h-[60dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto">
               <DropdownMenuLabel>More actions</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {secondaryActions.map((action) => (
                 <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.onClick}>
                   {action.icon}
-                  <span>{action.label}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{action.label}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
+    </div>
     </div>
   </div>
 );
@@ -333,5 +381,7 @@ export {
   WorkspaceMetric,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
+  WorkspaceTextField,
+  WorkspaceInputField,
 };
 export type { WorkflowTone, WorkspaceDockAction };

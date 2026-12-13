@@ -13,16 +13,16 @@ const pageWidths: Record<WorkspacePageWidth, string> = {
 
 const dockPadding: Record<WorkspaceDockPadding, string> = {
   none: "pb-8 lg:pb-10",
-  standard: "pb-24 sm:pb-28",
-  expanded: "pb-24 sm:pb-28",
+  standard: "pb-36 sm:pb-48",
+  expanded: "pb-36 sm:pb-56",
 };
 
 const toneClasses: Record<WorkspaceHeaderTone, string> = {
-  neutral: "border-slate-200 bg-slate-50 text-slate-700",
-  info: "border-sky-200 bg-sky-50 text-sky-800",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  danger: "border-rose-200 bg-rose-50 text-rose-800",
+  neutral: "text-muted-foreground",
+  info: "text-info",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-destructive",
 };
 
 interface WorkspacePageProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -35,7 +35,7 @@ const WorkspacePage = React.forwardRef<HTMLDivElement, WorkspacePageProps>(
     <div
       ref={ref}
       className={cn(
-        "container pt-5 sm:pt-6 lg:pt-8",
+        "workspace-page container min-w-0 pt-5 sm:pt-6 lg:pt-8",
         pageWidths[width],
         dockPadding[dock],
         className
@@ -72,24 +72,24 @@ const WorkspacePageHeader = React.forwardRef<HTMLElement, WorkspacePageHeaderPro
     },
     ref
   ) => (
-    <section ref={ref} className={cn("border-b pb-6", className)} {...props}>
+    <section ref={ref} className={cn("workspace-page-header border-b pb-5", className)} {...props}>
       <div
         className={cn(
-          "grid min-w-0 gap-6",
-          aside && "lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.72fr)] lg:items-start"
+          "workspace-page-heading grid min-w-0 gap-5"
         )}
+        data-has-aside={aside ? true : undefined}
       >
         <div className="min-w-0 max-w-3xl">
-          <span className={cn("soft-marker gap-2", toneClasses[tone])}>
-            {icon}
-            {eyebrow}
-          </span>
-          <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl">{title}</h1>
-          <p className="mt-2 max-w-3xl text-base leading-7 text-muted-foreground">{description}</p>
+          <p className={cn("flex items-center gap-2 text-xs font-medium", toneClasses[tone])}>
+            {icon && <span aria-hidden="true" className="shrink-0">{icon}</span>}
+            <span>{eyebrow}</span>
+          </p>
+          <h1 className="mt-2 break-words text-2xl font-semibold leading-8 sm:text-3xl">{title}</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
           {children}
-          {actions && <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">{actions}</div>}
+          {actions && <div className="workspace-header-actions mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">{actions}</div>}
         </div>
-        {aside && <div className="min-w-0 max-w-full rounded-lg border bg-card p-5 shadow-sm">{aside}</div>}
+        {aside && <div className="workspace-header-summary min-w-0 max-w-full border-t pt-5">{aside}</div>}
       </div>
     </section>
   )

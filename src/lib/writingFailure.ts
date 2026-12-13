@@ -1,7 +1,16 @@
 import { isResearchQuotaError, researchErrorInfo } from './researchServiceError';
 
+export function isWritingPageUpdateError(error: unknown) {
+  return /failed to fetch dynamically imported module|importing a module script failed|loading chunk .+ failed|chunkloaderror|error loading dynamically imported module/i.test(researchErrorInfo(error).message);
+}
+
 export function writingFailure(error: unknown) {
   const { message: detail, status, code, retryAfter } = researchErrorInfo(error);
+  if (isWritingPageUpdateError(error)) return {
+    title: 'Reload the updated writing page',
+    message: 'The writing page could not load part of the app. Save your work or back up unsaved writing before reloading. After signing in again, reopen the existing draft request to recover its status. Do not start another generation while its outcome is unknown.',
+    detail, retryable: false,
+  };
   if (status === 401 || status === 403 || /authentication|permission_denied/.test(code) || /api.key|credential|unauthori|\b401\b|\b403\b/i.test(detail)) return { title: 'Check your research key', message: 'Open Settings to check your Gemini key and its permissions. Your draft has not been replaced.', detail, retryable: false };
   if (isResearchQuotaError(error)) return {
     title: 'Google usage limit reached',

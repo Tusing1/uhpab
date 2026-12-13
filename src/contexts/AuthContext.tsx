@@ -1,10 +1,13 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 import { findSchoolById } from "@/data/schools";
 import { supabase } from "@/integrations/supabase/client";
 import { getKeyOwner, setKeyOwner, setBrowserGeminiApiKey } from "@/lib/aiKeys";
 import { loadResearchKeys } from '@/lib/researchKeys';
+import { toCloudFallbackUser as toAppUser } from '@/lib/cloudAccount';
+import { createCloudAuthSession } from '@/lib/cloudAuthSession';
+import { clearPreparedDownloads } from '@/lib/download';
 import { isDemoAuthEnabled, isSupabaseConfigured } from "@/lib/runtimeConfig";
 import { School, User, UserRole } from "@/types";
 
@@ -22,7 +25,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, name: string, profile: StudentRegistrationProfile) => Promise<void>;
+  register: (email: string, password: string, name: string, profile: StudentRegistrationProfile) => Promise<{ needsEmailConfirmation: boolean }>;
   registerSchool: (email: string, password: string, schoolId: string, schoolName?: string, studentLimit?: number) => Promise<void>;
   logout: () => Promise<void>;
   isPremium: () => boolean;
@@ -161,40 +164,19 @@ const resolveSchool = (appUser: User | null): School | null => {
   return null;
 };
 
-const toAppUser = (supabaseUser: SupabaseUser): User => {
-  const metadata = supabaseUser.user_metadata || {};
-  const role = isUserRole(metadata.role) ? metadata.role : "free";
-
-  return {
-    id: supabaseUser.id,
-    email: supabaseUser.email || "",
-    name: metadata.name || metadata.full_name || supabaseUser.email?.split("@")[0] || "Student",
-    role,
-    studentId: metadata.studentId || metadata.student_id || metadata.htin,
-    htin: metadata.htin || metadata.studentId || metadata.student_id,
-    className: metadata.className || metadata.class_name,
-    researchTopic: metadata.researchTopic || metadata.research_topic,
-    schoolId: metadata.schoolId || metadata.school_id,
-    schoolName: metadata.schoolName || metadata.school_name,
-    schoolLocation: metadata.schoolLocation || metadata.school_location,
-    supervisorId: metadata.supervisorId || metadata.supervisor_id,
-    supervisorName: metadata.supervisorName || metadata.supervisor_name,
-  };
-};
-
-const toAppUserWithProfile = async (supabaseUser: SupabaseUser): Promise<User> => {
+const toAppUserWithProfile = async (supabaseUser: SupabaseUser, isCurrent: () => boolean): Promise<User> => {
   const fallbackUser = toAppUser(supabaseUser);
-  setKeyOwner(supabaseUser.id);
 
-  if (!supabase) return fallbackUser;
+  if (!supabase || !isCurrent()) return fallbackUser;
 
   const { data, error } = await supabase
     .from("profiles")
     .select("name, role, htin, class_name, research_topic, school_id, school_name, school_location, gemini_api_key")
     .eq("id", supabaseUser.id)
-    .maybeSingle();
+    .maybeSingle()
+    .then(result => result, () => ({ data: null, error: true }));
 
-  if (getKeyOwner() !== supabaseUser.id) return fallbackUser;
+  if (!isCurrent() || getKeyOwner() !== supabaseUser.id) return fallbackUser;
   if (error || !data) {
     try { await loadResearchKeys(supabaseUser.id); } catch { /* No prior account's key is retained. */ }
     return fallbackUser;
@@ -213,7 +195,7 @@ const toAppUserWithProfile = async (supabaseUser: SupabaseUser): Promise<User> =
     htin: data.htin || fallbackUser.htin,
     className: data.class_name || fallbackUser.className,
     researchTopic: data.research_topic || fallbackUser.researchTopic,
-    schoolId: data.school_id || fallbackUser.schoolId,
+    schoolId: data.school_id || undefined,
     schoolName: data.school_name || fallbackUser.schoolName,
     schoolLocation: data.school_location || fallbackUser.schoolLocation,
   };
@@ -223,24 +205,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [school, setSchool] = useState<School | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const authAction = useRef(0);
+  const authEvent = useRef(0);
+  const signingOut = useRef(false);
+  const pendingAuthRequest = useRef<Promise<unknown> | null>(null);
+  const downloadOwner = useRef<string | null>(null);
+
+  const runAuthRequest = async <T,>(request: () => Promise<T>): Promise<T> => {
+    if (pendingAuthRequest.current) throw new Error('Another sign-in request is still finishing. Please wait.');
+    const promise = request();
+    pendingAuthRequest.current = promise;
+    try { return await promise; }
+    finally { if (pendingAuthRequest.current === promise) pendingAuthRequest.current = null; }
+  };
 
   const applyUser = (nextUser: User | null, persist = true) => {
+    const nextOwner = nextUser?.id || null;
+    if (!nextOwner || downloadOwner.current !== nextOwner) clearPreparedDownloads();
+    downloadOwner.current = nextOwner;
     setUser(nextUser);
     setSchool(resolveSchool(nextUser));
 
     if (!persist) return;
-    if (nextUser) {
-      window.localStorage.setItem(userStorageKey, JSON.stringify(nextUser));
+    try {
+      if (nextUser) window.localStorage.setItem(userStorageKey, JSON.stringify(nextUser));
+      else window.localStorage.removeItem(userStorageKey);
       window.localStorage.removeItem(legacyUserStorageKey);
-    } else {
-      window.localStorage.removeItem(userStorageKey);
-      window.localStorage.removeItem(legacyUserStorageKey);
-    }
+    } catch { /* A blocked browser cache must not prevent sign-in or sign-out. */ }
   };
 
+  const cloudSession = useRef<ReturnType<typeof createCloudAuthSession> | null>(null);
+  if (!cloudSession.current) cloudSession.current = createCloudAuthSession({
+    loadUser: toAppUserWithProfile,
+    setOwner: owner => {
+      if (owner && getKeyOwner() !== owner) setIsLoading(true);
+      setKeyOwner(owner);
+      if (!owner) setBrowserGeminiApiKey('');
+    },
+    setUser: nextUser => applyUser(nextUser, false),
+    setReady: () => setIsLoading(false),
+  });
+
   useEffect(() => {
-    let isMounted = true;
-    let unsubscribe: (() => void) | undefined;
+    const session = cloudSession.current!;
+    session.start();
+    setIsLoading(true);
 
     const loadStoredDemoSession = () => {
       if (!isDemoAuthEnabled) {
@@ -248,76 +257,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      const storedUser = window.localStorage.getItem(userStorageKey) || window.localStorage.getItem(legacyUserStorageKey);
-      if (!storedUser) {
-        applyUser(null);
-        return;
-      }
-
       try {
+        const storedUser = window.localStorage.getItem(userStorageKey) || window.localStorage.getItem(legacyUserStorageKey);
+        if (!storedUser) { applyUser(null); return; }
         applyUser(JSON.parse(storedUser) as User);
       } catch {
         applyUser(null);
       }
     };
 
-    const bootstrap = async () => {
-      setIsLoading(true);
-
-      if (supabase) {
-        const { data } = await supabase.auth.getSession();
-        if (!isMounted) return;
-
-        if (data.session?.user) {
-          applyUser(await toAppUserWithProfile(data.session.user));
-        } else {
-          loadStoredDemoSession();
-        }
-
-        const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-          if (!isMounted) return;
-          if (!session?.user) {
-            setKeyOwner(null);
-            setBrowserGeminiApiKey("");
-            applyUser(null);
-            return;
-          }
-
-          window.setTimeout(() => {
-            void toAppUserWithProfile(session.user).then((profileUser) => {
-              if (isMounted) applyUser(profileUser);
-            });
-          }, 0);
-        });
-        unsubscribe = () => authListener.subscription.unsubscribe();
-      } else {
-        loadStoredDemoSession();
-      }
-
-      if (isMounted) setIsLoading(false);
-    };
-
-    void bootstrap();
-
-    return () => {
-      isMounted = false;
-      unsubscribe?.();
-    };
+    if (supabase) {
+      try {
+        window.localStorage.removeItem(userStorageKey);
+        window.localStorage.removeItem(legacyUserStorageKey);
+      } catch { /* Cloud identity never comes from this optional display cache. */ }
+      // INITIAL_SESSION also covers reloads, without a getSession/subscription gap.
+      const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        authEvent.current++;
+        void session.accept(nextSession?.user || null);
+      });
+      return () => { session.cancel(); data.subscription.unsubscribe(); };
+    }
+    loadStoredDemoSession();
+    setIsLoading(false);
+    return () => session.cancel();
   }, []);
 
   const login = async (email: string, password: string) => {
+    if (signingOut.current) throw new Error('Sign-out is still finishing. Please try again shortly.');
+    const action = ++authAction.current;
+    const event = authEvent.current;
+    cloudSession.current!.allowSignIn();
     setIsLoading(true);
     const normalizedEmail = normalizeEmail(email);
 
     try {
       if (supabase) {
-        const { data, error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await runAuthRequest(() => supabase!.auth.signInWithPassword({
           email: normalizedEmail,
           password,
-        });
+        }));
 
         if (!error && data.user) {
-          applyUser(await toAppUserWithProfile(data.user));
+          if (action !== authAction.current || (event !== authEvent.current && cloudSession.current!.getOwner() !== data.user.id)) return;
+          await cloudSession.current!.accept(data.user);
           return;
         }
 
@@ -345,11 +328,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { password: _password, ...userWithoutPassword } = foundUser;
       applyUser(userWithoutPassword);
     } finally {
-      setIsLoading(false);
+      if (action === authAction.current && !cloudSession.current!.isPending()) setIsLoading(false);
     }
   };
 
   const register = async (email: string, password: string, name: string, profile: StudentRegistrationProfile) => {
+    if (signingOut.current) throw new Error('Sign-out is still finishing. Please try again shortly.');
+    const action = ++authAction.current;
+    cloudSession.current!.allowSignIn();
     setIsLoading(true);
     const selectedSchool = findSchoolById(profile.schoolId);
     const customSchoolName = getCustomSchoolName(profile.schoolId);
@@ -371,17 +357,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       if (supabase) {
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await runAuthRequest(() => supabase!.auth.signUp({
           email: normalizedEmail,
           password,
-          options: { data: metadata },
-        });
+          options: { data: metadata, emailRedirectTo: `${window.location.origin}/login` },
+        }));
 
         if (error) throw new Error(error.message);
         if (!data.user) throw new Error("Account could not be created. Please try again.");
+        if (action !== authAction.current) throw new Error('The account changed. Please sign in again.');
+        if (!data.session) return { needsEmailConfirmation: true };
 
         const cleanedGeminiApiKey = profile.geminiApiKey?.trim();
-        if (cleanedGeminiApiKey) {
+        if (cleanedGeminiApiKey && getKeyOwner() === data.user.id) {
           setBrowserGeminiApiKey(cleanedGeminiApiKey);
         }
         if (cleanedGeminiApiKey && data.session) {
@@ -395,8 +383,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        applyUser(await toAppUserWithProfile(data.user));
-        return;
+        if (action === authAction.current) await cloudSession.current!.accept(data.user);
+        return { needsEmailConfirmation: false };
       }
 
       if (!isDemoAuthEnabled) {
@@ -425,8 +413,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveDemoUser(newUser);
       const { password: _password, ...userWithoutPassword } = newUser;
       applyUser(userWithoutPassword);
+      return { needsEmailConfirmation: false };
     } finally {
-      setIsLoading(false);
+      if (action === authAction.current && !cloudSession.current!.isPending()) setIsLoading(false);
     }
   };
 
@@ -458,7 +447,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (error) throw new Error(error.message);
         if (!data.user) throw new Error("School account could not be created. Please try again.");
 
-        applyUser(toAppUser(data.user));
+        if (data.session) await cloudSession.current!.accept(data.user);
         return;
       }
 
@@ -490,16 +479,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    ++authAction.current;
+    signingOut.current = true;
     setIsLoading(true);
-    setKeyOwner(null);
-    setBrowserGeminiApiKey('');
+    cloudSession.current!.signOut();
+    applyUser(null);
+    try { window.localStorage.removeItem("currentProjectId"); } catch { /* Cache may be unavailable. */ }
     try {
       if (supabase) {
-        await supabase.auth.signOut();
+        const inFlight = pendingAuthRequest.current;
+        let failed = false;
+        try { failed = Boolean((await supabase.auth.signOut({ scope: 'local' })).error); }
+        catch { failed = true; }
+        if (inFlight) {
+          // A password response can create a session after the first local clear.
+          await inFlight.catch(() => undefined);
+          try { failed = Boolean((await supabase.auth.signOut({ scope: 'local' })).error) || failed; }
+          catch { failed = true; }
+        }
+        if (failed) throw new Error('This page is signed out, but server sign-out could not be confirmed. Reconnect and sign in then out again before sharing this device.');
       }
-      applyUser(null);
-      window.localStorage.removeItem("currentProjectId");
     } finally {
+      signingOut.current = false;
       setIsLoading(false);
     }
   };

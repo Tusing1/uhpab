@@ -4,7 +4,7 @@ export type ResearchApproach = 'factors' | 'predictors' | 'determinants' | 'barr
 export class ResearchFormulationError extends Error {}
 
 const approaches: Array<[ResearchApproach, RegExp, string, string]> = [
-  ['prevalenceFactors', /^prevalence and factors associated with\s+/i, 'factors', 'associated with'],
+  ['prevalenceFactors', /^(?:prevalence and factors associated with|factors associated with (?:the )?prevalence of)\s+/i, 'factors', 'associated with'],
   ['kap', /^knowledge,?\s+attitudes?\s+and practices?\s+(?:towards|of|on)\s+/i, '', ''],
   ['knowledge', /^knowledge and attitudes?\s+(?:towards|of|on)\s+/i, '', ''],
   ['factors', /^factors\s+(associated with|influencing|affecting)\s+/i, 'factors', 'associated with'],
@@ -66,12 +66,18 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
 
 export const readResearchList = (value = '') => {
   const htmlItems = [...value.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(match => match[1]);
-  return (htmlItems.length ? htmlItems : value.replace(/<\/(?:p|div)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').split(/\n+/))
+  return (htmlItems.length ? htmlItems : value.replace(/<\/?(?:p|div)\b[^>]*>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').split(/\n+/))
     .map(item => item.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\*\*/g, '').replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim())
     .filter(item => item && !/^(?:```(?:html)?|specific objectives?:?|research questions?:?)$/i.test(item));
 };
 
 export const formulationListHtml = (items: string[]) => `<ol>${items.map(item => `<li>${item.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</li>`).join('')}</ol>`;
+
+export const readResearchQuestions = (value = '') => {
+  const items = readResearchList(value);
+  const marker = items.findIndex(item => /^specific(?:\s+research)?\s+questions?\s*:?$/i.test(item.replace(/^\d+(?:\.\d+)*\s+/, '').trim()));
+  return (marker >= 0 ? items.slice(marker + 1) : items).filter(item => /\?\s*$/.test(item));
+};
 
 export const buildGeneralObjective = (topic: ParsedResearchTopic) => {
   const verb = topic.approach === 'kap' || topic.approach === 'knowledge' ? 'assess' : 'determine';
@@ -79,7 +85,7 @@ export const buildGeneralObjective = (topic: ParsedResearchTopic) => {
 };
 
 const measurableVerbs = 'identify|assess|explore|determine|establish|examine|evaluate|investigate|measure|estimate|describe';
-const categoryPattern = /^(?:socio-demographic|sociodemographic|socio-economic|socioeconomic|individual(?:-related)?|patient(?:-related)?|respondent(?:-related)?|health facility(?:-related)?|health-facility(?:-related)?|health worker(?:-related)?|health-worker(?:-related)?|environmental|economic|behavio(?:u)?ral|socio-cultural|sociocultural|knowledge(?:-related|-based)?|practice(?:-related)?|occupational|community(?:-related)?|institutional|service(?:-related)?)(?: and (?:economic|environmental|behavio(?:u)?ral))?$/i;
+const categoryPattern = /^(?:socio-demographic|sociodemographic|socio-economic|socioeconomic|psychosocial|psycho-social|individual(?:-related)?|patient(?:-related)?|respondent(?:-related)?|health facility(?:-related)?|health-facility(?:-related)?|health worker(?:-related)?|health-worker(?:-related)?|environmental|economic|behavio(?:u)?ral|socio-cultural|sociocultural|knowledge(?:-related|-based)?|practice(?:-related)?|occupational|community(?:-related)?|institutional|service(?:-related)?)(?: and (?:economic|environmental|behavio(?:u)?ral))?$/i;
 
 const fixedFocusObjectives = (topic: ParsedResearchTopic, count: ObjectiveCount) => {
   const tail = `${topic.issue} ${topic.populationAndSetting}`;
@@ -127,19 +133,23 @@ export const normalizeSpecificObjectives = (value: string, topic: ParsedResearch
     }
     return `${canonical}.`;
   });
-  if (topic.approach === 'prevalenceFactors' && prevalenceCount !== 1) throw new ResearchFormulationError('Include exactly one prevalence objective, followed by objectives on associated factor categories.');
+  if (topic.approach === 'prevalenceFactors' && (prevalenceCount !== 1 || !/^To determine the prevalence of /i.test(normalized[0]))) throw new ResearchFormulationError('Include exactly one prevalence objective first, followed by objectives on associated factor categories.');
   if (new Set(normalized.map(item => item.toLowerCase())).size !== normalized.length) throw new ResearchFormulationError('Each specific objective must have a distinct measurable focus.');
   return normalized;
 };
 
-export const buildResearchQuestions = (objectives: string[], topic: ParsedResearchTopic) => objectives.map(objective => {
+export const questionsFromSpecificObjectives = (objectives: string[]) => objectives.map(objective => {
   const action = objective.match(new RegExp(`^To (${measurableVerbs})\\s+`, 'i'));
   if (!action) throw new ResearchFormulationError('Save measurable specific objectives before generating research questions.');
   const focus = clean(objective.slice(action[0].length)).replace(/^the\s+/i, '');
-  if (!focus.toLowerCase().endsWith(topic.populationAndSetting.toLowerCase())) throw new ResearchFormulationError('The saved objectives do not all use the topic population and setting. Correct them before generating questions.');
   const plural = /^(?:.*\b(?:factors|predictors|determinants|barriers)\b|practices\b|knowledge and attitude\b)/i.test(focus);
   return `What ${plural ? 'are' : 'is'} the ${focus}?`;
 });
+
+export const buildResearchQuestions = (objectives: string[], topic: ParsedResearchTopic) => {
+  if (objectives.some(objective => !clean(objective).toLowerCase().endsWith(topic.populationAndSetting.toLowerCase()))) throw new ResearchFormulationError('The saved objectives do not all use the topic population and setting. Correct them before generating questions.');
+  return questionsFromSpecificObjectives(objectives);
+};
 
 export const buildFormulationRules = (topic: ParsedResearchTopic, count: ObjectiveCount) => `Act as a strict research methodology examiner supporting nurses, midwives and allied health students. Use precise, measurable wording, without creative additions or promises of marks.
 Topic: ${topic.title}
@@ -148,7 +158,7 @@ Health issue (retain verbatim): ${topic.issue}
 Population and setting (repeat verbatim at the end of EVERY objective and question): ${topic.populationAndSetting}
 Exactly ${count} specific objectives. Start each with To identify, To assess, To explore, To determine, To establish, or To examine.
 After the action verb put the specific category FIRST, then ${topic.noun ? `the topic's exact relationship: ${topic.noun} ${topic.relationship} ${topic.issue}` : 'the measurable construct from the topic'}.
-For factors/predictors/determinants/barriers, use distinct categories suitable for the actual population: socio-demographic, patient-related/individual, health facility-related/environmental, socio-economic or behavioural. Do not force clinical categories onto a community or occupational study. Do not add intervention recommendations as an objective.
+For factors/predictors/determinants/barriers, use distinct categories suitable for the actual population: socio-demographic, psychosocial, patient-related/individual, health facility-related/environmental, socio-economic or behavioural. Do not force clinical categories onto a community or occupational study. Do not add intervention recommendations as an objective.
 For KAP, use knowledge, attitude and practices in that order, exactly one objective each by default. If two are explicitly selected, combine knowledge and attitude in objective one, then practices in objective two. Knowledge-and-attitude-only topics have two constructs, not three.
 For prevalence and associated factors, put prevalence first, then factor categories.
 Questions must mirror the saved specific objectives one-for-one, in the same order; do not invent new variables, populations, ages, places or time periods. No citations, headings or explanations.`;

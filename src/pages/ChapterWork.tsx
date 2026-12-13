@@ -211,7 +211,7 @@ export default function ChapterWork() {
       chapters.references.content = [...new Set([chapters.references.content || '', ...sources.map(s => s.apaReference)])].filter(Boolean).join('\n\n');
       chapters._sourcesLibrary = [...(chapters._sourcesLibrary || []), ...sources];
       chapters._chapterWorkspaceHistory = history;
-      await updateProject({ ...latest, chapters, updatedAt: new Date().toISOString() });
+      await updateProject({ ...latest, chapters });
       navigate(`/projects/${project.id}/edit`);
     } catch (e) { setError(errorText(e)); } finally { setBusy(''); }
   };

@@ -1,6 +1,7 @@
 import { reportMarkingGuide } from "@/data/markingGuide";
 import { sanitizeFileName, triggerBrowserDownload } from "@/lib/download";
 import type { User } from "@/types";
+import { supervisorReviewSummary } from '@/lib/schoolWorkspacePresentation';
 
 export type SchoolStudentStatus = "ready" | "on-track" | "needs-correction" | "not-submitted";
 export type SchoolAssignmentStatus = "open" | "closing-soon" | "closed";
@@ -1657,7 +1658,7 @@ export const parseCandidateImport = (
     .filter(Boolean)
     .map((line) => line.split(/\t|,/).map((cell) => cell.trim()))
     .filter((cells) => cells.length >= 2)
-    .map((cells) => {
+    .map((cells): CandidateRegistrationInput | null => {
       const [name, htin, email = "", phone = "", topic = ""] = cells;
       const key = `${name.toLowerCase()}-${htin.toLowerCase()}`;
       if (seen.has(key)) return null;
@@ -1797,10 +1798,13 @@ export const exportSupervisorRegisterCsv = (
       "Latest review decision",
       "Latest review marks",
       "Open comments",
+      "Review applies to",
+      "Latest submission review status",
     ],
     ...students.map((student) => {
       const submission = getLatestStudentSubmission(workspace, student.id);
       const review = getSupervisorLatestReview(workspace, student.id, supervisorName);
+      const summary = supervisorReviewSummary(review, submission);
       const comments = getSupervisorComments(workspace, student.id, supervisorName).filter((comment) => !comment.resolved);
       return [
         student.name,
@@ -1814,6 +1818,8 @@ export const exportSupervisorRegisterCsv = (
         review?.decision || "pending",
         review ? `${review.awarded}/${review.total}` : "Not marked",
         String(comments.length),
+        summary.scope || 'No saved review',
+        submission ? summary.decision : 'No submission',
       ];
     }),
   ];

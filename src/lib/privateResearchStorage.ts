@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { StoredAnalysisRecord, DocumentFingerprint } from './documentAnalysisStore';
 import type { AnalysisResult, DocumentType } from '@/utils/documentAnalysis';
-import { isResearchDocumentExpired } from './researchRetention';
+import { isResearchDocumentExpired, assertDocumentDeletionAllowed, documentDeletionEnabled } from './researchRetention';
 import { runtimeConfig } from './runtimeConfig';
 export { defaultDocumentExpiry, isResearchDocumentExpired } from './researchRetention';
 
@@ -78,8 +78,10 @@ export const savePrivateResearchRecord = async (input: {
   fail(error);
   const { error: uploadError } = await db!.storage.from(BUCKET).upload(path, input.file, { contentType: mime, cacheControl: '0', upsert: false });
   if (uploadError) {
-    await db!.storage.from(BUCKET).remove([path]);
-    await db!.from('private_research_documents').delete().eq('id', id);
+    if (documentDeletionEnabled) {
+      await db!.storage.from(BUCKET).remove([path]);
+      await db!.from('private_research_documents').delete().eq('id', id);
+    }
     fail(uploadError);
   }
   return recordFromRow(data as CloudRow);
@@ -92,6 +94,7 @@ export const keepPrivateResearchDocument = async (id: string, keep: boolean) => 
 };
 
 export const deletePrivateResearchDocument = async (id: string, userId: string) => {
+  assertDocumentDeletionAllowed();
   const record = await getPrivateResearchRecord(id);
   if (!record || record.userId !== userId) return false;
   const { error } = await db!.storage.from(BUCKET).remove([record.storagePath!]);

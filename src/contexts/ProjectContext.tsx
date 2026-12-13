@@ -1,18 +1,27 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { defaultProjectProgress as defaultProgress, projectFromDatabase as convertToProjectType, projectToDatabase as convertToDbFormat } from '@/lib/projectPersistence';
 import { Project } from "@/types";
+import { runtimeConfig, isSupabaseConfigured } from '@/lib/runtimeConfig';
+import type { ReportTransitionPlan } from '@/lib/researchWorkspace/studyJourney';
+import { assertDocumentDeletionAllowed } from '@/lib/researchRetention';
+import { mutateStoredProjects, ProjectConflictError, readStoredProjects, replaceStoredProject, saveCloudProject, readCurrentProjectId, rememberCurrentProject } from '@/lib/projectSave';
+import { initialProjectChapters, type ProjectTopicSelection } from '@/lib/projectSetup';
 
 interface ProjectContextType {
   projects: Project[];
   currentProject: Project | null;
   isLoading: boolean;
-  createProject: (title: string, type: "proposal" | "report") => Promise<Project>;
+  loadError: string | null;
+  reloadProjects: () => void;
+  createProject: (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null) => Promise<Project>;
+  createReportFromProposal: (plan: ReportTransitionPlan, confirmedHash: string) => Promise<Project>;
   getProject: (id: string) => Project | null;
+  readSavedProject: (id: string) => Promise<Project | null>;
   updateProject: (project: Project) => Promise<Project>;
   deleteProject: (id: string) => Promise<void>;
   setCurrentProject: (project: Project | null) => void;
@@ -20,10 +29,8 @@ interface ProjectContextType {
 }
 
 const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
-type DbProject = Tables<"projects">;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const localProjectsKey = (userId: string) => `projects_${userId}`;
 
 const canUseRemoteProjects = (userId?: string) => Boolean(supabase && userId && uuidPattern.test(userId));
 const getRemoteSchoolId = (schoolId?: string | null) => (schoolId && uuidPattern.test(schoolId) ? schoolId : null);
@@ -36,73 +43,33 @@ const getErrorMessage = (error: unknown) => {
   return "Unknown error";
 };
 
-const defaultProgress = (type: "proposal" | "report"): Project["progress"] => ({
-  chapter1: 0,
-  chapter2: 0,
-  chapter3: 0,
-  ...(type === "report" ? { chapter4: 0, chapter5: 0, references: 0 } : {}),
-  appendices: 0,
-});
-
-const readLocalProjects = (userId: string): Project[] => {
-  try {
-    const stored = window.localStorage.getItem(localProjectsKey(userId));
-    return stored ? (JSON.parse(stored) as Project[]) : [];
-  } catch {
-    return [];
-  }
-};
-
-const writeLocalProjects = (userId: string, nextProjects: Project[]) => {
-  window.localStorage.setItem(localProjectsKey(userId), JSON.stringify(nextProjects));
-};
-
-const convertToProjectType = (dbProject: DbProject): Project => ({
-  id: dbProject.id,
-  userId: dbProject.user_id,
-  title: dbProject.title,
-  type: dbProject.type as "proposal" | "report",
-  createdAt: dbProject.created_at,
-  updatedAt: dbProject.updated_at,
-  progress: dbProject.progress || defaultProgress(dbProject.type as "proposal" | "report"),
-  chapters: dbProject.chapters || {},
-  preliminaryPages: dbProject.preliminary_pages || undefined,
-  importedFrom: dbProject.imported_from || undefined,
-  schoolId: dbProject.school_id || undefined,
-  plagiarismScore: dbProject.plagiarism_score || undefined,
-});
-
-const convertToDbFormat = (project: Project) => ({
-  id: project.id,
-  user_id: project.userId,
-  title: project.title,
-  type: project.type,
-  created_at: project.createdAt,
-  updated_at: project.updatedAt,
-  progress: project.progress,
-  chapters: project.chapters,
-  preliminary_pages: project.preliminaryPages || null,
-  imported_from: project.importedFrom || null,
-  school_id: project.schoolId || null,
-  plagiarism_score: project.plagiarismScore || null,
-});
-
 export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedOwner, setLoadedOwner] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const reloadProjects = () => setReloadVersion(value => value + 1);
+  const activeOwner=useRef(user?.id); activeOwner.current=user?.id;
 
   useEffect(() => {
+    let cancelled=false;
     if (!user?.id) {
       setProjects([]);
       setCurrentProject(null);
+      setLoadError(null);
+      setLoadedOwner(null);
       setIsLoading(false);
       return;
     }
 
     const loadProjects = async () => {
       setIsLoading(true);
+      setLoadError(null);
+      setProjects([]);
+      setCurrentProject(null);
 
       try {
         if (canUseRemoteProjects(user.id)) {
@@ -115,42 +82,45 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (error) throw error;
 
           const remoteProjects = (data || []).map(convertToProjectType);
+          if (cancelled || activeOwner.current!==user.id) return;
           setProjects(remoteProjects);
 
-          const savedProjectId = window.localStorage.getItem("currentProjectId");
+          const savedProjectId = readCurrentProjectId(() => window.localStorage);
           setCurrentProject(savedProjectId ? remoteProjects.find((project) => project.id === savedProjectId) || null : null);
           return;
         }
 
-        const localProjects = readLocalProjects(user.id);
+        const localProjects = readStoredProjects(window.localStorage,user.id);
+        if (cancelled || activeOwner.current!==user.id) return;
         setProjects(localProjects);
 
-        const savedProjectId = window.localStorage.getItem("currentProjectId");
+        const savedProjectId = readCurrentProjectId(() => window.localStorage);
         setCurrentProject(savedProjectId ? localProjects.find((project) => project.id === savedProjectId) || null : null);
       } catch (error) {
+        if (cancelled || activeOwner.current!==user.id) return;
         console.error("Could not load projects", error);
         setProjects([]);
         setCurrentProject(null);
+        setLoadError('Your saved projects could not be loaded. Check your connection or browser storage, then try again. Nothing has been replaced.');
         toast.error("Projects could not be loaded");
       } finally {
-        setIsLoading(false);
+        if (!cancelled && activeOwner.current===user.id) {
+          setLoadedOwner(user.id);
+          setIsLoading(false);
+        }
       }
     };
 
     void loadProjects();
-  }, [user?.id]);
+    return ()=>{cancelled=true;};
+  }, [user?.id, reloadVersion]);
 
-  const saveLocalProjectList = (nextProjects: Project[]) => {
-    if (!user?.id) return;
-    writeLocalProjects(user.id, nextProjects);
-    setProjects(nextProjects);
-  };
-
-  const createProject = async (title: string, type: "proposal" | "report"): Promise<Project> => {
+  const createProject = async (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null): Promise<Project> => {
     if (!user?.id) throw new Error("User must be logged in to create a project");
 
     setIsLoading(true);
     const now = new Date().toISOString();
+    const chapters = initialProjectChapters(title, topic);
 
     try {
       if (canUseRemoteProjects(user.id)) {
@@ -162,7 +132,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
             user_id: user.id,
             school_id: getRemoteSchoolId(user.schoolId),
             progress: defaultProgress(type),
-            chapters: {},
+            chapters,
             created_at: now,
             updated_at: now,
           })
@@ -170,11 +140,12 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           .single();
 
         if (error || !data) throw error || new Error("Project did not save.");
+        if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen the project in its owner account.');
 
         const createdProject = convertToProjectType(data);
         setProjects((current) => [createdProject, ...current]);
         setCurrentProject(createdProject);
-        window.localStorage.setItem("currentProjectId", createdProject.id);
+        rememberCurrentProject(() => window.localStorage, createdProject.id);
         toast.success("Project created");
         return createdProject;
       }
@@ -187,14 +158,15 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         createdAt: now,
         updatedAt: now,
         progress: defaultProgress(type),
-        chapters: {},
+        chapters,
         schoolId: user.schoolId,
       };
 
-      const nextProjects = [newProject, ...projects];
-      saveLocalProjectList(nextProjects);
+      const nextProjects = await mutateStoredProjects(user.id,current=>[newProject,...current]);
+      if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen this project in its owner account.');
+      setProjects(nextProjects);
       setCurrentProject(newProject);
-      window.localStorage.setItem("currentProjectId", newProject.id);
+      rememberCurrentProject(() => window.localStorage, newProject.id);
       toast.success("Project created");
       return newProject;
     } catch (error) {
@@ -202,38 +174,53 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toast.error(`Failed to create project: ${message}`);
       throw new Error(message);
     } finally {
-      setIsLoading(false);
+      if(activeOwner.current===user.id) setIsLoading(false);
     }
   };
 
-  const getProject = (id: string): Project | null => projects.find((project) => project.id === id) || null;
+  const getProject = (id: string): Project | null => projects.find((project) => project.id === id && project.userId===user?.id) || null;
+
+  const readSavedProject = async (id: string): Promise<Project | null> => {
+    const ownerId = user?.id;
+    if (!ownerId || activeOwner.current !== ownerId) throw new Error('Sign in to the project owner account.');
+    let project: Project | null;
+    if (canUseRemoteProjects(ownerId)) {
+      const { data, error } = await supabase!.from('projects').select('*').eq('id', id).eq('user_id', ownerId).maybeSingle();
+      if (error) throw new Error('The saved section could not be checked. Check your connection; nothing was changed.');
+      project = data ? convertToProjectType(data) : null;
+    } else project = readStoredProjects(window.localStorage, ownerId).find(item => item.id === id) || null;
+    if (activeOwner.current !== ownerId) throw new Error('The account changed. Nothing was changed.');
+    return project?.userId === ownerId ? project : null;
+  };
+
+  const createReportFromProposal = async (plan: ReportTransitionPlan, confirmedHash: string): Promise<Project> => {
+    if (!import.meta.env.DEV || !runtimeConfig.projectStudyJourney || isSupabaseConfigured || !user?.id || plan.ownerId !== user.id) throw new Error('The local study connection is not enabled for this account.');
+    const { confirmReportTransition } = await import('@/lib/researchWorkspace/studyJourney');
+    const { createProjectRevisionArchive } = await import('@/lib/researchWorkspace/revisionArchive');
+    let committed: Project[] | null = null;
+    const saved = await confirmReportTransition(plan, confirmedHash, { ownerId: user.id, projectId: plan.proposalId, archive: createProjectRevisionArchive(),
+      readSaved: async scope => readStoredProjects(window.localStorage, user.id).find(project => project.id === scope.projectId) || null },
+    async change => { const next = await mutateStoredProjects(user.id, current => { if (activeOwner.current !== user.id) throw new Error('The project owner account changed. No report was created.'); return change(current); }); committed = next; return next; });
+    if (activeOwner.current !== user.id) throw new Error('Account changed while saving. Reopen the proposal in its owner account to check its linked report.');
+    if (committed) setProjects(committed);
+    setCurrentProject(saved);
+    return saved;
+  };
 
   const updateProject = async (project: Project): Promise<Project> => {
-    setIsLoading(true);
-    const updatedProject = {
-      ...project,
-      updatedAt: new Date().toISOString(),
-    };
-
     try {
+      if (!user?.id || user.id!==project.userId) throw new Error('Sign in to the project owner account before saving.');
       if (canUseRemoteProjects(project.userId)) {
-        const { data, error } = await supabase!
-          .from("projects")
-          .update(convertToDbFormat(updatedProject))
-          .eq("id", project.id)
-          .select("*")
-          .single();
-
-        if (error || !data) throw error || new Error("Project update failed.");
-
-        const remoteProject = convertToProjectType(data);
+        const remoteProject = await saveCloudProject(supabase!,project,user.id);
+        if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen this project in its owner account to check the saved version.');
         setProjects((current) => current.map((item) => (item.id === project.id ? remoteProject : item)));
         if (currentProject?.id === project.id) setCurrentProject(remoteProject);
         return remoteProject;
       }
 
-      const nextProjects = projects.map((item) => (item.id === project.id ? updatedProject : item));
-      if (project.userId) writeLocalProjects(project.userId, nextProjects);
+      const nextProjects = await mutateStoredProjects(user.id,current=>replaceStoredProject(current,project,user.id));
+      if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen this project in its owner account to check the saved version.');
+      const updatedProject=nextProjects.find(item=>item.id===project.id)!;
       setProjects(nextProjects);
       if (currentProject?.id === project.id) setCurrentProject(updatedProject);
       return updatedProject;
@@ -241,25 +228,31 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const message = getErrorMessage(error);
       toast.error(`Failed to update project: ${message}`);
       throw new Error(message);
-    } finally {
-      setIsLoading(false);
     }
   };
 
   const deleteProject = async (id: string): Promise<void> => {
+    assertDocumentDeletionAllowed();
     if (!user?.id) return;
 
     setIsLoading(true);
 
     try {
       if (canUseRemoteProjects(user.id)) {
-        const { error } = await supabase!.from("projects").delete().eq("id", id);
-        if (error) throw error;
+        const previous=projects.find(project=>project.id===id && project.userId===user.id);
+        if(!previous) throw new ProjectConflictError();
+        const {data,error} = await supabase!.from("projects").delete().eq("id",id).eq('user_id',user.id).eq('updated_at',previous.updatedAt).select('id').maybeSingle();
+        if(error) throw error;
+        if(!data) throw new ProjectConflictError();
       }
-
-      const nextProjects = projects.filter((project) => project.id !== id);
-      if (!canUseRemoteProjects(user.id)) writeLocalProjects(user.id, nextProjects);
-      setProjects(nextProjects);
+      const nextProjects = canUseRemoteProjects(user.id)?projects.filter(project=>project.id!==id):await mutateStoredProjects(user.id,current=>{
+        const expected=projects.find(project=>project.id===id);
+        const latest=current.find(project=>project.id===id);
+        if(!expected || !latest || expected.updatedAt!==latest.updatedAt) throw new ProjectConflictError();
+        return current.filter(project=>project.id!==id);
+      });
+      if(activeOwner.current!==user.id) return;
+      setProjects(current => canUseRemoteProjects(user.id) ? current.filter(project => project.id !== id) : nextProjects);
 
       if (currentProject?.id === id) {
         setCurrentProject(null);
@@ -270,7 +263,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toast.error(`Failed to delete project: ${message}`);
       throw new Error(message);
     } finally {
-      setIsLoading(false);
+      if(activeOwner.current===user.id) setIsLoading(false);
     }
   };
 
@@ -324,19 +317,21 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           .single();
 
         if (error || !data) throw error || new Error("Failed to import document");
+        if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen the project in its owner account.');
 
         const createdProject = convertToProjectType(data);
         setProjects((current) => [createdProject, ...current]);
         setCurrentProject(createdProject);
-        window.localStorage.setItem("currentProjectId", createdProject.id);
+        rememberCurrentProject(() => window.localStorage, createdProject.id);
         toast.success("Document imported as project");
         return createdProject;
       }
 
-      const nextProjects = [importedProject, ...projects];
-      saveLocalProjectList(nextProjects);
+      const nextProjects = await mutateStoredProjects(user.id,current=>[importedProject,...current]);
+      if(activeOwner.current!==user.id) throw new Error('Account changed while saving. Reopen this project in its owner account.');
+      setProjects(nextProjects);
       setCurrentProject(importedProject);
-      window.localStorage.setItem("currentProjectId", importedProject.id);
+      rememberCurrentProject(() => window.localStorage, importedProject.id);
       toast.success("Document imported as project");
       return importedProject;
     } catch (error) {
@@ -344,18 +339,22 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toast.error(`Failed to import document: ${message}`);
       throw new Error(message);
     } finally {
-      setIsLoading(false);
+      if(activeOwner.current===user.id) setIsLoading(false);
     }
   };
 
   return (
     <ProjectContext.Provider
       value={{
-        projects,
-        currentProject,
-        isLoading,
+        projects: projects.filter(project=>project.userId===user?.id),
+        currentProject: currentProject?.userId===user?.id?currentProject:null,
+        isLoading: authLoading || isLoading || Boolean(user?.id && loadedOwner !== user.id),
+        loadError: loadedOwner === user?.id ? loadError : null,
+        reloadProjects,
         createProject,
+        createReportFromProposal,
         getProject,
+        readSavedProject,
         updateProject,
         deleteProject,
         setCurrentProject,

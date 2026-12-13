@@ -5,6 +5,7 @@ import RouteLoadingScreen from "@/components/app/RouteLoadingScreen";
 import { useAuth } from "@/contexts/AuthContext";
 import { isSupabaseConfigured } from "@/lib/runtimeConfig";
 import SchoolConnectionUnavailable from "@/components/school/SchoolConnectionUnavailable";
+import { loginReturnPath } from "@/lib/loginReturnPath";
 
 type RequireAuthProps = {
   children: ReactNode;
@@ -31,7 +32,7 @@ const RequireAuth = ({
   if (isLoading) return <RouteLoadingScreen />;
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={{ from: loginReturnPath(`${location.pathname}${location.search}${location.hash}`) }} />;
   }
 
   if (schoolAdminOnly && !isSchoolAdmin()) {

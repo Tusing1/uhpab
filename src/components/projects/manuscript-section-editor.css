@@ -1,0 +1,15 @@
+.manuscript-sections{min-width:0;margin-top:20px}
+.manuscript-navigation{display:flex;align-items:flex-end;gap:10px;min-width:0}
+.manuscript-navigation>div{flex:1;min-width:0}
+.manuscript-navigation label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.manuscript-navigation select{display:block;width:100%;min-width:0;min-height:44px;background:#fff;color:#152c32;border:1px solid #879ba3;border-radius:4px;padding:9px 12px;font:inherit}
+.manuscript-navigation>button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;padding:0}
+.manuscript-navigation>span{flex:0 0 auto;line-height:44px;font-size:13px;font-variant-numeric:tabular-nums}
+.manuscript-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 0 12px;min-width:0}
+.manuscript-heading>div{min-width:0}
+.manuscript-heading p{font-size:12px;color:#53676e;margin:0 0 4px;overflow-wrap:anywhere}
+.manuscript-heading h3{margin:0!important;font-size:17px;overflow-wrap:anywhere}
+.manuscript-heading>span{font-size:12px;color:#53676e;text-align:right;flex:0 0 160px}
+.manuscript-sections [role=textbox]{font-family:'Times New Roman',serif;font-size:12pt;line-height:2;color:#000}
+.manuscript-sections select:focus-visible,.manuscript-navigation button:focus-visible{outline:2px solid #126b63;outline-offset:3px}
+@media(max-width:540px){.manuscript-navigation{flex-wrap:wrap;align-items:center}.manuscript-navigation>div{flex-basis:100%}.manuscript-heading{display:block}.manuscript-heading>span{display:block;text-align:left;margin-top:8px}}

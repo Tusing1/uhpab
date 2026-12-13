@@ -27,12 +27,14 @@ const readStoredValue = (key: string) => {
 };
 
 const writeStoredValue = (key: string, value: string) => {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") return false;
 
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
     // Preference changes should not break the page if browser storage is unavailable.
+    return false;
   }
 };
 
@@ -47,9 +49,10 @@ export const getFontSizePreference = (): FontSize => {
 };
 
 export const setFontSizePreference = (value: FontSize) => {
-  writeStoredValue(FONT_SIZE_KEY, value);
+  const saved = writeStoredValue(FONT_SIZE_KEY, value);
   applyFontSizePreference(value);
   emitUserPreferenceChange(FONT_SIZE_KEY);
+  return saved;
 };
 
 export const applyFontSizePreference = (value = getFontSizePreference()) => {
@@ -63,16 +66,18 @@ export const getPreferredProjectType = (): PreferredProjectType => {
 };
 
 export const setPreferredProjectType = (value: PreferredProjectType) => {
-  writeStoredValue(DEFAULT_PROJECT_TYPE_KEY, value);
+  const saved = writeStoredValue(DEFAULT_PROJECT_TYPE_KEY, value);
   emitUserPreferenceChange(DEFAULT_PROJECT_TYPE_KEY);
+  return saved;
 };
 
 export const getReduceMotionPreference = () => readStoredValue(REDUCE_MOTION_KEY) === "true";
 
 export const setReduceMotionPreference = (enabled: boolean) => {
-  writeStoredValue(REDUCE_MOTION_KEY, String(enabled));
+  const saved = writeStoredValue(REDUCE_MOTION_KEY, String(enabled));
   applyReduceMotionPreference(enabled);
   emitUserPreferenceChange(REDUCE_MOTION_KEY);
+  return saved;
 };
 
 export const applyReduceMotionPreference = (enabled = getReduceMotionPreference()) => {
@@ -83,16 +88,18 @@ export const applyReduceMotionPreference = (enabled = getReduceMotionPreference(
 export const getPrivacyModePreference = () => readStoredValue(PRIVACY_MODE_KEY) === "true";
 
 export const setPrivacyModePreference = (enabled: boolean) => {
-  writeStoredValue(PRIVACY_MODE_KEY, String(enabled));
+  const saved = writeStoredValue(PRIVACY_MODE_KEY, String(enabled));
   emitUserPreferenceChange(PRIVACY_MODE_KEY);
+  return saved;
 };
 
 export const getSidebarDefaultPreference = (): SidebarDefault => {
   const stored = readStoredValue(SIDEBAR_DEFAULT_KEY);
-  return stored === "compact" ? "compact" : "expanded";
+  return stored === "expanded" ? "expanded" : "compact";
 };
 
 export const setSidebarDefaultPreference = (value: SidebarDefault) => {
-  writeStoredValue(SIDEBAR_DEFAULT_KEY, value);
+  const saved = writeStoredValue(SIDEBAR_DEFAULT_KEY, value);
   emitUserPreferenceChange(SIDEBAR_DEFAULT_KEY);
+  return saved;
 };

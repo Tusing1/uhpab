@@ -1,6 +1,7 @@
 import type { MarkingCriterion, MarkingGuideSection } from "@/data/markingGuide";
 import type { ExtractedDocumentChunk, ExtractedDocumentText } from "@/lib/documentTextExtraction";
 import type { RubricScore } from "@/utils/documentAnalysis/types";
+import { buildStructuralChecklist } from '@/utils/documentAnalysis/structuralEvidence';
 
 type CriterionStatus = "met" | "partial" | "missing";
 
@@ -643,6 +644,11 @@ export const getRelevantChunksForMarkingSection = (
   if (sectionChunks.length > 0) return sectionChunks;
   return [];
 };
+
+export const checkMarkingGuideStructure = (
+  extracted: ExtractedDocumentText | null,
+  guideSections: MarkingGuideSection[]
+): RubricScore => buildStructuralChecklist(extracted, guideSections, getRelevantChunksForMarkingSection);
 
 export const scoreMarkingGuideSections = (
   extracted: ExtractedDocumentText | null,

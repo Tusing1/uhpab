@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StaticRouter } from 'react-router-dom/server.js';
+import { StaticRouter } from 'react-router-dom';
 
 await build({
   entryPoints: ['src/pages/Dashboard.tsx'], outfile: 'tmp/dashboard-render-qa.mjs',
@@ -53,9 +53,17 @@ assert.match(working, /practice marking/);
 console.log('PASS Clutter is removed, saved reviews stay reachable, marking is labelled as practice');
 assert.match(render(), /research-notebook\.webp/);
 assert.doesNotMatch(working, /research-notebook\.webp/);
-assert.match(working, /research-paper/);
-assert.match(render(), /aria-current="step"/);
-console.log('PASS The journey uses actual project state and the active document replaces decorative artwork');
+assert.doesNotMatch(working, /research-paper/);
+assert.equal(working.split('Research recent').length-1, 1);
+assert.match(working, /href="\/projects\/recent\/edit"/);
+assert.match(working, /href="\/projects\/recent"/);
+assert.match(working, /href="\/projects\/older"/);
+const saved = { ...project('draft','2026-12-13',20), chapters: { _activeWritingStep: {section:'chapter2',component:'introduction'} } };
+assert.match(render({projects:[saved]}), /Resume at <strong>2.0 Introduction/);
+assert.doesNotMatch(render({projects:[{...saved,chapters:{_activeWritingStep:{section:'bad',component:'unknown'}}}]}),/Resume at/);
+assert.match(render({projects:[{...saved,type:'report'}]}),/Resume at/);
+assert.match(render({projects:[project('done','2026-12-13',100),saved]}),/Continue writing/);
+console.log('PASS One active title, validated resume cues, project overview and other projects stay reachable');
 
 await build({
   entryPoints: ['src/components/layout/DashboardLayout.tsx'], outfile: 'tmp/dashboard-layout-qa.mjs',
@@ -76,12 +84,23 @@ const renderLayout = (role = 'free', location = '/dashboard') => {
   globalThis.dashboardFixture = { user: { id: 'qa', name: 'QA Student', email: 'qa@example.invalid', role } };
   return renderToStaticMarkup(React.createElement(StaticRouter, { location }, React.createElement(Layout, null, 'Workspace')));
 };
+const compact = renderLayout();
+assert.match(compact, /href="\/guidelines"/);
+assert.match(compact, /href="\/feedback"/);
+globalThis.window = { localStorage: { getItem: key => key === 'uhpab-sidebar-default' ? 'expanded' : null } };
 const navigation = renderLayout();
+assert.match(navigation, /<details><summary[^>]*>Guidance/);
+assert.match(navigation, /<details><summary[^>]*>Help/);
+assert.match(renderLayout('free','/guidelines'), /<details open=""><summary[^>]*>Guidance/);
+assert.match(renderLayout('free','/feedback'), /<details open=""><summary[^>]*>Help/);
+delete globalThis.window;
+console.log('PASS Optional sidebar groups open automatically for the current page');
 assert.ok(navigation.indexOf('aria-label="Settings"') > navigation.indexOf('aria-label="Start here"'));
 assert.ok(navigation.indexOf('aria-label="Account menu"') > navigation.indexOf('aria-label="Settings"'));
-for (const removed of ['Today', 'Human review', 'Originality check', 'Marking guide', 'Improve writing']) assert.ok(!navigation.includes(removed));
+for (const removed of ['Today', 'Human review', 'Originality check', 'Improve writing']) assert.ok(!navigation.includes(removed));
+for (const label of ['My research work', 'Marking guide', 'Improve my writing', 'Polish wording', 'Check source use']) assert.ok(navigation.includes(`aria-label="${label}"`));
 assert.ok(!navigation.includes('lg:w-20'));
-console.log('PASS New users get labelled navigation with Settings and account at the bottom');
+console.log('PASS Labelled writing/review/guidance navigation keeps Settings and account at the bottom');
 for (const [role, route] of [['school-admin', '/school-dashboard'], ['school-supervisor', '/supervisor-students'], ['school-student', '/student-workspace']]) {
   assert.ok(renderLayout(role).includes(`href="${route}"`));
 }

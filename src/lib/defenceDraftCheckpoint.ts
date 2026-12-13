@@ -13,7 +13,7 @@ export const DEFENCE_DRAFT_STAGE_LABELS: Record<DefenceDraftStage, string> = {
 };
 const factKeys = DEFENCE_FACT_FIELDS.map(field => field.key) as [DefenceFactKey, ...DefenceFactKey[]];
 const factSchema = z.object({ value: z.string().max(100000), source: z.string().max(5000), status: z.enum(['found', 'confirmed', 'missing']), draft: z.boolean().optional() }).strict();
-export const defenceFactsSchema = z.record(factSchema).refine(value => Object.keys(value).length === factKeys.length && factKeys.every(key => key in value))
+export const defenceFactsSchema = z.record(z.string(), factSchema).refine(value => Object.keys(value).length === factKeys.length && factKeys.every(key => key in value))
   .transform(value => value as DefenceFacts);
 const evidenceSchema = defenceEvidenceSchema;
 export type DefenceDraftEvidence = z.infer<typeof evidenceSchema>;

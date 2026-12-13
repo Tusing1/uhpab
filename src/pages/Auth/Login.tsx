@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { AlertCircle, LogIn } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { isDemoAuthEnabled } from '@/lib/runtimeConfig';
+import { loginReturnPath } from '@/lib/loginReturnPath';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -17,7 +18,7 @@ const Login = () => {
   const { login, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = typeof location.state?.from === "string" ? location.state.from : "/dashboard";
+  const redirectTo = loginReturnPath(location.state?.from);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

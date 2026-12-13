@@ -15,8 +15,9 @@ export function projectReviewText(project: Pick<Project, 'title' | 'type' | 'cha
   if (project.title.trim() || titleContent) parts.push(['TITLE PAGE', project.title.trim(), titleContent].filter(Boolean).join('\n'));
   for (const [groupId, group] of Object.entries(structure)) {
     const values = asObject(chapters[groupId]);
-    if (group.sections) {
-      const sections = Object.entries(group.sections).flatMap(([id, section]) => {
+    const entries = Object.entries(group.sections || {});
+    if (entries.length) {
+      const sections = entries.flatMap(([id, section]) => {
         if (groupId === 'preliminaryPages' && id === 'titlePage') return [];
         const text = savedText(values[id]);
         return text ? [`${section.title}\n${text}`] : [];

@@ -1,7 +1,7 @@
 import { getDocumentMarkingGuide, MARKING_RUBRIC_VERSION } from '@/data/markingGuide';
 import { extractDocumentText } from '@/lib/documentTextExtraction';
 import { applyUserSelectedSection } from '@/lib/documentSectionDetection';
-import { scoreMarkingGuideSections } from '@/lib/markingGuideScoring';
+import { checkMarkingGuideStructure } from '@/lib/markingGuideScoring';
 import { markResearchStrictly } from '@/lib/strictResearchMarking';
 import { generateContent } from '@/integrations/gemini';
 import { getBrowserGeminiApiKey } from '@/lib/aiKeys';
@@ -32,12 +32,7 @@ export const analyzeDocument = async (file: File, documentType: DocumentType, co
     if (!getBrowserGeminiApiKey()) throw new Error('Add your personal Gemini key in Settings before examiner review.');
     rubricScore = await markResearchStrictly(extracted, guide, generateContent, { ...options, documentType });
   } else {
-    const structure = scoreMarkingGuideSections(extracted, guide);
-    // Structural evidence is a checklist, never an academic-quality award.
-    rubricScore = {
-      ...structure, awarded: 0, rubricVersion: MARKING_RUBRIC_VERSION, assessmentMode: 'structural', provisional: true,
-      sections: structure.sections.map(section => ({ ...section, awarded: 0, criteria: section.criteria.map(criterion => ({ ...criterion, awarded: 0, status: 'missing' as const, assessmentState: 'unassessable' as const, found: criterion.evidenceSnippet ? [criterion.evidenceSnippet] : [], missing: ['Substantive quality has not been reviewed.'], improvements: ['Run the strict examiner review on material eligible for external processing.'], guidance: 'Structural evidence only. No quality marks have been awarded.' })) })),
-    };
+    rubricScore = checkMarkingGuideStructure(extracted, guide);
   }
   const weak = rubricScore.sections.flatMap(section => section.criteria.filter(criterion => criterion.status !== 'met').map(criterion => ({ section, criterion })));
   return {

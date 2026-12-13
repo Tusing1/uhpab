@@ -81,6 +81,7 @@ const FACT_KEYS = Object.keys(FACT_LABELS) as DefenceFactKey[];
 
 export interface DefenceSlideTextLayout {
   text: string;
+  label?: string;
   x: number;
   y: number;
   w: number;
@@ -99,6 +100,8 @@ export interface DefenceSlideExportLayout {
   logo: { x: number; y: number; w: number; h: number };
   bodyFontSize: number;
   autoFitted: boolean;
+  composition: 'cover' | 'matrix' | 'objectives' | 'split' | 'sequence' | 'classic';
+  surfaces: { x: number; y: number; w: number; h: number; fill: string }[];
   issues: string[];
 }
 
@@ -172,7 +175,7 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
   const titleText = typeof slide?.title === 'string' ? slide.title : '';
   const maxTitleLines = cover ? layout.coverTitleMaxLines : layout.titleMaxLines;
   const titleWidth = width - layout.logoSize - layout.logoGap;
-  const titleSizes = cover ? [32, 30, 28] : [30, 28, 26];
+  const titleSizes = cover ? [36, 34, 32, 30, 28] : [32, 30, 28, 26];
   const fontSize = titleSizes.find(size => {
     const measured = measureText(titleText, titleWidth, size, true);
     return measured.lines <= maxTitleLines && !measured.wideToken;
@@ -197,7 +200,7 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
   const divider = { x: layout.marginX, y: Math.max(title.y + title.h, brand.y + brand.h) + layout.dividerGap, w: width };
   const rawBullets = Array.isArray(slide?.bullets) ? slide.bullets : [];
   if (!Array.isArray(slide?.bullets)) issues.push(`${label}: use a list of text points for the slide body.`);
-  const placeBullets = (size: number) => {
+  const classicBullets = (size: number) => {
     let y = divider.y + layout.bodyGap;
     return rawBullets.map((value): DefenceSlideTextLayout => {
       const text = typeof value === 'string' ? value : '';
@@ -212,17 +215,77 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
       return item;
     });
   };
-  const bottomOf = (items: DefenceSlideTextLayout[]) => items.length ? items[items.length - 1].y + items[items.length - 1].h : divider.y;
+  const bottomOf = (items: DefenceSlideTextLayout[]) => items.length ? Math.max(...items.map(item => item.y + item.h)) : divider.y;
+  const bodyTop = divider.y + layout.bodyGap;
+  const bodyHeight = layout.bodyBottom - bodyTop;
+  type Composition = DefenceSlideExportLayout['composition'];
+  let composition: Composition = cover ? 'cover'
+    : ['problem', 'design-population', 'sample-measurement'].includes(slide.role) && rawBullets.length <= 4 ? 'matrix'
+      : slide.role === 'objectives' && rawBullets.length >= 2 ? 'objectives'
+        : ['questions-scope', 'literature-value'].includes(slide.role) ? 'split'
+          : ['background', 'execution-ethics', 'closing'].includes(slide.role) ? 'sequence' : 'classic';
+  const item = (text: string, x: number, y: number, w: number, size: number): DefenceSlideTextLayout => {
+    const label = !cover ? text.match(/^(?:Ideal situation|Current situation|Gap|Consequence\/study need|Study design|Study setting|Study population|Eligibility criteria|Sample size and justification|Sampling procedure|Research instruments|Study variables|Data collection|Quality control|Data management and analysis|Ethical arrangements|General objective|Literature review and gap|Why the study is needed|Who benefits and how|Wider context|Local context|Study gap|Content|Place|Period):\s*/i)?.[0] : undefined;
+    const measured = measureText(label ? text.slice(label.length) : text, w, size, false);
+    const count = measured.lines + (label ? 1 : 0);
+    return { text, ...(label ? { label } : {}), x, y, w, h: count * size * 1.25 / 72 + layout.textHeightPadding,
+      lines: count, fontSize: size, lineSpacing: size * 1.25, bold: false, bullet: false };
+  };
+  const placeComposition = (size: number, kind: Composition) => {
+    if (kind === 'classic') return classicBullets(size);
+    const gutter = 0.45, half = (width - gutter) / 2;
+    if (kind === 'cover') {
+      const rowHeight = bodyHeight / Math.ceil(Math.max(1, rawBullets.length) / 2);
+      return rawBullets.map((text, i) => item(text, layout.marginX + i % 2 * (half + gutter), bodyTop + Math.floor(i / 2) * rowHeight, half - 0.2, size));
+    }
+    if (kind === 'matrix') {
+      const cellHeight = bodyHeight / Math.ceil(Math.max(1, rawBullets.length) / 2);
+      return rawBullets.map((text, i) => item(text, layout.marginX + i % 2 * (half + gutter) + 0.22, bodyTop + Math.floor(i / 2) * cellHeight + 0.2, half - 0.44, size));
+    }
+    if (kind === 'objectives') {
+      const lead = item(rawBullets[0], layout.marginX + 0.24, bodyTop + 0.14, width - 0.48, size);
+      let y = lead.y + lead.h + 0.35;
+      return [lead, ...rawBullets.slice(1).map(text => { const point = item(text, layout.marginX + 0.35, y, width - 0.35, size); y += point.h + 0.2; return point; })];
+    }
+    if (kind === 'split') {
+      const boundary = slide.role === 'questions-scope' ? rawBullets.findIndex(text => /^(?:Content|Place|Period):|^\[(?:Add|Review) (?:content|place|period)\b/i.test(text)) : 1;
+      if (boundary <= 0 || boundary >= rawBullets.length) return classicBullets(size);
+      const mainWidth = slide.role === 'questions-scope' ? width * 0.58 : half;
+      const secondaryX = layout.marginX + mainWidth + gutter;
+      let leftY = bodyTop + 0.2, rightY = bodyTop + 0.2;
+      return rawBullets.map((text, i) => {
+        const right = i >= boundary;
+        const point = item(text, right ? secondaryX + 0.2 : layout.marginX, right ? rightY : leftY, right ? width - mainWidth - gutter - 0.4 : mainWidth - 0.1, size);
+        if (right) rightY += point.h + 0.23; else leftY += point.h + 0.23;
+        return point;
+      });
+    }
+    let y = bodyTop;
+    return rawBullets.map(text => { const point = item(text, layout.marginX + 0.3, y + 0.12, width - 0.6, size); y += point.h + 0.32; return point; });
+  };
+  const fitsComposition = (items: DefenceSlideTextLayout[], kind: Composition) => {
+    if (bottomOf(items) > layout.bodyBottom + 0.0001 || items.some(point => measureText(point.text, point.w, point.fontSize, false).wideToken)) return false;
+    if (kind === 'cover' || kind === 'matrix') {
+      const rowHeight = bodyHeight / Math.ceil(Math.max(1, items.length) / 2);
+      return items.every(point => point.h + (kind === 'matrix' ? 0.4 : 0.12) <= rowHeight);
+    }
+    return true;
+  };
   const sizes = slide.bodyFontSize === undefined ? [24, 22, 20, 18] : [slide.bodyFontSize];
-  const bodyFontSize = sizes.find(size => [18, 20, 22, 24].includes(size)
-    && bottomOf(placeBullets(size)) <= layout.bodyBottom + 0.0001) || sizes[sizes.length - 1];
+  let bodyFontSize = sizes.find(size => [18, 20, 22, 24].includes(size) && fitsComposition(placeComposition(size, composition), composition));
+  if (bodyFontSize === undefined && composition !== 'classic') {
+    // Dense supplied wording keeps the full-width layout rather than losing content.
+    composition = 'classic';
+    bodyFontSize = sizes.find(size => [18, 20, 22, 24].includes(size) && fitsComposition(classicBullets(size), 'classic'));
+  }
+  bodyFontSize ??= sizes[sizes.length - 1];
   const safeSize = [18, 20, 22, 24].includes(bodyFontSize) ? bodyFontSize : layout.bodyFontSize;
   if (safeSize !== bodyFontSize) issues.push(`${label}: choose Auto, 18, 20, 22 or 24 points for the text size.`);
-  const bullets = placeBullets(safeSize);
+  const bullets = placeComposition(safeSize, composition);
   rawBullets.forEach((value, bulletIndex) => {
     const text = typeof value === 'string' ? value : '';
     if (!text.trim()) issues.push(`${label}, point ${bulletIndex + 1}: add text or remove the empty point.`);
-    const measured = measureText(text, width - (cover ? 0 : layout.bulletIndent / 72), safeSize, false);
+    const measured = measureText(text, bullets[bulletIndex].w - (bullets[bulletIndex].bullet ? layout.bulletIndent / 72 : 0), safeSize, false);
     if (measured.wideToken) {
       issues.push(`${label}, point ${bulletIndex + 1}: an unbroken word or link is too wide at ${safeSize}pt. Add an appropriate word break or move the full link to speaker notes.`);
     }
@@ -238,7 +301,22 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
   if ([titleText, ...bullets.map(item => item.text)].some(invalidXmlText)) {
     issues.push(`${label}: remove invalid control characters from the title or points before exporting.`);
   }
-  return { title, bullets, divider, logo: brand, bodyFontSize: safeSize, autoFitted: slide.bodyFontSize === undefined && safeSize < layout.bodyFontSize, issues };
+  const surfaces: DefenceSlideExportLayout['surfaces'] = [{ x: 0, y: 0, w: 0.12, h: layout.height, fill: layout.accentColor }];
+  if (composition === 'cover') surfaces.push({ x: layout.marginX - 0.22, y: bodyTop - 0.18, w: width + 0.44, h: bodyHeight + 0.18, fill: 'F0F6F4' });
+  if (composition === 'matrix') {
+    const cellHeight = bodyHeight / Math.ceil(Math.max(1, bullets.length) / 2);
+    bullets.forEach(point => surfaces.push({ x: point.x - 0.22, y: point.y - 0.2, w: point.w + 0.44, h: cellHeight - 0.14, fill: 'F0F6F4' }));
+  }
+  if (composition === 'objectives' && bullets.length) surfaces.push({ x: layout.marginX, y: bodyTop, w: width, h: bullets[0].h + 0.28, fill: 'EAF3F1' });
+  if (composition === 'split') {
+    const boundary = slide.role === 'questions-scope' ? rawBullets.findIndex(text => /^(?:Content|Place|Period):|^\[(?:Add|Review) (?:content|place|period)\b/i.test(text)) : 1;
+    if (boundary > 0 && boundary < bullets.length) {
+      const right = bullets[boundary];
+      surfaces.push({ x: right.x - 0.2, y: bodyTop, w: layout.width - layout.marginX - right.x + 0.2, h: bodyHeight, fill: 'F0F6F4' });
+    }
+  }
+  if (composition === 'sequence') bullets.forEach(point => surfaces.push({ x: layout.marginX, y: point.y, w: 0.055, h: point.h, fill: layout.accentColor }));
+  return { title, bullets, divider, logo: brand, bodyFontSize: safeSize, autoFitted: slide.bodyFontSize === undefined && safeSize < layout.bodyFontSize, composition, surfaces, issues };
 }
 
 /** Uses exactly the same measurements as the exporter; does not change the slide. */
@@ -337,7 +415,8 @@ export function buildDefenceHandout(deck: DefenceDeck): string {
 
 function addText(slide: PptxGenJS.Slide, item: DefenceSlideTextLayout, name: string): void {
   const layout = DEFENCE_SLIDE_LAYOUT;
-  slide.addText(item.text, {
+  const content = item.label ? [{ text: item.label, options: { bold: true, fontSize: 11, breakLine: true } }, { text: item.text.slice(item.label.length), options: { bold: false, fontSize: item.fontSize } }] : item.text;
+  slide.addText(content, {
     x: item.x, y: item.y, w: item.w, h: item.h,
     fontFace: layout.fontFace, fontSize: item.fontSize, color: layout.textColor,
     bold: item.bold, lineSpacing: item.lineSpacing, margin: 0,
@@ -380,6 +459,7 @@ export async function buildDefencePptx(deck: DefenceDeck): Promise<Blob> {
     const slide = pptx.addSlide();
     const planned = layouts[index];
     slide.background = { color: layout.backgroundColor };
+    planned.surfaces.forEach((surface, i) => slide.addShape(pptx.ShapeType.rect, { ...surface, fill: { color: surface.fill }, line: { color: surface.fill, transparency: 100 }, objectName: `Layout surface ${i + 1}` }));
     slide.addImage({ data: DEFENCE_LOGO_DATA, ...planned.logo, altText: 'UHPAB Study logo', objectName: 'UHPAB Study logo' });
     addText(slide, planned.title, index === 0 ? 'Exact study topic' : 'Slide title');
     slide.addShape(pptx.ShapeType.line, {

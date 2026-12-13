@@ -14,7 +14,6 @@ import {
   School,
   Search,
   Send,
-  ShieldCheck,
   Upload,
   UserPlus,
   Users,
@@ -37,7 +36,9 @@ import {
   WorkspaceMetric,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
+  WorkspaceInputField,
 } from "@/components/workspace/WorkspaceWorkflow";
+import { WorkspaceRecords, WorkspacePagination } from '@/components/workspace/WorkspaceRecords';
 import { useAuth } from "@/contexts/AuthContext";
 import {
   assignStudentSupervisor,
@@ -54,7 +55,6 @@ import {
   saveSchoolWorkspace,
   type SchoolAccountStatus,
   type SchoolAssignment,
-  type SchoolStudentRecord,
   type SchoolStudentStatus,
   type SchoolWorkspaceState,
 } from "@/lib/schoolWorkspaceStore";
@@ -153,6 +153,8 @@ const SchoolDashboard = () => {
   const [bulkCandidateText, setBulkCandidateText] = useState("");
   const [candidateSearch, setCandidateSearch] = useState("");
   const [accountFilter, setAccountFilter] = useState<"all" | SchoolAccountStatus | "profile-pending">("all");
+  const [registerPage, setRegisterPage] = useState(1);
+  const registerPageSize = 20;
   const [cohortName, setCohortName] = useState("");
   const [cohortProgramme, setCohortProgramme] = useState("Diploma in Nursing");
   const [cohortAcademicYear, setCohortAcademicYear] = useState(currentYear);
@@ -179,7 +181,7 @@ const SchoolDashboard = () => {
   useEffect(() => {
     if (!location.hash) return;
     const section = document.getElementById(location.hash.slice(1));
-    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    section?.scrollIntoView({ block: "start" });
   }, [location.hash]);
 
   useEffect(() => {
@@ -255,6 +257,7 @@ const SchoolDashboard = () => {
         .includes(normalizedQuery);
     });
   }, [accountFilter, candidateSearch, visibleStudents]);
+  const currentRegisterPage = Math.min(registerPage, Math.max(1, Math.ceil(visibleRegister.length / registerPageSize)));
 
   const metrics = useMemo(() => {
     const submittedStudentIds = new Set(workspace.submissions.map((submission) => submission.studentId));
@@ -468,16 +471,16 @@ const SchoolDashboard = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-8">
+      <WorkspacePage width="wide" className="space-y-8 [&_input]:min-h-11 [&_input]:border-foreground/35 [&_textarea]:border-foreground/35 [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-foreground/35 [&_button]:h-auto [&_button]:min-h-11 [&_button]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
         <WorkspacePageHeader
           eyebrow="School administration"
           tone="info"
           icon={<School size={14} />}
-          title="School command center"
-          description="Register candidates, manage cohorts, assign supervisors, monitor submissions, and keep the school research office moving from one dashboard."
+          title="School workspace"
+          description="Candidate registration, cohorts, supervisors and submitted work."
           actions={
             <>
-              <Button className="gap-2" onClick={() => document.getElementById("candidate-registration")?.scrollIntoView({ behavior: "smooth" })}>
+              <Button className="gap-2" onClick={() => document.getElementById("candidate-registration")?.scrollIntoView({ block: 'start' })}>
                 <UserPlus size={16} />
                 Register candidate
               </Button>
@@ -512,6 +515,9 @@ const SchoolDashboard = () => {
             </>
           }
         />
+        <nav aria-label="School work areas" className="flex min-w-0 flex-wrap gap-2 border-y py-3">
+          {[['candidate-register','Candidate register'],['candidate-registration','Registration'],['create-cohort','Cohorts'],['supervisor-workload','Supervisors'],['assignments-submissions','Submitted work'],['create-assignment','Assignments']].map(([id,label]) => <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
+        </nav>
 
         <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <SchoolWorkflowCard
@@ -541,7 +547,7 @@ const SchoolDashboard = () => {
         </section>
 
         <section className="grid gap-5 lg:grid-cols-[1.12fr_0.88fr]">
-          <Card id="candidate-registration" className="study-card rounded-lg p-6">
+          <section id="candidate-registration" aria-label="Candidate registration" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Register candidates"
               description="Add one candidate at a time or paste a class list. This is for school admin staff, not research writing."
@@ -586,7 +592,7 @@ const SchoolDashboard = () => {
                 />
               </div>
               <div className="grid gap-2">
-                <Label>Cohort</Label>
+                <Label htmlFor="candidate-cohort">Cohort</Label>
                 <Select
                   value={candidateCohort}
                   onValueChange={(value) => {
@@ -598,7 +604,7 @@ const SchoolDashboard = () => {
                     }
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="candidate-cohort">
                     <SelectValue placeholder="Choose cohort" />
                   </SelectTrigger>
                   <SelectContent>
@@ -609,9 +615,9 @@ const SchoolDashboard = () => {
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label>Supervisor</Label>
+                <Label htmlFor="candidate-supervisor">Supervisor</Label>
                 <Select value={candidateSupervisor} onValueChange={setCandidateSupervisor}>
-                  <SelectTrigger>
+                  <SelectTrigger id="candidate-supervisor">
                     <SelectValue placeholder="Choose supervisor" />
                   </SelectTrigger>
                   <SelectContent>
@@ -653,7 +659,8 @@ const SchoolDashboard = () => {
                   </p>
                 </div>
               </div>
-              <Textarea
+              <Label htmlFor="bulk-candidates" className="mt-3 block">Candidate class list</Label>
+              <Textarea id="bulk-candidates"
                 value={bulkCandidateText}
                 onChange={(event) => setBulkCandidateText(event.target.value)}
                 className="mt-3 min-h-28 bg-card"
@@ -666,9 +673,9 @@ const SchoolDashboard = () => {
                 </Button>
               </div>
             </div>
-          </Card>
+          </section>
 
-          <Card id="create-cohort" className="study-card rounded-lg p-6">
+          <section id="create-cohort" aria-label="Create cohort" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Create cohort"
               description="Prepare a class/intake before registering candidates into it."
@@ -708,9 +715,9 @@ const SchoolDashboard = () => {
                 <Input id="cohort-intake" value={cohortIntake} onChange={(event) => setCohortIntake(event.target.value)} />
               </div>
               <div className="grid gap-2">
-                <Label>Lead supervisor</Label>
+                <Label htmlFor="cohort-lead">Lead supervisor</Label>
                 <Select value={cohortLead} onValueChange={setCohortLead}>
-                  <SelectTrigger>
+                  <SelectTrigger id="cohort-lead">
                     <SelectValue placeholder="Choose lead" />
                   </SelectTrigger>
                   <SelectContent>
@@ -725,11 +732,11 @@ const SchoolDashboard = () => {
                 Create cohort
               </Button>
             </div>
-          </Card>
+          </section>
         </section>
 
         <section>
-          <Card id="candidate-register" className="study-card rounded-lg p-6">
+          <section id="candidate-register" aria-label="Candidate register" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Candidate register"
               description="Manage candidates, account status, HTIN, cohort, supervisor, and research topic readiness."
@@ -741,18 +748,16 @@ const SchoolDashboard = () => {
                 </Button>
               }
             />
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
+            <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_220px_180px]">
+                <WorkspaceInputField id="candidate-search" label="Search candidates"
                   value={candidateSearch}
-                  onChange={(event) => setCandidateSearch(event.target.value)}
-                  className="pl-9"
+                  onChange={(event) => { setCandidateSearch(event.target.value); setRegisterPage(1); }}
                   placeholder="Search candidate, HTIN, supervisor, topic, cohort"
                 />
-              </div>
-              <Select value={accountFilter} onValueChange={(value) => setAccountFilter(value as typeof accountFilter)}>
-                <SelectTrigger>
+              <div className="grid gap-2"><Label htmlFor="register-cohort-filter">Cohort</Label><Select value={selectedCohort} onValueChange={value => { setSelectedCohort(value); setRegisterPage(1); }}><SelectTrigger id="register-cohort-filter" className="min-h-11 border-foreground/35"><SelectValue/></SelectTrigger><SelectContent>{cohorts.map(cohort => <SelectItem key={cohort} value={cohort}>{cohort}</SelectItem>)}</SelectContent></Select></div>
+              <div className="grid gap-2"><Label htmlFor="candidate-account-filter">Account status</Label>
+              <Select value={accountFilter} onValueChange={(value) => { setAccountFilter(value as typeof accountFilter); setRegisterPage(1); }}>
+                <SelectTrigger id="candidate-account-filter" className="min-h-11 border-foreground/35">
                   <SelectValue placeholder="Filter accounts" />
                 </SelectTrigger>
                 <SelectContent>
@@ -763,25 +768,20 @@ const SchoolDashboard = () => {
                   <SelectItem value="blocked">Blocked</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="mt-5 overflow-x-auto">
-              <div className="min-w-[1050px]">
-                <div className="grid grid-cols-[1.2fr_1fr_1fr_0.9fr_0.9fr_0.75fr] gap-3 border-b pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <span>Candidate</span>
-                  <span>Contact</span>
-                  <span>Cohort / programme</span>
-                  <span>Supervisor</span>
-                  <span>Research status</span>
-                  <span>Account</span>
-                </div>
-                <div className="divide-y">
-                  {visibleRegister.map((student) => (
-                    <CandidateRow key={student.id} student={student} />
-                  ))}
-                </div>
               </div>
             </div>
+
+            {visibleRegister.length > 0 && <div className="mt-5 min-w-0">
+              <WorkspaceRecords id="candidate-register-records" wide label="School candidate register" records={visibleRegister.slice((currentRegisterPage - 1) * registerPageSize, currentRegisterPage * registerPageSize)} recordKey={student => student.id} columns={[
+                { key: 'candidate', label: 'Candidate', className: 'xl:w-[21%]', render: student => <div className="space-y-2"><p className="font-semibold">{student.name}</p><p className="text-sm text-muted-foreground">{student.htin}</p><p className="text-xs text-muted-foreground">Candidate: {student.candidateNumber}</p></div> },
+                { key: 'contact', label: 'Contact', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><p>{student.email || 'No email recorded'}</p><p className="text-sm text-muted-foreground">{student.phone || 'No phone recorded'}</p></div> },
+                { key: 'cohort', label: 'Cohort and programme', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><p>{student.cohort}</p><p className="text-sm text-muted-foreground">{student.programme}</p></div> },
+                { key: 'supervisor', label: 'Supervisor', className: 'xl:w-[15%]', render: student => student.supervisor || 'Not assigned' },
+                { key: 'research', label: 'Research status', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><Badge variant="outline" className={`${statusMeta[student.status].className} whitespace-normal`}>{statusMeta[student.status].label}</Badge><p className="text-sm leading-6">{student.topic || 'Topic pending'}</p></div> },
+                { key: 'account', label: 'Local account record', className: 'xl:w-[10%]', render: student => <div className="space-y-2"><Badge variant="outline" className={`${accountStatusMeta[student.accountStatus].className} whitespace-normal`}>{accountStatusMeta[student.accountStatus].label}</Badge>{student.registrationStatus === 'profile-pending' && <p className="text-sm text-muted-foreground">Profile pending</p>}</div> },
+              ]}/>
+              <WorkspacePagination page={currentRegisterPage} total={visibleRegister.length} pageSize={registerPageSize} onPageChange={setRegisterPage} resultsId="candidate-register-records" noun="candidates" singularNoun="candidate"/>
+            </div>}
 
             {visibleRegister.length === 0 && (
               <WorkspaceEmptyState
@@ -790,17 +790,17 @@ const SchoolDashboard = () => {
                 title="No candidate matches this view"
                 description="Change the search or status filter to return to the full register."
                 actions={
-                  <Button variant="outline" onClick={() => { setCandidateSearch(""); setAccountFilter("all"); }}>
+                  <Button variant="outline" onClick={() => { setCandidateSearch(""); setAccountFilter("all"); setRegisterPage(1); }}>
                     Clear filters
                   </Button>
                 }
               />
             )}
-          </Card>
+          </section>
         </section>
 
         <section className="grid gap-5 xl:grid-cols-[0.96fr_1.04fr]">
-          <Card id="cohorts-invites" className="study-card rounded-lg p-6">
+          <section id="cohorts-invites" aria-label="Cohorts and invite records" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Cohorts and invite codes"
               description="Track class capacity and share the right registration code."
@@ -814,7 +814,7 @@ const SchoolDashboard = () => {
                   variant={selectedCohort === cohort ? "default" : "outline"}
                   size="sm"
                   className="gap-2"
-                  onClick={() => setSelectedCohort(cohort)}
+                  onClick={() => { setSelectedCohort(cohort); setRegisterPage(1); }}
                 >
                   {cohort}
                 </Button>
@@ -858,9 +858,9 @@ const SchoolDashboard = () => {
                 );
               })}
             </div>
-          </Card>
+          </section>
 
-          <Card id="supervisor-workload" className="study-card rounded-lg p-6">
+          <section id="supervisor-workload" aria-label="Supervisors" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Supervisor workload"
               description="See who is available and where candidates are already assigned."
@@ -920,9 +920,9 @@ const SchoolDashboard = () => {
                     </div>
                   </div>
                   <div className="grid gap-2">
-                    <Label>Availability</Label>
+                    <Label htmlFor="supervisor-availability">Availability</Label>
                     <Select value={supervisorAvailability} onValueChange={(value) => setSupervisorAvailability(value as "available" | "limited")}>
-                      <SelectTrigger>
+                      <SelectTrigger id="supervisor-availability">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -945,9 +945,9 @@ const SchoolDashboard = () => {
                 </div>
                 <div className="grid gap-3">
                   <div className="grid gap-2">
-                    <Label>Candidate</Label>
+                    <Label htmlFor="reassign-candidate">Candidate</Label>
                     <Select value={reassignStudentId} onValueChange={setReassignStudentId}>
-                      <SelectTrigger>
+                      <SelectTrigger id="reassign-candidate">
                         <SelectValue placeholder="Choose candidate" />
                       </SelectTrigger>
                       <SelectContent>
@@ -958,9 +958,9 @@ const SchoolDashboard = () => {
                     </Select>
                   </div>
                   <div className="grid gap-2">
-                    <Label>Supervisor</Label>
+                    <Label htmlFor="reassign-supervisor">Supervisor</Label>
                     <Select value={reassignSupervisor} onValueChange={setReassignSupervisor}>
-                      <SelectTrigger>
+                      <SelectTrigger id="reassign-supervisor">
                         <SelectValue placeholder="Choose supervisor" />
                       </SelectTrigger>
                       <SelectContent>
@@ -983,11 +983,11 @@ const SchoolDashboard = () => {
                 </div>
               </div>
             </div>
-          </Card>
+          </section>
         </section>
 
         <section className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-          <Card id="create-assignment" className="study-card rounded-lg p-6">
+          <section id="create-assignment" aria-label="Create assignment" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Create assignment"
               description="Assign document tasks to a cohort or to all candidates."
@@ -1005,9 +1005,9 @@ const SchoolDashboard = () => {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label>Document type</Label>
+                  <Label htmlFor="assignment-type">Document type</Label>
                   <Select value={assignmentType} onValueChange={(value) => setAssignmentType(value as "proposal" | "report")}>
-                    <SelectTrigger>
+                    <SelectTrigger id="assignment-type">
                       <SelectValue placeholder="Choose type" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1017,9 +1017,9 @@ const SchoolDashboard = () => {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label>Section</Label>
+                  <Label htmlFor="assignment-section">Section</Label>
                   <Select value={assignmentSection} onValueChange={setAssignmentSection}>
-                    <SelectTrigger>
+                    <SelectTrigger id="assignment-section">
                       <SelectValue placeholder="Choose section" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1048,9 +1048,9 @@ const SchoolDashboard = () => {
                 Assign to {selectedCohort}
               </Button>
             </div>
-          </Card>
+          </section>
 
-          <Card id="assignments-submissions" className="study-card rounded-lg p-6">
+          <section id="assignments-submissions" aria-label="Assignments and submitted work" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Assignments and submissions"
               description="Open tasks, completion progress, and latest submitted files."
@@ -1105,10 +1105,10 @@ const SchoolDashboard = () => {
                           </div>
                           <div className="flex items-center justify-between gap-3">
                             <p className="text-sm text-foreground">
-                              {submission.markingAwarded}/{submission.markingTotal} marks - {submission.originalityAttention}% attention
+                              {submission.markingAwarded}/{submission.markingTotal} recorded marks
                             </p>
                             <Button size="sm" variant="outline" className="gap-2 bg-white" onClick={() => navigate("/projects?view=archive")}>
-                              Open
+                              My review archive
                               <ArrowRight size={14} />
                             </Button>
                           </div>
@@ -1126,15 +1126,9 @@ const SchoolDashboard = () => {
                 )}
               </div>
             </div>
-          </Card>
+          </section>
         </section>
 
-        <WorkspaceStatusNote
-          tone="info"
-          icon={<ShieldCheck className="h-4 w-4" />}
-          title="Production note"
-          description="This dashboard is wired to local school workspace storage for now. A production school rollout should connect these same actions to Supabase tables, role permissions, email/SMS invites, and audit logs."
-        />
       </WorkspacePage>
     </DashboardLayout>
   );
@@ -1169,41 +1163,6 @@ const SchoolWorkflowCard = ({
         </div>
       </div>
     </Card>
-  );
-};
-
-const CandidateRow = ({ student }: { student: SchoolStudentRecord }) => {
-  const meta = statusMeta[student.status];
-  const account = accountStatusMeta[student.accountStatus];
-  return (
-    <div className="grid grid-cols-[1.2fr_1fr_1fr_0.9fr_0.9fr_0.75fr] gap-3 py-4 text-sm">
-      <div className="min-w-0">
-        <p className="font-semibold">{student.name}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{student.htin}</p>
-        <p className="mt-1 text-xs text-muted-foreground">Candidate: {student.candidateNumber}</p>
-      </div>
-      <div className="min-w-0">
-        <p className="truncate">{student.email || "No email yet"}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{student.phone || "No phone yet"}</p>
-      </div>
-      <div className="min-w-0">
-        <p className="line-clamp-1">{student.cohort}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{student.programme}</p>
-      </div>
-      <div>{student.supervisor}</div>
-      <div className="min-w-0">
-        <Badge variant="outline" className={meta.className}>{meta.label}</Badge>
-        <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">
-          {student.topic || "Topic pending"}
-        </p>
-      </div>
-      <div>
-        <Badge variant="outline" className={account.className}>{account.label}</Badge>
-        {student.registrationStatus === "profile-pending" && (
-          <p className="mt-2 text-xs leading-5 text-amber-700">Profile pending</p>
-        )}
-      </div>
-    </div>
   );
 };
 

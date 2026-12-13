@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/WorkspacePage";
 import {
-  WorkspaceMetric,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
 } from "@/components/workspace/WorkspaceWorkflow";
@@ -22,7 +21,7 @@ import {
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { hasSpecificStudySetting } from "@/lib/researchFormulation";
-import { neutralTopicSubject } from "@/lib/topicWording";
+import { isBarrierTopicSubject, neutralTopicSubject, topicSubjectWithPrefix } from "@/lib/topicWording";
 
 type TopicSuggestion = {
   topic: string;
@@ -51,7 +50,7 @@ const topicPatterns: TopicPattern[] = [
     prefix: "Factors Associated with",
     iv: "Factors associated with the outcome",
     dv: (subject) => subject,
-    fits: "Best when you want to find reasons, causes, predictors, or influences."
+    fits: "For examining associated factors. An association alone does not establish cause and effect."
   },
   {
     id: "barriers",
@@ -180,6 +179,7 @@ const inferSubject = (problem: string, focus: string) => {
   if (providedFocus.length >= 4) return titleCase(providedFocus);
 
   const cleanedProblem = stripLeadPhrases(problem);
+  if (isBarrierTopicSubject(cleanedProblem)) return titleCase(cleanedProblem);
   const lower = cleanedProblem.toLowerCase();
   const anchor = outcomeWords.find((word) => lower.includes(word));
 
@@ -208,9 +208,7 @@ const inferOutcome = (subject: string, patternId: string) => {
 };
 
 const buildTopic = (pattern: TopicPattern, subject: string, population: string, place: string) => {
-  const subjectForTopic = pattern.id === "utilization" && /^(uptake|utilization|use|adherence|compliance|screening)\b/i.test(subject)
-    ? `Level of ${subject}`
-    : `${pattern.prefix} ${subject}`;
+  const subjectForTopic = topicSubjectWithPrefix(pattern.id, pattern.prefix, subject);
 
   const topic = `${subjectForTopic} Among ${titleCase(population)} at ${titleCase(place)}`
     .replace(/\bAmong Among\b/gi, "Among")
@@ -315,6 +313,13 @@ export default function ResearchTopicGenerator() {
   const [sensitivity, setSensitivity] = useState("routine");
   const [result, setResult] = useState<TopicSuggestion[]>([]);
   const [showResult, setShowResult] = useState(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showResult) return;
+    resultsRef.current?.focus({ preventScroll: true });
+    resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [showResult, result]);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -413,26 +418,10 @@ export default function ResearchTopicGenerator() {
               View projects
             </Button>
           }
-          aside={
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              <WorkspaceMetric
-                label="Readiness"
-                value={assessment ? `${assessment.score}/10` : "Not checked"}
-                detail={assessment?.recommendation || "Generate topic ideas to check focus and feasibility."}
-                tone={assessment && assessment.score >= 8 ? "success" : assessment ? "warning" : "info"}
-              />
-              <WorkspaceMetric
-                label="Topic outputs"
-                value={showResult ? result.length : "--"}
-                detail={showResult ? "Each option includes IV, DV, respondent group, and study area." : "Generated options will appear after the reality check."}
-                tone="neutral"
-              />
-            </div>
-          }
         />
 
         <div className={showResult ? "grid gap-6 lg:grid-cols-[1.05fr_0.95fr]" : "grid gap-6"}>
-          <section className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">
+          <section className="min-w-0 rounded-lg border bg-card p-5 shadow-sm sm:p-6">
             <WorkspaceSectionHeader
               title="Topic details"
               description="Use short, real details. The generator will build the title structure."
@@ -582,7 +571,7 @@ export default function ResearchTopicGenerator() {
           </section>
 
           {showResult && (
-            <div className="space-y-4">
+            <div ref={resultsRef} role="region" aria-label="Topic suggestions" tabIndex={-1} className="scroll-mt-20 space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <>
                 <WorkspaceStatusNote
                   icon={<AlertCircle className="h-4 w-4" />}

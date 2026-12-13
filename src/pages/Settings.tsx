@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Accessibility,
   BookOpen,
@@ -25,8 +25,6 @@ import { toast } from "sonner";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -40,6 +38,7 @@ import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/Works
 import {
   WorkspaceMetric,
   WorkspaceStatusNote,
+  WorkspaceInputField,
 } from "@/components/workspace/WorkspaceWorkflow";
 import { useAuth } from "@/contexts/AuthContext";
 import ResearchKeySettings from '@/components/research/ResearchKeySettings';
@@ -74,6 +73,7 @@ type SettingsSectionProps = {
 };
 
 type PreferenceRowProps = {
+  controlId: string;
   label: string;
   description: string;
   children: ReactNode;
@@ -92,27 +92,27 @@ const SettingsSection = ({
   description,
   children,
 }: SettingsSectionProps) => (
-  <Card id={id} className="scroll-mt-24 p-5 sm:p-6">
+  <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24 border-t py-6">
     <div className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-primary/10 text-primary">
           {icon}
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 id={`${id}-title`} className="text-lg font-semibold">{title}</h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
         </div>
       </div>
     </div>
     <div className="mt-6">{children}</div>
-  </Card>
+  </section>
 );
 
-const PreferenceRow = ({ label, description, children }: PreferenceRowProps) => (
+const PreferenceRow = ({ controlId, label, description, children }: PreferenceRowProps) => (
   <div className="flex flex-col gap-3 border-t pt-5 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0">
-      <p className="font-medium">{label}</p>
-      <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
+      <Label htmlFor={controlId} className="font-medium">{label}</Label>
+      <p id={`${controlId}-description`} className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
     </div>
     <div className="w-full sm:w-auto sm:min-w-[220px]">{children}</div>
   </div>
@@ -132,6 +132,10 @@ const Settings = () => {
   const [isCheckingStorage, setIsCheckingStorage] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [hasSavedGeminiApiKey, setHasSavedGeminiApiKey] = useState(false);
+  const [storageError, setStorageError] = useState('');
+  const [preferenceNotice, setPreferenceNotice] = useState<boolean | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const storageRequest = useRef(0);
 
   const htin = user?.htin || user?.studentId || "";
   const schoolName = user?.schoolName || school?.name || "";
@@ -139,68 +143,80 @@ const Settings = () => {
   const hasPremiumAccess = isPremium();
   const userId = user?.id || "guest";
   const currentPlanLabel =
-    user?.role === "school-admin" || user?.role === "school-student"
+    user?.role?.startsWith('school-')
       ? "School plan"
       : hasPremiumAccess
         ? "Premium"
         : "Free tier";
 
   const refreshStorageSummary = useCallback(async (notify = false) => {
+    const request = ++storageRequest.current;
     setIsCheckingStorage(true);
+    setStorageError('');
     try {
       const summary = await getWorkspaceStorageSummary(userId);
+      if (request !== storageRequest.current) return;
       setStorageSummary(summary);
       if (notify) toast.success("Stored work checked");
     } catch (error) {
+      if (request !== storageRequest.current) return;
       console.error("Could not inspect workspace storage", error);
+      setStorageError('Stored work could not be checked. Your saved data has not been changed. Try checking again.');
       toast.error("Stored work could not be checked");
     } finally {
-      setIsCheckingStorage(false);
+      if (request === storageRequest.current) setIsCheckingStorage(false);
     }
   }, [userId]);
 
+  const invalidateStorageRequests = useCallback(() => { storageRequest.current++; }, []);
+
   useEffect(() => {
+    setStorageSummary(null);
     void refreshStorageSummary();
-  }, [refreshStorageSummary]);
+    return invalidateStorageRequests;
+  }, [refreshStorageSummary, invalidateStorageRequests]);
 
 
   const handleFontSizeChange = (value: string) => {
     const nextValue = value as FontSize;
     setFontSize(nextValue);
-    setFontSizePreference(nextValue);
+    setPreferenceNotice(setFontSizePreference(nextValue));
   };
 
   const handleProjectTypeChange = (value: string) => {
     const nextValue = value as PreferredProjectType;
     setPreferredProjectTypeState(nextValue);
-    savePreferredProjectType(nextValue);
+    setPreferenceNotice(savePreferredProjectType(nextValue));
   };
 
   const handleSidebarDefaultChange = (value: string) => {
     const nextValue = value as SidebarDefault;
     setSidebarDefaultState(nextValue);
-    setSidebarDefaultPreference(nextValue);
+    setPreferenceNotice(setSidebarDefaultPreference(nextValue));
   };
 
   const handlePrivacyModeChange = (enabled: boolean) => {
     setPrivacyModeState(enabled);
-    setPrivacyModePreference(enabled);
+    setPreferenceNotice(setPrivacyModePreference(enabled));
   };
 
   const handleReduceMotionChange = (enabled: boolean) => {
     setReduceMotionState(enabled);
-    setReduceMotionPreference(enabled);
+    setPreferenceNotice(setReduceMotionPreference(enabled));
   };
 
   const downloadBackup = async () => {
     const toastId = toast.loading("Preparing workspace backup");
     setIsDownloading(true);
+    setBackupNotice(null);
     try {
       await downloadWorkspaceBackup(userId, user?.email);
-      toast.success("Workspace backup downloaded", { id: toastId });
+      toast.success("Backup download started", { id: toastId });
+      setBackupNotice({ ok: true, message: 'Your browser has been asked to download the backup. Keep it in a secure place.' });
     } catch (error) {
       console.error("Workspace backup failed", error);
       toast.error("Your workspace backup could not be prepared", { id: toastId });
+      setBackupNotice({ ok: false, message: 'Your workspace backup could not be prepared. Your saved work has not been changed; try again.' });
     } finally {
       setIsDownloading(false);
     }
@@ -216,16 +232,16 @@ const Settings = () => {
       icon: <User className="h-4 w-4" />,
     },
     {
-      href: "#ai",
-      label: "Advanced Researcher",
-      detail: "Research engine key",
-      icon: <KeyRound className="h-4 w-4" />,
-    },
-    {
       href: "#display",
       label: "Display",
       detail: "Theme, text, motion",
       icon: <Monitor className="h-4 w-4" />,
+    },
+    {
+      href: "#ai",
+      label: "Advanced Researcher",
+      detail: "Research engine key",
+      icon: <KeyRound className="h-4 w-4" />,
     },
     {
       href: "#workspace",
@@ -255,7 +271,7 @@ const Settings = () => {
           tone="neutral"
           icon={<User size={14} />}
           title="Settings"
-          description="Everything is visible on one page: profile details, screen comfort, workspace defaults, saved data, and help."
+          description="Account details, display preferences and saved work."
           aside={
             <div className="space-y-4">
               <div className="flex items-start gap-3">
@@ -278,12 +294,14 @@ const Settings = () => {
                 </div>
                 <div className="rounded-lg border bg-muted/35 p-3">
                   <p className="text-xs text-muted-foreground">Saved reviews</p>
-                  <p className="mt-1 font-semibold">{storageSummary ? reviewCount : "Checking"}</p>
+                  <p className="mt-1 font-semibold">{storageError ? 'Unavailable' : storageSummary ? reviewCount : "Checking"}</p>
                 </div>
               </div>
             </div>
           }
         />
+
+        {preferenceNotice !== null && <WorkspaceStatusNote tone={preferenceNotice ? 'success' : 'warning'} title={preferenceNotice ? 'Preference saved on this device' : 'Applied for this visit only'} description={preferenceNotice ? 'This browser will keep the new setting.' : 'This browser could not keep the setting. Check it again when you return.'}/>}
 
         {!hasSavedGeminiApiKey && (
           <WorkspaceStatusNote
@@ -302,25 +320,22 @@ const Settings = () => {
           />
         )}
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6" aria-label="Settings sections">
+        <nav className="flex flex-wrap gap-2 border-y py-3" aria-label="Settings sections">
           {settingsLinks.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="group flex min-h-[104px] items-start gap-3 rounded-lg border bg-card p-4 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <span className="shrink-0 text-primary" aria-hidden="true">
                 {item.icon}
               </span>
               <span className="min-w-0">
-                <span className="block font-semibold leading-5">{item.label}</span>
-                <span className="mt-1 block text-sm leading-5 text-muted-foreground">
-                  {item.detail}
-                </span>
+                {item.label}
               </span>
             </a>
           ))}
-        </section>
+        </nav>
 
         <SettingsSection
           id="account"
@@ -329,31 +344,14 @@ const Settings = () => {
           description="These details are used when the app prepares title pages, declarations, approvals, and school forms."
         >
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" value={user?.name || ""} readOnly />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={user?.email || ""} readOnly />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="htin">HTIN number</Label>
-              <Input id="htin" value={htin} readOnly placeholder="Added during registration" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="className">Class / course</Label>
-              <Input
-                id="className"
-                value={user?.className || ""}
-                readOnly
-                placeholder="Added during registration"
-              />
-            </div>
+            <WorkspaceInputField id="name" label="Name" value={user?.name || ""} readOnly />
+            <WorkspaceInputField id="email" label="Email" type="email" value={user?.email || ""} readOnly />
+            <WorkspaceInputField id="htin" label="HTIN number" value={htin} readOnly placeholder="Added during registration" />
+            <WorkspaceInputField id="className" label="Class / course" value={user?.className || ""} readOnly placeholder="Added during registration" />
             <div className="grid gap-2 md:col-span-2">
-              <Label htmlFor="schoolName">School</Label>
-              <Input
+              <WorkspaceInputField
                 id="schoolName"
+                label="School"
                 value={schoolName}
                 readOnly
                 placeholder="Choose a school during registration"
@@ -361,8 +359,7 @@ const Settings = () => {
             </div>
             {schoolLocation && (
               <div className="grid gap-2 md:col-span-2">
-                <Label htmlFor="schoolLocation">School location</Label>
-                <Input id="schoolLocation" value={schoolLocation} readOnly />
+                <WorkspaceInputField id="schoolLocation" label="School location" value={schoolLocation} readOnly />
               </div>
             )}
             <div className="flex flex-col items-start gap-4 border-t pt-5 md:col-span-2 sm:flex-row sm:items-center sm:justify-between">
@@ -375,7 +372,7 @@ const Settings = () => {
                   </Badge>
                 </div>
               </div>
-              {!hasPremiumAccess && (
+              {!hasPremiumAccess && !user?.role?.startsWith('school-') && (
                 <Button asChild>
                   <Link to="/premium">View premium plans</Link>
                 </Button>
@@ -391,9 +388,9 @@ const Settings = () => {
           description="Choose how the app looks and feels on this computer or tablet."
         >
           <div className="space-y-5">
-            <PreferenceRow label="Screen theme" description="Use a light screen, dark screen, or follow the device setting.">
-              <Select value={theme || "system"} onValueChange={setTheme}>
-                <SelectTrigger id="theme" className="w-full">
+            <PreferenceRow controlId="theme" label="Screen theme" description="Use a light screen, dark screen, or follow the device setting.">
+              <Select value={theme || "system"} onValueChange={value => { setTheme(value); setPreferenceNotice(null); }}>
+                <SelectTrigger id="theme" aria-describedby="theme-description" className="min-h-11 w-full border-foreground/35 bg-card">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -403,9 +400,9 @@ const Settings = () => {
                 </SelectContent>
               </Select>
             </PreferenceRow>
-            <PreferenceRow label="Text size" description="Make labels, buttons, and report text easier to read.">
+            <PreferenceRow controlId="fontSize" label="Text size" description="Make labels, buttons, and report text easier to read.">
               <Select value={fontSize} onValueChange={handleFontSizeChange}>
-                <SelectTrigger id="fontSize" className="w-full">
+                <SelectTrigger id="fontSize" aria-describedby="fontSize-description" className="min-h-11 w-full border-foreground/35 bg-card">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -415,18 +412,18 @@ const Settings = () => {
                 </SelectContent>
               </Select>
             </PreferenceRow>
-            <PreferenceRow label="Reduce animation" description="Use calmer screen changes and shorter movement effects.">
+            <PreferenceRow controlId="reduceMotion" label="Reduce animation" description="Use calmer screen changes and shorter movement effects.">
               <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
                 <span className="text-sm font-medium">{reduceMotion ? "On" : "Off"}</span>
                 <Switch
                   id="reduceMotion"
                   checked={reduceMotion}
                   onCheckedChange={handleReduceMotionChange}
-                  aria-label="Reduce animation"
+                  aria-describedby="reduceMotion-description"
                 />
               </div>
             </PreferenceRow>
-            <PreferenceRow label="Privacy screen" description="Hide your name and email in the sidebar when presenting or sharing a device.">
+            <PreferenceRow controlId="privacyMode" label="Privacy screen" description="Hide your name and email in the sidebar when presenting or sharing a device.">
               <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
                 <span className="flex items-center gap-2 text-sm font-medium">
                   <EyeOff className="h-4 w-4 text-muted-foreground" />
@@ -436,7 +433,7 @@ const Settings = () => {
                   id="privacyMode"
                   checked={privacyMode}
                   onCheckedChange={handlePrivacyModeChange}
-                  aria-label="Hide identity details"
+                  aria-describedby="privacyMode-description"
                 />
               </div>
             </PreferenceRow>
@@ -459,9 +456,9 @@ const Settings = () => {
           description="Set the starting choices the app should use when you open common work areas."
         >
           <div className="space-y-5">
-            <PreferenceRow label="Default new project type" description="Choose the option that should already be selected when you create a project.">
+            <PreferenceRow controlId="preferredProjectType" label="Default new project type" description="Choose the option that should already be selected when you create a project.">
               <Select value={preferredProjectType} onValueChange={handleProjectTypeChange}>
-                <SelectTrigger id="preferredProjectType" className="w-full">
+                <SelectTrigger id="preferredProjectType" aria-describedby="preferredProjectType-description" className="min-h-11 w-full border-foreground/35 bg-card">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -470,9 +467,9 @@ const Settings = () => {
                 </SelectContent>
               </Select>
             </PreferenceRow>
-            <PreferenceRow label="Sidebar start" description="Choose whether the side navigation starts with icons only or full labels.">
+            <PreferenceRow controlId="sidebarDefault" label="Sidebar start" description="Choose whether the side navigation starts with icons only or full labels.">
               <Select value={sidebarDefault} onValueChange={handleSidebarDefaultChange}>
-                <SelectTrigger id="sidebarDefault" className="w-full">
+                <SelectTrigger id="sidebarDefault" aria-describedby="sidebarDefault-description" className="min-h-11 w-full border-foreground/35 bg-card">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -503,22 +500,25 @@ const Settings = () => {
             </Badge>
           </div>
 
+          {storageError && <WorkspaceStatusNote className="mt-5" tone="danger" title="Stored work not checked" description={storageError}/>}
+          {backupNotice && <WorkspaceStatusNote className="mt-5" tone={backupNotice.ok ? 'success' : 'danger'} title={backupNotice.ok ? 'Backup download started' : 'Backup not prepared'} description={backupNotice.message}/>}
+
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <WorkspaceMetric
               label="Projects"
-              value={storageSummary?.projects ?? "..."}
+              value={storageError ? 'Unavailable' : storageSummary?.projects ?? "Checking"}
               detail="Research workspaces"
               tone="info"
             />
             <WorkspaceMetric
               label="Saved reviews"
-              value={storageSummary ? reviewCount : "..."}
+              value={storageError ? 'Unavailable' : storageSummary ? reviewCount : "Checking"}
               detail="Tool results in this browser"
               tone="success"
             />
             <WorkspaceMetric
               label="Browser storage used"
-              value={formatBytes(storageSummary?.usedBytes ?? null)}
+              value={storageError ? 'Unavailable' : formatBytes(storageSummary?.usedBytes ?? null)}
               detail="Estimated local storage"
               tone="warning"
             />
@@ -533,7 +533,7 @@ const Settings = () => {
           />
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Button className="gap-2" onClick={downloadBackup} disabled={isDownloading}>
+            <Button className="h-auto min-h-11 whitespace-normal gap-2" onClick={downloadBackup} disabled={isDownloading}>
               {isDownloading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
@@ -543,7 +543,7 @@ const Settings = () => {
             </Button>
             <Button
               variant="outline"
-              className="gap-2"
+              className="h-auto min-h-11 whitespace-normal gap-2"
               onClick={() => void refreshStorageSummary(true)}
               disabled={isCheckingStorage}
             >
@@ -567,29 +567,29 @@ const Settings = () => {
           title="Help and guidance"
           description="Jump to the pages students most often need when they are unsure what to do next."
         >
-          <div className="grid gap-3 md:grid-cols-3">
-            <Button variant="outline" className="h-auto justify-start gap-3 p-4 text-left" asChild>
+          <div className="grid min-w-0 gap-3 md:grid-cols-3">
+            <Button variant="outline" className="h-auto min-w-0 justify-start whitespace-normal gap-3 p-4 text-left" asChild>
               <Link to="/getting-started">
                 <HelpCircle className="h-5 w-5 shrink-0 text-primary" />
-                <span>
+                <span className="min-w-0 break-words">
                   <span className="block font-medium">Start here</span>
                   <span className="block text-sm text-muted-foreground">See the step-by-step guide</span>
                 </span>
               </Link>
             </Button>
-            <Button variant="outline" className="h-auto justify-start gap-3 p-4 text-left" asChild>
+            <Button variant="outline" className="h-auto min-w-0 justify-start whitespace-normal gap-3 p-4 text-left" asChild>
               <Link to="/guidelines">
                 <BookOpen className="h-5 w-5 shrink-0 text-primary" />
-                <span>
+                <span className="min-w-0 break-words">
                   <span className="block font-medium">UHPAB guide</span>
                   <span className="block text-sm text-muted-foreground">Check structure and format</span>
                 </span>
               </Link>
             </Button>
-            <Button variant="outline" className="h-auto justify-start gap-3 p-4 text-left" asChild>
+            <Button variant="outline" className="h-auto min-w-0 justify-start whitespace-normal gap-3 p-4 text-left" asChild>
               <Link to="/document-analysis">
                 <FileQuestion className="h-5 w-5 shrink-0 text-primary" />
-                <span>
+                <span className="min-w-0 break-words">
                   <span className="block font-medium">Check my document</span>
                   <span className="block text-sm text-muted-foreground">Find missing parts before submission</span>
                 </span>

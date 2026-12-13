@@ -177,6 +177,7 @@ const Index = () => {
       <footer className="border-t bg-white/80 py-8 backdrop-blur">
         <div className="container flex flex-col gap-3 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p>© {new Date().getFullYear()} UHPAB Study. All rights reserved.</p>
+          <a href="/third-party-notices.txt" className="hover:text-foreground">Open-source notices</a>
           <p className="max-w-xl">
             Built to help Diploma Nursing and Midwifery students in Uganda create research proposals and reports with UHPAB guidance.
           </p>

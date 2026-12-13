@@ -65,7 +65,7 @@ function body(key: DefenceFactKey, value: string): string {
 function list(value: string): string[] {
   // Keep actual HTML list items ahead of surrounding headings and introductions.
   const htmlItems = [...value.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(match => plain(match[1]));
-  const lines = htmlItems.length ? htmlItems : plain(value).split(/\n+|\s+(?=\d+[.)]\s+(?:To|What|How|Which|Is|Are|Does|Do|Why|When|Where)\b)/i);
+  const lines = htmlItems.length ? htmlItems : plain(value).split(/\n+|[\t ]+(?=\d{1,3}[.)][\t ]+(?:To|What|How|Which|Is|Are|Does|Do|Why|When|Where)\b)/i);
   const marked = htmlItems.length ? [] : lines.filter(line => /^\s*(?:[-*\u2022]|\d+[.)]|[ivxlcdm]+[.)])\s+/i.test(line));
   return readResearchList((marked.length ? marked : lines).join('\n')).map(item => item.replace(/^[ivxlcdm]+[.)]\s+/i, '').trim())
     .filter(item => !instruction(item) && !/^(?:\d+(?:\.\d+)*\s+)?(?:(?:specific|general|main)\s+)?(?:research\s+)?(?:objectives?|questions?)\b|^(?:to achieve|in order to|the (?:study|following)|this study)\b.*\b(?:aim|objectives?|questions?)\b/i.test(item));
@@ -125,11 +125,11 @@ function sentences(value: string): string[] {
     .filter(text => !instruction(text) && !marker(text) && !/^\d+(?:\.\d+)*$/.test(text));
 }
 
-const gap = /\b(?:gap|paucity|unknown|unclear|overlook\w*|understudied|undocumented|not yet (?:established|determined)|not (?:well )?(?:known|understood|documented)|(?:limited|little|no|insufficient) (?:local )?(?:evidence|research|information|knowledge|data))\b/i;
+const gap = /\b(?:gap|paucity|unknown|unclear|overlook\w*|understudied|undocumented|not yet (?:established|determined)|not (?:well )?(?:known|understood|documented)|(?:have|has) not been (?:described|documented|established|determined)|(?:does|do|did) not (?:describe|document|explain|establish|identify)|(?:limited|little|no|insufficient) (?:local )?(?:evidence|research|information|knowledge|data))\b/i;
 const ideal = /\bideally\b|\bin an ideal\b|\b(?:should|ought to|expected to)\b/i;
-const consequence = /^(?:if\b|therefore\b|thus\b|consequently\b)|\b(?:consequen\w*|not addressed|persists?|study (?:is needed|is necessary|will (?:examine|investigate|assess)))\b/i;
-const current = /\b(?:however|despite|currently|uptake|remains?|reported|screening rate|prevalence|low|poor|suboptimal)\b/i;
-const benefit = /\b(?:health workers?|health\s?care (?:providers?|professionals?)|administrators?|nurses?|midwives?|staff|patients?|respondents?|participants?|women|mothers|communities|community|managers?|policy\s?makers?|ministry|institutions?|researchers?|planners?|students?|facilit(?:y|ies))\b/i;
+const consequence = /^(?:if\b|therefore\b|thus\b|consequently\b)|\b(?:consequen\w*|not addressed|persists?|study (?:is needed|is necessary|will (?:examine|investigate|assess)))\b|\bmissed (?:sessions?|placements?|training)\b[^.!?]*\b(?:reduce|limit|remove|delay)\w*\b[^.!?]*\b(?:feedback|practice|learning|opportunities)\b/i;
+const current = /\b(?:however|despite|currently|uptake|remains?|reported|screening rate|prevalence|low|poor|suboptimal)\b|\b(?:register|audit|record)\w*\s+(?:records?|shows?|documents?)\s+\d/i;
+const benefit = /\b(?:health workers?|health\s?care (?:providers?|professionals?)|administrators?|nurses?|midwives?|staff|tutors?|instructors?|teaching team|placement coordinator|patients?|respondents?|participants?|women|mothers|communities|community|managers?|policy\s?makers?|ministry|institutions?|researchers?|planners?|students?|facilit(?:y|ies))\b/i;
 const howBenefit = /\b(?:inform|guide|support|enable|tailor|improve|prioriti[sz]e|plan|develop|identify|understand)\w*\b|\b(?:by|through|use .+ to)\b/i;
 const rationale = /\b(?:because|justifi\w*|necessar\w*|needed|need for|chosen|rationale|address\w*|local evidence)\b/i;
 const period = /\b(?:19|20)\d{2}\b|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b|\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[\s-]+(?:days?|weeks?|months?|years?)\b/i;
@@ -149,12 +149,17 @@ function idealClause(text: string): string | undefined {
   return prefix.length <= 160 ? `${prefix}.` : undefined;
 }
 const point = (label: string, candidates: string[]) => {
-  const concise = (label === 'Ideal situation' ? candidates.map(idealClause).find(Boolean) : undefined)
-    || candidates.filter(text => text.length <= 240).sort((a, b) => a.length - b.length)[0]
-    || (label === 'Consequence/study need' ? candidates.map(consequenceClause).find(Boolean) : undefined);
   const scopePrefix = label === 'Content' ? /^(?:content scope|content)\s*:\s*/i
     : label === 'Place' ? /^(?:geographical scope|geographic scope|place|setting)\s*:\s*/i
       : label === 'Period' ? /^(?:time scope|temporal scope|study period|period)\s*:\s*/i : undefined;
+  const standalone = candidates.filter(text => !/^(?:this|that|these|those|it|they)\s+(?:is|are|was|were|do|does|did|has|have|can|could|will|would|may|might)\b/i.test(text));
+  const explicit = scopePrefix ? standalone.filter(text => scopePrefix.test(text))
+    : /^(?:Study )?gap$/i.test(label) ? standalone.filter(text => /\b(?:(?:local|research|evidence|knowledge|study) gap|the gap)\b/i.test(text)) : [];
+  const usable = explicit.length ? explicit : standalone;
+  // Retain source order. A short aside must not displace the actual finding.
+  const concise = (label === 'Ideal situation' ? usable.map(idealClause).find(Boolean) : undefined)
+    || usable.find(text => text.length <= 240)
+    || (label === 'Consequence/study need' ? usable.map(consequenceClause).find(Boolean) : undefined);
   return concise ? `${label}: ${scopePrefix ? concise.replace(scopePrefix, '') : concise}` : candidates.length
     ? `[Review ${label.toLowerCase()} in source notes]` : `[Add ${label.toLowerCase()}]`;
 };
@@ -184,8 +189,10 @@ export function getRuleAwareDefencePoints(key: DefenceFactKey, facts: DefenceFac
   if (key === 'background') {
     let setting = '';
     try { setting = parseResearchTopic(facts.topic?.value).setting; } catch { /* No inferred local setting. */ }
+    const suppliedSetting = plain(facts.setting?.value || '').match(/\b(?:at|in)\s+([^.,;\n]+)(?=[.,;\n]|$)/i)?.[1]?.trim();
     const local = (text: string) => /\b(?:locally|local (?:study|setting|area|evidence)|at the study)\b/i.test(text)
-      || (!!setting && comparable(text).includes(comparable(setting)));
+      || (!!setting && comparable(text).includes(comparable(setting)))
+      || (!!suppliedSetting && comparable(text).includes(comparable(suppliedSetting)));
     return [point('Wider context', items.filter(text => !gap.test(text) && !local(text) && /\b(?:globally|worldwide|global|international|Africa|regional|Uganda|national)\b/i.test(text))),
       point('Local context', items.filter(text => local(text) && !gap.test(text))), point('Study gap', items.filter(text => gap.test(text)))];
   }

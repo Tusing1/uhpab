@@ -28,7 +28,7 @@ const focusKeys: DraftKey[] = ['background', 'problem', 'objectives', 'scope', '
 const methodKeys: DraftKey[] = ['design', 'setting', 'population', 'eligibility', 'sample', 'sampling', 'instruments', 'variables', 'collection', 'quality', 'analysis', 'ethics'];
 export const defenceWordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 export const missingDefenceDraftKeys = (facts: DefenceFacts): DefenceFactKey[] => [...focusKeys, ...methodKeys, 'aim', 'questions', 'references'].filter(key => !facts[key as DefenceFactKey].value.trim()) as DefenceFactKey[];
-const responseSchema = z.object({ facts: z.record(z.array(z.string().trim().min(1).max(1400)).min(1).max(4)) }).strict();
+const responseSchema = z.object({ facts: z.record(z.string(), z.array(z.string().trim().min(1).max(1400)).min(1).max(4)) }).strict();
 const hasPlaceholder = (text: string) => /\[|\]|\b(?:TBD|TODO)\b|\b(?:this section (?:should|must)|insert here|add your|fill in|replace with)\b/i.test(text);
 const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 

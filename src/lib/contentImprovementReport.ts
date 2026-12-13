@@ -509,7 +509,7 @@ const drawAnnotatedCover = (
 
   setRgb(doc, brand.white, "fill");
   setRgb(doc, brand.line, "draw");
-  doc.roundedRect(page.margin, 166, page.contentWidth, 50, 3, 3, "FD");
+  doc.roundedRect(page.margin, 166, page.contentWidth, 78, 3, 3, "FD");
   setRgb(doc, brand.ink);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
@@ -518,8 +518,11 @@ const drawAnnotatedCover = (
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.text(`Section: ${trimSnippet(result.sourceContext?.section || "Not specified", 92)}`, page.margin + 7, 188);
-  doc.text("Corrections preserve the student's meaning. Citations, figures, and factual claims must still be verified.", page.margin + 7, 198);
+  doc.text(doc.splitTextToSize("Suggested wording only. Verify that meaning, citations, figures and factual claims remain correct.", page.contentWidth - 14), page.margin + 7, 198);
   doc.text("The annotated document begins on the next page. A clean corrected PDF is available separately.", page.margin + 7, 207);
+  doc.setFontSize(7.5);
+  doc.text(`Original manuscript revision: ${result.sourceContext?.projectSection?.updatedAt || 'not recorded'}`, page.margin + 7, 219);
+  doc.text(doc.splitTextToSize('Edited wording in this report is not automatically saved to the manuscript. Confirm and save the section in the workspace.', page.contentWidth - 14), page.margin + 7, 228);
 };
 
 const renderNoteMarker = (
@@ -593,7 +596,7 @@ const renderInlineParagraph = (
         setRgb(doc, brand.ink);
       }
 
-      doc.text(part, wordX, y);
+      doc.text(`${pendingSpace && x > manuscript.left ? ' ' : ''}${part}`, x, y);
       if (run.kind) {
         const palette = annotationPalette[run.kind];
         setRgb(doc, palette.line, "draw");
@@ -804,14 +807,33 @@ const renderPlainParagraph = (
   const lines = doc.splitTextToSize(text, manuscript.width) as string[];
   let y = startY;
 
-  lines.forEach((line) => {
-    if (y > manuscript.bottom) y = addManuscriptPage(doc, pageLabel);
+  let offset = 0;
+  const neededLines = kind === "body" ? lines.length : lines.length + 2;
+  if ((kind !== "body" || lines.length <= 8) && y + (neededLines - 1) * lineHeight > manuscript.bottom) {
+    y = addManuscriptPage(doc, pageLabel);
+  }
+  while (offset < lines.length) {
+    const remaining = lines.length - offset;
+    const capacity = Math.max(0, Math.floor((manuscript.bottom - y) / lineHeight) + 1);
+    if (capacity < Math.min(2, remaining)) {
+      y = addManuscriptPage(doc, pageLabel);
+      continue;
+    }
+    let count = Math.min(capacity, remaining);
+    // Keep at least two lines on either side of a paragraph continuation.
+    if (remaining - count === 1 && count > 1) count--;
+    doc.setFont("times", style);
+    doc.setFontSize(fontSize);
     setRgb(doc, brand.ink);
-    doc.text(line, kind === "chapter" ? page.width / 2 : manuscript.left, y, {
-      align: kind === "chapter" ? "center" : "left",
-    });
-    y += lineHeight;
-  });
+    for (const line of lines.slice(offset, offset + count)) {
+      doc.text(line, kind === "chapter" ? page.width / 2 : manuscript.left, y, {
+        align: kind === "chapter" ? "center" : "left",
+      });
+      y += lineHeight;
+    }
+    offset += count;
+    if (offset < lines.length) y = addManuscriptPage(doc, pageLabel);
+  }
 
   return y + (kind === "chapter" ? 5 : kind === "heading" ? 3.5 : 5);
 };
@@ -882,6 +904,8 @@ const drawCleanCover = (doc: jsPDF, result: ImprovementResult, fileName: string)
     page.contentWidth - 14
   );
   doc.text(description, page.margin + 7, 143);
+  doc.setFontSize(7.5);
+  doc.text(`Original manuscript revision: ${result.sourceContext?.projectSection?.updatedAt || 'not recorded'}`, page.margin + 7, 165);
   setRgb(doc, reportFamily.amberSoft, "fill");
   setRgb(doc, reportFamily.amber, "draw");
   doc.roundedRect(page.margin, 186, page.contentWidth, 29, 3, 3, "FD");

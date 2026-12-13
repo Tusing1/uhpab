@@ -1,10 +1,12 @@
 import type { AnalysisResult, DocumentType } from "@/utils/documentAnalysis";
+import type { ProjectReviewSource } from './projectCorrection';
+import { assertDocumentDeletionAllowed, documentDeletionEnabled } from './researchRetention';
 import { usesPrivateCloud, listPrivateResearchRecords, getPrivateResearchRecord, savePrivateResearchRecord, keepPrivateResearchDocument, deletePrivateResearchDocument, defaultDocumentExpiry, isResearchDocumentExpired } from './privateResearchStorage';
 
 const DB_NAME = "uhpab-document-analysis";
 const DB_VERSION = 1;
 const STORE_NAME = "analysisDocuments";
-export const ANALYSIS_ENGINE_VERSION = 8;
+export const ANALYSIS_ENGINE_VERSION = 9;
 
 export type DocumentFingerprint = {
   contentHash: string;
@@ -32,6 +34,7 @@ export type StoredAnalysisRecord = {
   storagePath?: string;
   expiresAt?: string | null;
   keepDocument?: boolean;
+  projectSource?: ProjectReviewSource;
 };
 
 type AnalysisLookup = {
@@ -40,6 +43,8 @@ type AnalysisLookup = {
   component: string;
   fileName: string;
   fingerprint: DocumentFingerprint;
+  assessmentMode?: 'structural' | 'strict';
+  projectSource?: ProjectReviewSource;
 };
 
 type SaveAnalysisInput = AnalysisLookup & {
@@ -79,7 +84,7 @@ const openAnalysisDb = () =>
       try {
         const records = await requestToPromise<StoredAnalysisRecord[]>(transactionStore(db, 'readonly').getAll());
         const expired = records.filter(record => isResearchDocumentExpired(record));
-        if (expired.length) {
+        if (documentDeletionEnabled && expired.length) {
           const store = transactionStore(db, 'readwrite');
           const pending = expired.map(record => requestToPromise(store.delete(record.id)));
           await Promise.all(pending);
@@ -140,9 +145,11 @@ export const findReusableAnalysis = async ({
   component,
   fileName,
   fingerprint,
+  assessmentMode = 'strict',
+  projectSource,
 }: AnalysisLookup): Promise<{ record: StoredAnalysisRecord | null; notes: string[] }> => {
   const notes: string[] = [];
-  if (usesPrivateCloud(userId)) {
+  if (assessmentMode === 'strict' && usesPrivateCloud(userId)) {
     const records = await listPrivateResearchRecords(userId, 100);
     const record = records.find(item => item.contentHash === fingerprint.contentHash && item.documentType === documentType && item.component === component && item.engineVersion === ANALYSIS_ENGINE_VERSION && item.result.rubricScore?.assessmentMode === 'strict');
     return { record: record || null, notes: record ? ['Same file fingerprint found. Returning the saved private examiner review without extending its deadline.'] : [] };
@@ -156,9 +163,9 @@ export const findReusableAnalysis = async ({
       exactIndex,
       IDBKeyRange.only([userId, fingerprint.contentHash, documentType, component])
     );
-    const exactMatch = exactMatches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    const exactMatch = exactMatches.filter(item => item.engineVersion === ANALYSIS_ENGINE_VERSION && item.result.rubricScore?.assessmentMode === assessmentMode && JSON.stringify(item.projectSource || null) === JSON.stringify(projectSource || null)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
-    if (exactMatch && exactMatch.engineVersion === ANALYSIS_ENGINE_VERSION && exactMatch.result.rubricScore?.assessmentMode === 'strict') {
+    if (exactMatch) {
       notes.push("Same file fingerprint found. Returning the saved analysis result.");
       return { record: exactMatch, notes };
     }
@@ -204,36 +211,20 @@ export const saveAnalysisRecord = async ({
   reusedFromId,
   cacheNotes = [],
   keepDocument = false,
+  projectSource,
 }: SaveAnalysisInput): Promise<StoredAnalysisRecord> => {
-  if (usesPrivateCloud(userId)) return savePrivateResearchRecord({ userId, documentType, component, file, fingerprint, result, reusedFromId, cacheNotes, keepDocument, engineVersion: ANALYSIS_ENGINE_VERSION });
+  if (reusedFromId) {
+    const existing = await getAnalysisRecord(reusedFromId, userId);
+    if (!existing || existing.userId !== userId || existing.contentHash !== fingerprint.contentHash || existing.documentType !== documentType || existing.component !== component || existing.engineVersion !== ANALYSIS_ENGINE_VERSION || JSON.stringify(existing.projectSource || null) !== JSON.stringify(projectSource || null)) throw new Error('The saved review does not match this account, document or saved version.');
+    return existing;
+  }
+  if (result.rubricScore?.assessmentMode === 'strict' && usesPrivateCloud(userId)) return savePrivateResearchRecord({ userId, documentType, component, file, fingerprint, result, cacheNotes, keepDocument, engineVersion: ANALYSIS_ENGINE_VERSION });
   const db = await openAnalysisDb();
   const now = new Date().toISOString();
 
   try {
     const store = transactionStore(db, "readwrite");
-    const existing = reusedFromId
-      ? await requestToPromise<StoredAnalysisRecord | undefined>(store.get(reusedFromId))
-      : undefined;
-
-    const record: StoredAnalysisRecord = existing
-      ? {
-          ...existing,
-          contentHash: fingerprint.contentHash,
-          pageCount: fingerprint.pageCount,
-          documentType,
-          component,
-          fileName: file.name,
-          fileType: file.type || "unknown",
-          fileSize: file.size,
-          fileLastModified: file.lastModified,
-          file,
-          result,
-          updatedAt: now,
-          analysisRuns: existing.analysisRuns + 1,
-          cacheNotes,
-          engineVersion: ANALYSIS_ENGINE_VERSION,
-        }
-      : {
+    const record: StoredAnalysisRecord = {
           id: crypto.randomUUID(),
           userId,
           fileName: file.name,
@@ -247,6 +238,7 @@ export const saveAnalysisRecord = async ({
           result,
           file,
           createdAt: now,
+          projectSource,
           expiresAt: keepDocument ? null : defaultDocumentExpiry(),
           keepDocument,
           updatedAt: now,
@@ -255,7 +247,13 @@ export const saveAnalysisRecord = async ({
           engineVersion: ANALYSIS_ENGINE_VERSION,
         };
 
-    await requestToPromise(store.put(record));
+    const committed = new Promise<void>((resolve, reject) => {
+      store.transaction.oncomplete = () => resolve();
+      store.transaction.onabort = () => reject(store.transaction.error || new Error('The document review save was not confirmed.'));
+      store.transaction.onerror = () => reject(store.transaction.error || new Error('The document review save failed.'));
+    });
+    store.put(record);
+    await committed;
     return record;
   } finally {
     db.close();
@@ -263,7 +261,7 @@ export const saveAnalysisRecord = async ({
 };
 
 export const listAnalysisRecords = async (userId: string, limit = 6): Promise<StoredAnalysisRecord[]> => {
-  if (usesPrivateCloud(userId)) return listPrivateResearchRecords(userId, limit);
+  const cloudRecords = usesPrivateCloud(userId) ? await listPrivateResearchRecords(userId, limit) : [];
   const db = await openAnalysisDb();
 
   try {
@@ -273,14 +271,13 @@ export const listAnalysisRecords = async (userId: string, limit = 6): Promise<St
       IDBKeyRange.bound([userId, ""], [userId, "\uffff"])
     );
 
-    return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
+    return [...cloudRecords, ...records].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
   } finally {
     db.close();
   }
 };
 
 export const getAnalysisRecord = async (recordId: string, userId?: string): Promise<StoredAnalysisRecord | null> => {
-  if (userId && usesPrivateCloud(userId)) return getPrivateResearchRecord(recordId);
   const db = await openAnalysisDb();
 
   try {
@@ -288,13 +285,19 @@ export const getAnalysisRecord = async (recordId: string, userId?: string): Prom
       transactionStore(db, "readonly").get(recordId)
     );
 
-    return record ?? null;
+    if (record) return !userId || record.userId === userId ? record : null;
+    if (userId && usesPrivateCloud(userId)) {
+      const cloud = await getPrivateResearchRecord(recordId);
+      return cloud?.userId === userId ? cloud : null;
+    }
+    return null;
   } finally {
     db.close();
   }
 };
 
 export const deleteAnalysisRecord = async (recordId: string, userId: string): Promise<boolean> => {
+  assertDocumentDeletionAllowed();
   if (usesPrivateCloud(userId)) return deletePrivateResearchDocument(recordId, userId);
   const db = await openAnalysisDb();
 

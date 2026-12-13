@@ -3,6 +3,7 @@ export type ResearchReference = { text: string; key?: string };
 
 const yearPattern = '(?:(?:19|20)\\d{2}[a-z]?|n\\.\\s*d\\.)';
 const aliases: Record<string, string> = {
+  moh: 'ministryofhealth', cdc: 'centersfordiseasecontrolandprevention',
   who: 'worldhealthorganization', worldhealthorganisation: 'worldhealthorganization',
   unicef: 'unitednationschildrensfund',
   iarc: 'internationalagencyforresearchoncancer',
@@ -13,6 +14,14 @@ const authorKey = (author: string) => {
   return aliases[key] || key;
 };
 export const researchCitationKey = (author: string, year: string) => `${authorKey(author)}:${year.toLowerCase().replace(/\s+/g, '')}`;
+
+/** Bibliographic completeness only; never evidence that a source or claim is genuine. */
+export function hasReadableResearchReference(content: string, author: string, year: string): boolean {
+  const key = researchCitationKey(author, year);
+  return parseResearchReferences(content.replace(/\s*\(Eds?\.\)\s*\./gi, '')).some(entry => entry.key === key
+    && !/\[\[|\b(?:placeholder|unresolved|unverified|add full|details needed)\b/i.test(entry.text)
+    && /\)\s*\.\s*\S.{10,}/.test(entry.text));
+}
 
 /** APA author-year matching, not a check of source existence or factual support. */
 export function extractResearchCitations(text: string): ResearchCitation[] {

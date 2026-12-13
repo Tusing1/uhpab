@@ -93,7 +93,8 @@ export const createFormalReportId = (seed: string, prefix = "RPT") => {
 };
 
 export const formatFormalReportDate = () =>
-  new Date().toLocaleString(undefined, {
+  new Date().toLocaleString('en-GB', {
+    timeZone: 'Africa/Kampala',
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -123,7 +124,9 @@ const drawFormalHeroChip = (
   setRgb(doc, palette.text);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.2);
-  doc.text(label, x + width / 2, y + 4.8, { align: "center" });
+  const lines = doc.splitTextToSize(label, width - 6) as string[];
+  if (lines.length > 2) throw new Error('The report status label is too long. Use a shorter label before exporting.');
+  doc.text(lines, x + width / 2, y + (lines.length > 1 ? 3 : 4.8), { align: "center", lineHeightFactor: 1.1 });
 };
 
 export const drawFormalScoreRing = (
@@ -158,6 +161,7 @@ export const drawFormalScoreRing = (
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   doc.text(denominator, x, y + 7, { align: "center" });
+  doc.setLineWidth(0.25);
 };
 
 export const drawFormalHero = (doc: jsPDF, options: FormalHeroOptions) => {
@@ -171,22 +175,32 @@ export const drawFormalHero = (doc: jsPDF, options: FormalHeroOptions) => {
   doc.setFontSize(7);
   doc.text(`UHPAB REPORT  |  ${options.reportId}`, page.margin, 15);
   setRgb(doc, reportFamily.card);
-  doc.setFontSize(16);
-  doc.text(truncate(options.fileName || "Document", 64), page.margin, 28);
+  const titleWidth = options.metric ? 134 : page.contentWidth;
+  let size = 14;
+  let titleLines: string[] = [];
+  for (; size >= 8.5; size -= 0.5) {
+    doc.setFontSize(size);
+    titleLines = doc.splitTextToSize(options.fileName || 'Document', titleWidth);
+    if (titleLines.length <= 3) break;
+  }
+  if (titleLines.length > 3) throw new Error('The document name is too long for the report header. Shorten its display name before exporting.');
+  doc.text(titleLines, page.margin, 24, { lineHeightFactor: 1.1 });
 
   setRgb(doc, [148, 175, 202]);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.4);
-  options.metaLines.slice(0, 2).forEach((line, index) => {
-    doc.text(truncate(line, 88), page.margin, 37 + index * 6);
-  });
+  const metadata = doc.splitTextToSize(options.metaLines.slice(0, 2).join('\n'), titleWidth) as string[];
+  if (metadata.length > 4) throw new Error('The report identity details need a shorter display label before export.');
+  doc.text(metadata, page.margin, 41, { lineHeightFactor: 1.15 });
 
   let chipX = page.margin;
-  const chipY = options.metaLines.length > 1 ? 50 : 44;
-  options.chips.slice(0, 4).forEach((chip) => {
+  const chipY = 58;
+  const chips = options.chips.slice(0, 4);
+  const chipWidth = Math.min(46, (titleWidth - Math.max(0, chips.length - 1) * 4) / Math.max(1, chips.length));
+  chips.forEach((chip) => {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.2);
-    const width = Math.max(21, Math.min(46, doc.getTextWidth(chip.label) + 10));
+    const width = Math.max(21, Math.min(chipWidth, doc.getTextWidth(chip.label) + 10));
     drawFormalHeroChip(doc, chipX, chipY, width, chip.label, chip.tone || "neutral");
     chipX += width + 4;
   });
@@ -205,11 +219,15 @@ export const drawFormalHero = (doc: jsPDF, options: FormalHeroOptions) => {
     setRgb(doc, [127, 163, 200]);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.5);
-    doc.text(metric.label.toUpperCase(), 174, 51, { align: "center" });
+    const labels = doc.splitTextToSize(metric.label.toUpperCase(), 42) as string[];
+    if (labels.length > 2) throw new Error('The summary metric label is too long to export.');
+    doc.text(labels, 174, 49, { align: "center", lineHeightFactor: 1.1 });
     if (metric.caption) {
       setRgb(doc, metric.tone || [110, 185, 127]);
       doc.setFontSize(7.4);
-      doc.text(metric.caption, 174, 58, { align: "center" });
+      const captions = doc.splitTextToSize(metric.caption, 42) as string[];
+      if (captions.length > 2) throw new Error('The summary metric caption is too long to export.');
+      doc.text(captions, 174, 57, { align: "center", lineHeightFactor: 1.1 });
     }
   }
 };
@@ -246,13 +264,17 @@ export const drawFormalFooters = (
   const totalPages = doc.getNumberOfPages();
   for (let current = startPage; current <= totalPages; current += 1) {
     doc.setPage(current);
+    const width = doc.internal.pageSize.getWidth();
+    const height = doc.internal.pageSize.getHeight();
     setRgb(doc, reportFamily.border, "draw");
-    doc.line(page.margin, 283, page.width - page.margin, 283);
+    doc.line(page.margin, height - 14, width - page.margin, height - 14);
     setRgb(doc, reportFamily.muted);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(6.4);
-    doc.text(`${footerLabel}  |  ${reportId}`, page.margin, 289);
-    doc.text(`Page ${current} of ${totalPages}`, page.width - page.margin, 289, { align: "right" });
+    const lines = doc.splitTextToSize(`${footerLabel}  |  ${reportId}`, width - page.margin * 2 - 32) as string[];
+    if (lines.length > 2) throw new Error('The report footer label is too long. Shorten it before exporting.');
+    doc.text(lines, page.margin, height - 8, { lineHeightFactor: 1.1 });
+    doc.text(`Page ${current} of ${totalPages}`, width - page.margin, height - 8, { align: "right" });
   }
 };
 
@@ -270,7 +292,7 @@ export const drawFormalHeaderBand = (doc: jsPDF, title: string) => {
 };
 
 export const drawFormalReportPage = (doc: jsPDF, title: string) => {
-  setRgb(doc, reportFamily.background, "fill");
+  setRgb(doc, reportFamily.card, "fill");
   doc.rect(0, 0, page.width, page.height, "F");
   drawFormalHeaderBand(doc, title);
 };

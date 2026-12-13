@@ -80,7 +80,7 @@ const commentTagMeta: Record<SchoolCommentTag, { label: string; className: strin
     markerClassName: "border-l-amber-500 bg-amber-50/80",
   },
   originality: {
-    label: "Originality",
+    label: "Source use",
     className: "border-violet-200 bg-violet-50 text-violet-800",
     markerClassName: "border-l-violet-500 bg-violet-50/80",
   },
@@ -183,7 +183,7 @@ const SchoolStudentWorkspace = () => {
         assignmentId,
         fileName: selectedFile?.name || `${student.name}-manual-submission.txt`,
         documentType: selectedAssignment?.documentType || "report",
-        fileType: extracted?.sourceType || "manual",
+        fileType: extracted?.sourceType === 'text' ? 'txt' : extracted?.sourceType || "manual",
         documentText: text,
         pageCount: extracted?.pageCount ?? null,
         wordCount: extracted?.wordCount ?? text.trim().split(/\s+/).filter(Boolean).length,

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StaticRouter } from 'react-router-dom/server.js';
+import { StaticRouter } from 'react-router-dom';
 
 mkdirSync('tmp/student-journey-qa', { recursive: true });
 await build({ entryPoints: ['src/components/app/RequireAuth.tsx', 'src/lib/topicWording.ts', 'src/lib/projectReviewText.ts', 'src/lib/markingImprovement.ts'], outdir: 'tmp/student-journey-qa', bundle: true, packages: 'external', platform: 'node', format: 'esm', jsx: 'automatic', alias: { '@': resolve('src') }, plugins: [{ name: 'journey-fixtures', setup(builder) {

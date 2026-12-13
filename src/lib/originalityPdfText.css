@@ -1,0 +1,23 @@
+/* PDF.js TextLayer layout contract; pdfjs-dist's Apache-2.0 notice is bundled. */
+.originality-pdf-text-measure {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: 0;
+  word-spacing: 0;
+  transform-origin: 0 0;
+}
+.originality-pdf-text-measure :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+.originality-pdf-text-measure span {
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}

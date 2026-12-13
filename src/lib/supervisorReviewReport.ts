@@ -66,6 +66,10 @@ const drawWrapped = (
 };
 
 const drawInfoRow = (doc: jsPDF, label: string, value: string, x: number, y: number, width = 84) => {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.2);
+  const lines = doc.splitTextToSize(cleanPdfText(value || "Not provided"), width);
+  y = ensureSpace(doc, y, 9 + lines.length * 3.5);
   setRgb(doc, reportFamily.muted);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.7);
@@ -73,7 +77,8 @@ const drawInfoRow = (doc: jsPDF, label: string, value: string, x: number, y: num
   setRgb(doc, reportFamily.text);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.2);
-  doc.text(doc.splitTextToSize(value || "Not provided", width), x, y + 5);
+  doc.text(lines, x, y + 5);
+  return y + 9 + lines.length * 3.5;
 };
 
 const drawCard = (
@@ -84,29 +89,49 @@ const drawCard = (
   y: number,
   tone = accent.blue
 ) => {
-  const bodyLines = doc.splitTextToSize(cleanPdfText(body), page.contentWidth - 20);
-  const height = Math.max(26, 18 + bodyLines.length * 4);
-  y = ensureSpace(doc, y, height + 5);
-  setRgb(doc, reportFamily.card, "fill");
-  setRgb(doc, reportFamily.border, "draw");
-  doc.roundedRect(page.margin, y, page.contentWidth, height, 3, 3, "FD");
-  setRgb(doc, tone, "fill");
-  doc.roundedRect(page.margin, y, 3, height, 1.5, 1.5, "F");
-  setRgb(doc, reportFamily.text);
+  const width = page.contentWidth - 20;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text(doc.splitTextToSize(title, page.contentWidth - 24), page.margin + 8, y + 8);
-  setRgb(doc, reportFamily.muted);
+  const titleLines = doc.splitTextToSize(cleanPdfText(title), width);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.8);
-  doc.text(meta, page.margin + 8, y + 14);
-  setRgb(doc, reportFamily.text);
+  const metaLines = doc.splitTextToSize(cleanPdfText(meta), width);
   doc.setFontSize(7.6);
-  doc.text(bodyLines, page.margin + 8, y + 21);
-  return y + height + 5;
+  const bodyLines: string[] = doc.splitTextToSize(cleanPdfText(body), width);
+  const headingHeight = 8 + titleLines.length * 4 + metaLines.length * 3.2;
+  if (headingHeight > 100) throw new Error("This review heading is too long to export. Shorten its heading and keep details in the comment.");
+  let offset = 0;
+  do {
+    y = ensureSpace(doc, y, headingHeight + 12);
+    const count = Math.max(1, Math.floor((page.contentBottom - y - headingHeight - 7) / 4));
+    const lines = bodyLines.slice(offset, offset + count);
+    const height = headingHeight + Math.max(1, lines.length) * 4 + 5;
+    setRgb(doc, reportFamily.card, "fill");
+    setRgb(doc, reportFamily.border, "draw");
+    doc.roundedRect(page.margin, y, page.contentWidth, height, 3, 3, "FD");
+    setRgb(doc, tone, "fill");
+    doc.roundedRect(page.margin, y, 3, height, 1.5, 1.5, "F");
+    setRgb(doc, reportFamily.text);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.text(titleLines, page.margin + 8, y + 8);
+    setRgb(doc, reportFamily.muted);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.8);
+    const metaY = y + 8 + titleLines.length * 4;
+    doc.text(metaLines, page.margin + 8, metaY);
+    setRgb(doc, reportFamily.text);
+    doc.setFontSize(7.6);
+    doc.text(lines, page.margin + 8, y + headingHeight);
+    offset += lines.length;
+    y += height + 5;
+    if (offset < bodyLines.length) y = addPage(doc);
+  } while (offset < bodyLines.length);
+  return y;
 };
 
 const drawCriterionTable = (doc: jsPDF, review: SchoolSupervisorReview | undefined, y: number) => {
+  y = ensureSpace(doc, y, 45);
   y = sectionTitle(doc, "Marking Guide Decisions", y, "Criterion outcomes are recorded as Awarded, Partial, or Not awarded.");
 
   if (!review?.criteria?.length) {
@@ -139,7 +164,7 @@ const drawCriterionTable = (doc: jsPDF, review: SchoolSupervisorReview | undefin
   return y;
 };
 
-export const downloadSupervisorReviewPdf = ({
+export const createSupervisorReviewPdfDocument = ({
   schoolName,
   supervisorName,
   student,
@@ -153,6 +178,7 @@ export const downloadSupervisorReviewPdf = ({
   const reportId = createFormalReportId(`${student.id}-${review?.updatedAt || student.lastActivity}`, "SUP");
   const awarded = review?.awarded ?? student.markingScore ?? 0;
   const total = review?.total ?? 100;
+  const hasMark = Boolean(review && Number.isFinite(review.awarded) && Number.isFinite(review.total) && review.total > 0);
   const progress = Math.round((awarded / Math.max(1, total)) * 100);
 
   drawFormalHero(doc, {
@@ -164,15 +190,15 @@ export const downloadSupervisorReviewPdf = ({
     ],
     chips: [
       { label: statusLabel(student.status), tone: student.status === "ready" ? "success" : student.status === "needs-correction" ? "warning" : "blue" },
-      { label: submission?.fileName || "No file", tone: submission ? "blue" : "danger" },
+      { label: submission ? 'Submission supplied' : "No file", tone: submission ? "blue" : "danger" },
       { label: statusLabel(review?.decision), tone: review?.decision === "needs-correction" ? "warning" : "neutral" },
     ],
     metric: {
-      value: String(Math.round(awarded)),
-      denominator: `/${Math.round(total)}`,
-      label: "Supervisor mark",
-      caption: `${progress}%`,
-      progress,
+      value: hasMark ? String(Math.round(awarded * 100) / 100) : '-',
+      denominator: hasMark ? `/${total}` : '',
+      label: hasMark ? "Recorded supervisor mark" : 'Not marked',
+      caption: hasMark ? 'As recorded; not recalculated' : 'No saved assessment',
+      progress: hasMark ? progress : 0,
       tone: progress >= 70 ? accent.green : progress >= 50 ? accent.amber : accent.rose,
     },
   });
@@ -189,10 +215,10 @@ export const downloadSupervisorReviewPdf = ({
   );
 
   let y = sectionTitle(doc, "Student Summary", 118, "School-facing supervision record.");
-  drawInfoRow(doc, "Research topic", student.topic || "Not provided", page.margin, y, page.contentWidth);
-  drawInfoRow(doc, "Current stage", student.currentStage, page.margin, y + 16, 82);
-  drawInfoRow(doc, "Latest submission", submission?.fileName || "No submission", page.margin + 96, y + 16, 82);
-  y += 38;
+  y = drawInfoRow(doc, "Research topic", student.topic || "Not provided", page.margin, y, page.contentWidth);
+  y = drawInfoRow(doc, "Current stage", student.currentStage, page.margin, y, page.contentWidth);
+  y = drawInfoRow(doc, "Latest submission", submission?.fileName || "No submission", page.margin, y, page.contentWidth);
+  y = ensureSpace(doc, y + 4, 45);
   y = sectionTitle(doc, "Supervisor Decision", y, "Strengths and required corrections from the latest saved review.");
   y = drawCard(doc, "Strengths", statusLabel(review?.decision), review?.strengths || "No strengths recorded.", y, accent.green);
   y = drawCard(doc, "Required corrections", statusLabel(review?.decision), review?.requiredCorrections || "No required corrections recorded.", y, accent.amber);
@@ -228,10 +254,16 @@ export const downloadSupervisorReviewPdf = ({
       event.type === "submission" ? accent.blue : event.type === "review" ? accent.green : accent.slate
     );
   });
+  if (!timeline.length) y = drawWrapped(doc, "No timeline entries recorded.", page.margin, y, page.contentWidth);
 
   drawFormalFooters(doc, reportId, "UHPAB Supervisor Review");
+  return doc;
+};
+
+export const downloadSupervisorReviewPdf = (input: SupervisorReviewReportInput) => {
+  const doc = createSupervisorReviewPdfDocument(input);
   const blobUrl = URL.createObjectURL(doc.output("blob"));
-  triggerBrowserDownload(blobUrl, sanitizeFileName(`${student.name}-supervisor-review.pdf`), {
+  triggerBrowserDownload(blobUrl, sanitizeFileName(`${input.student.name}-supervisor-review.pdf`), {
     message: "Supervisor report export started",
   });
   window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);

@@ -5,7 +5,7 @@
 @layer base {
   :root {
     /* Calm academic workspace palette */
-    --background: 206 100% 98%;
+    --background: 210 20% 98%;
     --foreground: 225 32% 13%;
 
     /* Card styles with slight transparency for glassmorphism */
@@ -17,7 +17,7 @@
     --popover-foreground: 222.2 47.4% 11.2%;
 
     /* Primary color - friendly academic blue */
-    --primary: 213 94% 52%;
+    --primary: 213 85% 40%;
     --primary-foreground: 210 40% 98%;
 
     /* Secondary color - soft mint */
@@ -39,7 +39,7 @@
     /* UI elements */
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 213 94% 52%;
+    --ring: 213 85% 40%;
 
     --radius: 0.5rem;
 
@@ -80,7 +80,7 @@
 
     /* Primary color - lighter UHPAB blue */
     --primary: 214 80% 60%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 222.2 47.4% 11.2%;
 
     /* Secondary color */
     --secondary: 217.2 32.6% 17.5%;
@@ -146,6 +146,32 @@
 }
 
 @layer utilities {
+  .project-writing-shell {
+    --editor-toolbar-top: calc(var(--workspace-header-height, 4rem) + var(--project-section-bar-height, 4.5rem));
+  }
+
+  .project-editor-scroll-target {
+    scroll-margin-top: calc(var(--workspace-header-height, 4rem) + var(--project-section-bar-height, 4.5rem) + 1rem);
+  }
+
+  .workspace-page-header {
+    container: workspace-page / inline-size;
+  }
+
+  @container workspace-page (min-width: 64rem) {
+    .workspace-page-heading[data-has-aside] {
+      grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.6fr);
+      align-items: start;
+    }
+
+    .workspace-header-summary {
+      border-top: 0;
+      border-left: 1px solid hsl(var(--border));
+      padding-top: 0;
+      padding-left: 1.5rem;
+    }
+  }
+
   .study-surface.research-dashboard-shell {
     background: #f8faf9;
   }

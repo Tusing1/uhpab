@@ -10,6 +10,9 @@ import {
   type ObjectiveCount,
 } from './researchFormulation';
 import { strictGuidelineRules } from '@/data/researchGuidelineRules';
+import { buildAiTaskRules } from '@/lib/researchWorkspace/aiTaskRules';
+import { cleanManuscriptSection, manuscriptProseMetrics } from './manuscriptContent';
+import { sectionDraftBudget, SECTION_BUDGET_VERSION } from './sectionDraftBudgets';
 
 export type UhpabWritingAction =
   | 'draft'
@@ -121,8 +124,8 @@ const generatedTextToOrderedListHtml = (value = '', maxItems = 3) => {
         .trim()
     )
     .filter(Boolean)
-    .filter((line) => !/^<?ol>?|<\/?ol>?$/i.test(line))
-    .slice(0, maxItems);
+    .filter((line) => !/^<?ol>?|<\/?ol>?$/i.test(line));
+  if (items.length > maxItems) throw new Error(`The draft contains more than ${maxItems} list items. No items were removed.`);
 
   return items.length
     ? `<ol>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol>`
@@ -151,7 +154,7 @@ const isFormulationSection = (context: UhpabWritingContext) => context.sectionKe
 const getAlignedQuestionsHtml = (context: UhpabWritingContext) => {
   const topic = parseResearchTopic(context.projectTitle);
   const objectives = readResearchList(context.specificObjectives);
-  const count = context.objectiveCount ?? 3;
+  const count = context.objectiveCount ?? (objectives.length === 2 ? 2 : 3);
   if (objectives.length !== count) throw new ResearchFormulationError(`Save your ${count} specific objectives before generating their research questions.`);
   // Validate saved objectives without silently replacing the student's wording.
   const validated = normalizeSpecificObjectives(context.specificObjectives || '', topic, count);
@@ -439,9 +442,25 @@ export const getUhpabSectionContract = (context: UhpabWritingContext) => {
     forbidden: ['citations', 'invented results', 'more than 300 words'],
   };
   const contract = sectionContracts[`${context.sectionKey}.${context.componentId}`] || defaultContract;
+  const budget = sectionDraftBudget(context.sectionKey, context.componentId);
+  if (context.sectionKey === 'chapter3' && budget && context.componentId !== 'introduction') return {
+    ...defaultContract, purpose: `Write only ${context.componentLabel}, within Chapter Three methodology. Do not explain Chapter One.`,
+    outputShape: [budget.target, 'section body only; no section number or repeated heading'], maxWords: budget.maxWords,
+    allowedHtml: ['p', 'ol', 'ul', 'li', 'strong', 'em'], preferredFormat: 'paragraphs' as const,
+    maxParagraphs: ['sampleSize', 'inclusionExclusion'].includes(context.componentId) ? 5 : 3,
+  };
+  if ((context.sectionKey === 'chapter2' && context.componentId === 'body') || context.sectionKey === 'chapter4' || context.sectionKey === 'appendices') return {
+    ...contract, allowedHtml: ['p', 'h3', 'ol', 'ul', 'li', 'strong', 'em', 'u', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+    outputShape: [...contract.outputShape, 'use actual HTML tables for tabular data and separate h3 subheadings; never text-drawn boxes or Markdown tables'],
+  };
   if (context.sectionKey === 'chapter1' && context.componentId === 'specificObjectives') {
-    const approach = parseResearchTopic(context.projectTitle).approach;
-    if (approach === 'kap' || approach === 'knowledge') return { ...contract, mode: 'deterministic' as const };
+    try {
+      const approach = parseResearchTopic(context.projectTitle).approach;
+      if (approach === 'kap' || approach === 'knowledge') return { ...contract, mode: 'deterministic' as const };
+    } catch (failure) {
+      // Contract metadata must not prevent manual editing of a legacy topic.
+      if (!(failure instanceof ResearchFormulationError)) throw failure;
+    }
   }
   if (isFormulationSection(context) && context.componentId !== 'generalObjective') {
     const count = context.objectiveCount ?? 3;
@@ -476,6 +495,7 @@ export const buildUhpabGenerationPrompt = (context: UhpabWritingContext, action:
   const formatting = context.guidelines?.formatting || '';
   const title = getCleanProjectTitle(context.projectTitle);
   const citationPolicy = sectionCitationPolicy(context.sectionKey, context.componentId);
+  const budget = sectionDraftBudget(context.sectionKey, context.componentId);
   const formulationRules = isFormulationSection(context)
     ? buildFormulationRules(parseResearchTopic(context.projectTitle), context.objectiveCount ?? 3)
     : '';
@@ -490,6 +510,8 @@ export const buildUhpabGenerationPrompt = (context: UhpabWritingContext, action:
 
   return `You are UHPAB Study's Advanced Researcher. Act as a strict UHPAB research-methodology examiner, not a creative essay writer.
 
+${buildAiTaskRules(['improve', 'academic', 'shorten', 'uhpab', 'humanize'].includes(action) ? 'improve-selection' : 'draft-section')}
+
 ${strictGuidelineRules(context.projectType === 'report' ? 'report' : 'proposal')}
 
 Project:
@@ -497,7 +519,7 @@ Project:
 - Title: ${title}
 
 Selected section:
-- ${context.componentLabel}
+- ${context.sectionKey}.${context.componentId}: ${context.componentLabel}
 
 Task:
 - ${actionInstructions[action] || actionInstructions.improve}
@@ -508,6 +530,7 @@ Section contract:
 - Allowed HTML: ${contract.allowedHtml.map((tag) => `<${tag}>`).join(', ')}
 ${contract.preferredFormat ? `- Preferred format: ${contract.preferredFormat}` : ''}
 ${contract.maxWords ? `- Maximum words: ${contract.maxWords}` : ''}
+${budget ? `- Length profile ${SECTION_BUDGET_VERSION}: ${budget.target}. Maximum normalized prose characters: ${budget.maxCharacters}. Basis: ${budget.basis}, not a universal marking criterion. ${budget.layout || ''}` : ''}
 ${contract.maxParagraphs ? `- Maximum paragraphs: ${contract.maxParagraphs}` : ''}
 ${contract.listItems ? `- List length: ${contract.listItems.min}-${contract.listItems.max} items` : ''}
 ${contract.evidenceUse ? `- Evidence rule: ${contract.evidenceUse}` : ''}
@@ -523,6 +546,11 @@ ${knownCitationList ? `\nSaved sources that may be cited:\n${knownCitationList}`
 
 Rules:
 - Return the section body only.
+- The application owns the chapter/section heading and number. Never repeat either inside the body. A methodology introduction previews design, setting, sampling, collection, analysis, quality, ethics and dissemination, NOT background/problem/objectives/significance/scope from Chapter One.
+- Never pad a short section or introduce facts to reach a length target. Keep required evidence first; if it cannot fit, return no draft rather than cutting a finding, condition, reference or calculation. Line counts vary with actual font and page layout; do not claim a six-line guarantee from a character estimate.
+- Tabular data must be real <table> HTML with consistent <tr>/<th>/<td> cells. Never use pipes, box-drawing characters, spaces or ASCII art as a table or diagram. Do not flatten a table into a prose paragraph. Return a missing-figure notice rather than inventing a diagram.
+- Equations must be readable plain text with explicit parentheses and operators, never LaTeX commands or dollar-sign delimiters. Preserve supplied values and assumptions exactly; never replace an unknown operator by a guessed one.
+- Research questions correspond one-to-one, in the same order, to the saved SPECIFIC objectives; the general objective is not an additional question.
 - Do not include the chapter title, section number, section heading, note, explanation, markdown, or summary.
 - Do not invent citation authors, publication years, statistics, sample sizes, study results, locations, approvals, or institutional facts.
 ${citationPolicy === 'none' ? '- Citation policy for this section: no citations or citation-needed markers. Do not introduce borrowed evidence, definitions or statistics into this section.' : citationPolicy === 'only-if-borrowed' ? '- Citation policy for this section: citations are NOT required by default. Write the study rationale, intended benefits or confirmed decisions directly. Do not add borrowed statistics or citation-needed markers just to fill the section. If an indispensable borrowed claim is used, cite only an identifiable saved source or omit the unsupported claim.' : '- Citation policy for this section: factual claims require supporting evidence. Cite only identifiable saved sources. Mark genuinely missing evidence as [citation needed] or [verify local statistic]; do not fabricate it.'}
@@ -544,6 +572,8 @@ export const buildChapterOneCombinedPrompt = (context: UhpabWritingContext) => {
   const title = getCleanProjectTitle(context.projectTitle);
 
   return `You are UHPAB Study's Advanced Researcher.
+
+${buildAiTaskRules('draft-section')}
 
 ${strictGuidelineRules(context.projectType === 'report' ? 'report' : 'proposal')}
 
@@ -644,17 +674,26 @@ const normalizeDraft = (value = '', context: UhpabWritingContext) => {
     return contract.fallback(context);
   }
 
-  const bodyOnly = removeGeneratedSectionChrome(value, context.componentLabel);
+  const cleaned = cleanManuscriptSection(value, context.componentLabel, context.sectionKey, context.componentId);
+  if (cleaned.problems.length) throw new Error(cleaned.problems[0].message);
+  const bodyOnly = cleaned.html;
+  const budget = sectionDraftBudget(context.sectionKey, context.componentId);
+  const metrics = manuscriptProseMetrics(bodyOnly);
+  const wordLimit = budget?.maxWords ?? contract.maxWords;
+  if (wordLimit && metrics.words > wordLimit) throw new Error(`The draft exceeds this section's ${wordLimit}-word limit. Request a shorter draft; no text has been cut and your previous text is safe.`);
+  if (budget && metrics.characters > budget.maxCharacters) throw new Error(`The draft exceeds this section's ${budget.maxCharacters}-character drafting budget. Request a concise revision; no facts have been discarded.`);
+  const paragraphCount = (bodyOnly.match(/<p\b/gi) || []).length;
+  if (contract.maxParagraphs && paragraphCount > contract.maxParagraphs) throw new Error(`Use at most ${contract.maxParagraphs} paragraphs for this section. No paragraphs were removed.`);
 
   if (context.sectionKey === 'chapter1' && context.componentId === 'specificObjectives') {
-    return formulationListHtml(normalizeSpecificObjectives(value, parseResearchTopic(context.projectTitle), context.objectiveCount ?? 3));
+    return formulationListHtml(normalizeSpecificObjectives(bodyOnly, parseResearchTopic(context.projectTitle), context.objectiveCount ?? 3));
   }
 
   if (context.sectionKey === 'chapter1' && context.componentId === 'background') {
-    return constrainBackgroundDraft(bodyOnly);
+    return bodyOnly;
   }
 
-  const maxLimited = contract.maxWords ? limitWords(bodyOnly, contract.maxWords) : bodyOnly;
+  const maxLimited = bodyOnly;
 
   if (contract.preferredFormat === 'orderedList') {
     const orderedList = generatedTextToOrderedListHtml(maxLimited, contract.listItems?.max || 3);
@@ -662,11 +701,11 @@ const normalizeDraft = (value = '', context: UhpabWritingContext) => {
   }
 
   if (contract.preferredFormat === 'singleParagraph') {
-    return generatedTextToParagraphHtml(limitWords(stripHtmlWithBreaks(maxLimited).replace(/\n+/g, ' '), contract.maxWords || 80));
+    return generatedTextToParagraphHtml(stripHtmlWithBreaks(maxLimited).replace(/\n+/g, ' '));
   }
 
   if (contract.preferredFormat === 'paragraphs') {
-    return constrainParagraphDraft(bodyOnly, contract.maxWords, contract.maxParagraphs);
+    return /<(?:p|ol|ul|table)\b/i.test(bodyOnly) ? bodyOnly : generatedTextToParagraphHtml(bodyOnly);
   }
 
   if (/<[a-z][\s\S]*>/i.test(maxLimited)) {
@@ -677,8 +716,6 @@ const normalizeDraft = (value = '', context: UhpabWritingContext) => {
 };
 
 export const normalizeUhpabGeneratedDraft = (value = '', context: UhpabWritingContext) => {
-  const limit = getUhpabSectionContract(context).maxWords;
-  if (context.requireEvidence && limit && stripHtml(value).split(/\s+/).filter(Boolean).length > limit) throw new Error(`The draft exceeds this section's ${limit}-word limit. Retry with a shorter draft; your previous text is safe.`);
   const result = normalizeDraft(value, context);
   assertUhpabDraftAllowed(result, context);
   if (context.requireEvidence && context.sectionKey === 'chapter1' && context.componentId === 'background') {

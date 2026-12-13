@@ -11,16 +11,18 @@ import {
   WorkspaceMetric,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
+  WorkspaceTextField,
 } from "@/components/workspace/WorkspaceWorkflow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { OperationProgress } from "@/components/ui/operation-progress";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { sanitizeFileName, triggerBrowserDownload } from "@/lib/download";
+import { runtimeConfig, isSupabaseConfigured } from "@/lib/runtimeConfig";
+import { isSavedWritingToolLink } from "@/lib/projectWorkspaceNavigation";
 import { extractDocumentText, type ExtractedDocumentText } from "@/lib/documentTextExtraction";
 import { getBrowserGeminiApiKey } from "@/lib/aiKeys";
 import { generateContent } from "@/integrations/gemini";
@@ -159,7 +161,7 @@ const createDeepReviewChunks = (text: string, maxCharacters = 7000) => {
   return chunks;
 };
 
-const Humanizer = () => {
+const HumanizerLegacy = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -176,6 +178,9 @@ const Humanizer = () => {
   const [resultReused, setResultReused] = useState(false);
   const [reviewProgress, setReviewProgress] = useState(0);
   const [reviewStage, setReviewStage] = useState("Preparing text");
+  const [uploadError, setUploadError] = useState("");
+  const [saveWarning, setSaveWarning] = useState(false);
+  const busy = isExtracting || isReviewing;
 
   const userId = user?.id || "guest";
   const wordCount = useMemo(() => originalText.trim().split(/\s+/).filter(Boolean).length, [originalText]);
@@ -186,7 +191,7 @@ const Humanizer = () => {
   const remainingSignalCount = result?.remainingSignals?.length ?? 0;
   const isDeepMode = reviewMode === "deep";
   const aiDeepReviewAvailable = Boolean(getBrowserGeminiApiKey());
-  const runButtonLabel = isDeepMode ? "Run deep review" : "Run human review";
+  const runButtonLabel = isDeepMode ? "Run detailed review" : "Run wording review";
 
   useEffect(() => {
     listToolResultRecords(userId, "humanizer", 8)
@@ -196,11 +201,11 @@ const Humanizer = () => {
 
   useEffect(() => {
     if (routeToolResultRecordId) return;
-    const routeState = isReviewToolHandoff(location.state) ? location.state : null;
-    const incoming = routeState ?? loadToolHandoff();
+    const routeState = isReviewToolHandoff(location.state) && location.state.ownerId === userId ? location.state : null;
+    const incoming = routeState ?? loadToolHandoff(userId);
     if (!incoming?.selectedText) return;
 
-    if (routeState) saveToolHandoff(routeState);
+    if (routeState) saveToolHandoff(routeState, userId);
     setHandoff(incoming);
     setOriginalText(incoming.selectedText);
     setFileName(incoming.fileName || "handoff-section.txt");
@@ -210,7 +215,7 @@ const Humanizer = () => {
   }, [location.state, routeToolResultRecordId]);
 
   const resetWorkspace = () => {
-    clearToolHandoff();
+    clearToolHandoff(userId);
     setOriginalText("");
     setRevisedText("");
     setFileName("");
@@ -219,6 +224,8 @@ const Humanizer = () => {
     setHandoff(null);
     setResultReused(false);
     setReviewMode("standard");
+    setUploadError("");
+    setSaveWarning(false);
   };
 
   const returnToSourceTool = () => {
@@ -227,39 +234,47 @@ const Humanizer = () => {
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file || busy) return;
 
     setIsExtracting(true);
-    setResult(null);
-    setRevisedText("");
-    setFileName(file.name);
-    setHandoff(null);
-    setResultReused(false);
+    setUploadError("");
 
     try {
       const extracted = await extractDocumentText(file);
       setExtractedDocument(extracted);
       setOriginalText(extracted.text);
+      setFileName(file.name);
+      setResult(null);
+      setRevisedText("");
+      setHandoff(null);
+      setResultReused(false);
+      setSaveWarning(false);
       toast.success(`Extracted ${extracted.wordCount.toLocaleString()} words from ${file.name}`);
     } catch (error) {
       console.error("Human review extraction failed:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to extract document text");
+      const message = error instanceof Error ? error.message : "Failed to extract document text";
+      setUploadError(message);
+      toast.error("Document not opened", { description: "Your current text and review have been kept." });
     } finally {
+      input.value = "";
       setIsExtracting(false);
     }
   };
 
   const handleReview = async () => {
+    if (busy) return;
     if (!originalText.trim()) {
       toast.error("Paste text or upload a document first");
       return;
     }
 
     setIsReviewing(true);
+    setSaveWarning(false);
     setResultReused(false);
     setReviewProgress(10);
-    setReviewStage("Preparing the text for authenticity and style review");
+    setReviewStage("Preparing the text for wording and style review");
 
     try {
       setReviewProgress(24);
@@ -279,7 +294,7 @@ const Humanizer = () => {
 
       if (reusable.record) {
         setReviewProgress(78);
-        setReviewStage("Restoring the saved human review");
+        setReviewStage("Restoring the saved wording review");
         const reusedResult: HumanReviewResult = {
           ...reusable.record.result,
           reviewMode: reusable.record.result.reviewMode ?? reviewMode,
@@ -301,8 +316,8 @@ const Humanizer = () => {
         setResultReused(true);
         setRecentResults(await listToolResultRecords(userId, "humanizer", 8));
         setReviewProgress(100);
-        setReviewStage("Human review ready");
-        toast.success("Saved human review reused for this exact text");
+        setReviewStage("Wording review ready");
+        toast.success("Saved wording review opened for this exact text");
         return;
       }
 
@@ -385,8 +400,8 @@ const Humanizer = () => {
       setRevisedText(nextResult.revisedText);
       setRecentResults(await listToolResultRecords(userId, "humanizer", 8));
       setReviewProgress(100);
-      setReviewStage(isDeepMode ? "Deep human review ready" : "Human review ready");
-      toast.success(isDeepMode ? "Deep human review complete" : "Human review complete", {
+      setReviewStage(isDeepMode ? "Detailed wording review ready" : "Wording review ready");
+      toast.success(isDeepMode ? "Detailed wording review complete" : "Wording review complete", {
         description: `${nextResult.signals.length} signal${nextResult.signals.length === 1 ? "" : "s"} found, ${nextResult.changes.length} cleanup ${nextResult.changes.length === 1 ? "change" : "changes"} applied.`,
       });
     } catch (error) {
@@ -397,9 +412,10 @@ const Humanizer = () => {
       });
       setResult(fallbackResult);
       setRevisedText(fallbackResult.revisedText);
+      setSaveWarning(true);
       setReviewProgress(100);
-      setReviewStage(isDeepMode ? "Deep human review ready" : "Human review ready");
-      toast.error("Local history was unavailable, so a fresh human review was created");
+      setReviewStage(isDeepMode ? "Detailed wording review ready" : "Wording review ready");
+      toast.error("The wording review is ready but could not be saved");
     } finally {
       setIsReviewing(false);
     }
@@ -407,8 +423,12 @@ const Humanizer = () => {
 
   const handleCopy = async () => {
     if (!revisedText.trim()) return;
-    await navigator.clipboard.writeText(revisedText);
-    toast.success("Revised text copied");
+    try {
+      await navigator.clipboard.writeText(revisedText);
+      toast.success("Revised text copied");
+    } catch {
+      toast.error("Copy unavailable", { description: "Select the revised text to copy it, or download a copy." });
+    }
   };
 
   const handleDownload = () => {
@@ -419,10 +439,10 @@ const Humanizer = () => {
       return;
     }
     downloadTextFile(revisedText, sanitizeFileName(`human-review-${baseName}.txt`));
-    toast.success("Human review text download started");
+    toast.success("Wording review text download started");
   };
 
-  const loadSavedReview = (record: StoredToolResultRecord<"humanizer">) => {
+  const loadSavedReview = React.useCallback((record: StoredToolResultRecord<"humanizer">) => {
     const savedHandoff = record.sourceContext ?? null;
     setOriginalText(record.inputText || record.result.originalText || record.inputPreview);
     setRevisedText(record.result.revisedText);
@@ -432,8 +452,10 @@ const Humanizer = () => {
     setHandoff(savedHandoff);
     setExtractedDocument(null);
     setResultReused(true);
-    toast.success("Saved human review opened");
-  };
+    setSaveWarning(false);
+    setUploadError("");
+    toast.success("Saved wording review opened");
+  }, []);
 
   useEffect(() => {
     if (!routeToolResultRecordId) return;
@@ -449,7 +471,7 @@ const Humanizer = () => {
     return () => {
       cancelled = true;
     };
-  }, [routeToolResultRecordId, userId]);
+  }, [routeToolResultRecordId, userId, loadSavedReview]);
 
   const sendToContentImprovement = () => {
     const textToImprove = revisedText.trim() || originalText.trim();
@@ -459,15 +481,17 @@ const Humanizer = () => {
     }
 
     const handoffPayload: ReviewToolHandoff = {
+      ownerId: userId,
+      projectSection: handoff?.projectSection,
       sourceTool: "humanizer",
       fileName: fileName || "human-reviewed-content.txt",
       documentType: handoff?.documentType,
       section: handoff?.section,
       selectedText: textToImprove,
-      issueLabel: handoff?.issueLabel ? `Human reviewed: ${handoff.issueLabel}` : "Human reviewed text",
+      issueLabel: handoff?.issueLabel ? `Wording review: ${handoff.issueLabel}` : "Wording-reviewed text",
       pageNumber: handoff?.pageNumber,
     };
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/content-improvement", { state: handoffPayload });
   };
 
@@ -479,36 +503,40 @@ const Humanizer = () => {
     }
 
     const handoffPayload: ReviewToolHandoff = {
+      ownerId: userId,
+      projectSection: handoff?.projectSection,
       sourceTool: "humanizer",
       fileName: fileName || "human-reviewed-content.txt",
       documentType: handoff?.documentType,
       section: handoff?.section,
       selectedText: textToCheck,
-      issueLabel: handoff?.issueLabel ? `Human reviewed: ${handoff.issueLabel}` : "Human reviewed originality check",
+      issueLabel: handoff?.issueLabel ? `Wording review: ${handoff.issueLabel}` : "Wording-reviewed source-use check",
       pageNumber: handoff?.pageNumber,
     };
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/plagiarism-checker", { state: handoffPayload });
   };
 
   return (
     <DashboardLayout>
       <WorkspacePage width="wide" dockPadding={revisedText.trim() ? "expanded" : "none"}>
+        <WorkspaceStatusNote title="Earlier wording-review method" tone="info" description="Earlier saved results keep their original method and scope. This is not the new accepted-edits review." />
+        <p className="my-3 text-sm"><Link className="text-primary underline" to="/humanizer">Open the accepted-edits writing workspace</Link></p>
         <WorkspacePageHeader
-          eyebrow="Human review"
+          eyebrow="Automated wording review"
           tone="info"
           icon={<Wand2 size={14} />}
-          title="Make research writing sound clear, specific, and student-reviewed"
-          description="Scan pasted text or a document for robotic phrasing, vague claims, stiff transitions, dash overuse, chatbot artifacts, loose citation marks, and over-polished vocabulary. The tool rewrites only safe wording and keeps facts, citations, and data under student control."
+          title="Polish wording"
+          description="Review repetitive or unclear wording while keeping your facts, citations and data. This review does not prove human authorship."
           actions={
             <>
-              <div className="grid grid-cols-2 rounded-lg border bg-white/80 p-1">
+              <div className="grid grid-cols-2 rounded-lg border bg-card p-1">
                 <Button
                   type="button"
                   variant={reviewMode === "standard" ? "default" : "ghost"}
                   size="sm"
                   onClick={() => setReviewMode("standard")}
-                  disabled={isReviewing}
+                  disabled={busy}
                   className="gap-2"
                 >
                   <ScanText size={15} />
@@ -519,22 +547,22 @@ const Humanizer = () => {
                   variant={reviewMode === "deep" ? "default" : "ghost"}
                   size="sm"
                   onClick={() => setReviewMode("deep")}
-                  disabled={isReviewing}
+                  disabled={busy}
                   className="gap-2"
                 >
                   <Sparkles size={15} />
-                  Deep
+                  Detailed
                 </Button>
               </div>
               <Button onClick={handleReview} disabled={isExtracting || isReviewing || !originalText.trim()} className="gap-2">
                 {isReviewing ? <Loader2 size={16} className="animate-spin" /> : <ScanText size={16} />}
                 {isReviewing ? "Reviewing text" : runButtonLabel}
               </Button>
-              <Button type="button" variant="outline" onClick={resetWorkspace} className="gap-2 bg-white/80">
+              <Button type="button" variant="outline" onClick={resetWorkspace} disabled={busy} className="gap-2 bg-card">
                 <RotateCcw size={16} />
                 Start fresh
               </Button>
-              <Button asChild variant="outline" className="gap-2 bg-white/80">
+              <Button asChild variant="outline" className="gap-2 bg-card">
                 <Link to="/content-improvement">
                   Writing improvement
                   <ArrowRight size={16} />
@@ -550,17 +578,17 @@ const Humanizer = () => {
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-semibold">Review status</h2>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     {result
                       ? `${result.readinessScore}/100 readiness after ${result.reviewMode === "deep" ? "deep" : "standard"} cleanup`
                       : `${isDeepMode ? "Deep" : "Standard"} mode selected.`}
                   </p>
                 </div>
               </div>
-              <div className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-                <WorkspaceMetric label="Readiness" value={result ? `${result.readinessScore}/100` : "--"} tone={result ? "success" : "neutral"} />
-                <WorkspaceMetric label="Signals" value={result?.signals.length ?? 0} tone={highSignalCount ? "warning" : "info"} />
-                <WorkspaceMetric label="Remaining" value={remainingSignalCount} tone={remainingSignalCount ? "warning" : "success"} />
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                <WorkspaceMetric className="col-span-2 sm:col-span-1" label="Style score" value={result ? `${result.readinessScore}/100` : "--"} detail="Local pattern score, not authorship probability." tone="neutral" />
+                <WorkspaceMetric label="Patterns found" value={result?.signals.length ?? 0} tone={highSignalCount ? "warning" : "info"} />
+                <WorkspaceMetric label="Patterns remaining" value={remainingSignalCount} tone={remainingSignalCount ? "warning" : "neutral"} />
               </div>
               {isDeepMode && (
                 <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-950">
@@ -577,28 +605,19 @@ const Humanizer = () => {
                     {handoff.section && <Badge variant="outline" className="max-w-full truncate bg-muted/50">{handoff.section}</Badge>}
                   </div>
                   {handoff.sourceTool !== "humanizer" && (
-                    <Button type="button" variant="outline" size="sm" className="gap-2 bg-white" onClick={returnToSourceTool}>
+                    <Button type="button" variant="outline" size="sm" className="gap-2 bg-card" onClick={returnToSourceTool}>
                       Return to {handoffSourceLabel}
                       <ArrowRight size={14} />
                     </Button>
                   )}
                 </div>
               )}
-              {resultReused && (
-                <WorkspaceStatusNote
-                  tone="success"
-                  icon={<RotateCcw size={16} />}
-                  title="Saved review reused"
-                  description="This exact text was already reviewed, so the verified saved result was restored."
-                  className="mt-4"
-                />
-              )}
             </>
           }
         >
           {isReviewing && (
               <OperationProgress
-              title={isDeepMode ? "Running deep human review" : "Running human review"}
+              title={isDeepMode ? "Running detailed wording review" : "Running wording review"}
               stage={reviewStage}
               value={reviewProgress}
               steps={isDeepMode ? deepReviewSteps : reviewSteps}
@@ -607,11 +626,20 @@ const Humanizer = () => {
           )}
         </WorkspacePageHeader>
 
+        {result && !busy && (
+          <WorkspaceStatusNote
+            className="mt-5"
+            tone={saveWarning || revisedText !== result.revisedText ? "warning" : "success"}
+            title={saveWarning ? "Saved copy not confirmed" : revisedText !== result.revisedText ? "Unsaved edits" : resultReused ? "Saved review opened" : "Saved in this browser"}
+            description={saveWarning ? "Your result is available here. Download a copy before leaving this page." : revisedText !== result.revisedText ? "Your edits are included in downloads, but are not saved in the review archive or checked again." : "This review is available in My research work on this device."}
+          />
+        )}
+
         <section className="mt-8 grid min-w-0 gap-5 xl:grid-cols-2">
           <Card className="study-card min-w-0 rounded-lg p-6">
             <WorkspaceSectionHeader
               title="Original text"
-              description={`${wordCount.toLocaleString()} words ready for human review.`}
+              description={`${wordCount.toLocaleString()} words ready for wording review.`}
               icon={<FileText size={18} />}
             />
 
@@ -623,19 +651,18 @@ const Humanizer = () => {
                 description="The extracted text will be placed in the editor below."
                 accept=".pdf,.docx,.txt"
                 fileName={fileName}
+                errorId={uploadError ? 'humanizer-file-error' : undefined}
                 disabled={isExtracting || isReviewing}
                 onChange={handleFileUpload}
               />
 
               {isExtracting && (
-                <div className="rounded-lg border bg-sky-50 p-3 text-sm text-sky-950">
-                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
-                  Extracting document text...
-                </div>
+                <WorkspaceStatusNote tone="info" icon={<Loader2 className="h-4 w-4 animate-spin" />} title="Reading document" description="Your current text stays in place until the file is ready." />
               )}
+              {uploadError && <WorkspaceStatusNote id="humanizer-file-error" tone="danger" title="Document not opened" description={<>{uploadError} Your current text and review have been kept. Choose another file or continue with your text.</>} />}
 
               {extractedDocument && (
-                <div className="grid gap-2 rounded-lg border bg-white/75 p-3 text-sm sm:grid-cols-3">
+                <div className="grid gap-2 rounded-lg border bg-card p-3 text-sm sm:grid-cols-3">
                   <div>
                     <p className="text-xs text-muted-foreground">Type</p>
                     <p className="font-semibold uppercase">{extractedDocument.sourceType}</p>
@@ -651,15 +678,20 @@ const Humanizer = () => {
                 </div>
               )}
 
-              <Textarea
+              <WorkspaceTextField
+                id="wording-original-text"
+                label="Text to review"
+                disabled={busy}
                 value={originalText}
                 onChange={(event) => {
                   setOriginalText(event.target.value);
                   setResult(null);
                   setRevisedText("");
+                  setExtractedDocument(null);
+                  setUploadError("");
                 }}
                 placeholder="Paste over-polished research wording here for review..."
-                className="min-h-[520px] resize-y bg-white/85 text-sm leading-7"
+                className="min-h-[420px] lg:min-h-[520px]"
               />
             </div>
           </Card>
@@ -670,11 +702,11 @@ const Humanizer = () => {
               description={`${revisedWordCount.toLocaleString()} words after safe cleanup.`}
               actions={
                 <>
-                  <Button variant="outline" size="sm" className="gap-2 bg-white" onClick={handleCopy} disabled={!revisedText.trim()}>
+                  <Button variant="outline" size="sm" className="gap-2 bg-card" onClick={handleCopy} disabled={!revisedText.trim()}>
                     <Clipboard size={15} />
                     Copy
                   </Button>
-                  <Button variant="outline" size="sm" className="gap-2 bg-white" onClick={handleDownload} disabled={!revisedText.trim()}>
+                  <Button variant="outline" size="sm" className="gap-2 bg-card" onClick={handleDownload} disabled={!revisedText.trim()}>
                     <Download size={15} />
                     Export PDF
                   </Button>
@@ -682,23 +714,26 @@ const Humanizer = () => {
               }
             />
 
-            <Textarea
+            <WorkspaceTextField
+              id="wording-edited-text"
+              label="Edited text"
+              disabled={busy || !result}
               value={revisedText}
               onChange={(event) => setRevisedText(event.target.value)}
               placeholder="The cleaned, more natural version will appear here..."
-              className="min-h-[520px] resize-y bg-white/85 text-sm leading-7"
+              className="min-h-[420px] lg:min-h-[520px]"
             />
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-              <Button onClick={sendToContentImprovement} disabled={!revisedText.trim() && !originalText.trim()} className="w-full gap-2 whitespace-normal text-center">
+              <Button onClick={sendToContentImprovement} disabled={busy || (!revisedText.trim() && !originalText.trim())} className="w-full gap-2 whitespace-normal text-center">
                 <PenLine size={16} />
                 Improve academic flow
               </Button>
-              <Button variant="outline" className="w-full gap-2 whitespace-normal bg-white text-center" onClick={runOriginalityCheck} disabled={!revisedText.trim() && !originalText.trim()}>
+              <Button variant="outline" className="w-full gap-2 whitespace-normal bg-card text-center" onClick={runOriginalityCheck} disabled={busy || (!revisedText.trim() && !originalText.trim())}>
                 <Highlighter size={16} />
-                Check originality
+                Check source use
               </Button>
-              <Button variant="outline" className="w-full gap-2 whitespace-normal bg-white text-center sm:col-span-2 2xl:col-span-1" onClick={handleReview} disabled={isExtracting || isReviewing || !originalText.trim()}>
+              <Button variant="outline" className="w-full gap-2 whitespace-normal bg-card text-center sm:col-span-2 2xl:col-span-1" onClick={handleReview} disabled={isExtracting || isReviewing || !originalText.trim()}>
                 <Sparkles size={16} />
                 Review again
               </Button>
@@ -714,7 +749,7 @@ const Humanizer = () => {
             {result && (
                 <div className="mt-5 grid gap-3 md:grid-cols-4">
                 <WorkspaceMetric
-                  label="Readiness after cleanup"
+                  label="Style score after cleanup"
                   value={`${result.readinessScore}/100`}
                   detail="Higher means fewer style signals remain."
                   tone={result.readinessScore >= 80 ? "success" : result.readinessScore >= 55 ? "warning" : "danger"}
@@ -751,7 +786,7 @@ const Humanizer = () => {
 
             {result && (
               <div className="mt-5 space-y-4">
-                <div className="rounded-lg border bg-white/80 p-4">
+                <div className="rounded-lg border bg-card p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="bg-primary/5 text-primary">
                       {result.reviewMode === "deep" ? "Deep review" : "Standard review"}
@@ -777,15 +812,15 @@ const Humanizer = () => {
                     {result.signals.map((signal) => (
                       <div key={signal.id} className={`rounded-lg border p-3 ${categoryStyles[signal.category]}`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Badge variant="outline" className="bg-white/80">{signal.category}</Badge>
-                          <Badge variant="outline" className="bg-white/80 capitalize">{signal.severity}</Badge>
+                          <Badge variant="outline" className="bg-card">{signal.category}</Badge>
+                          <Badge variant="outline" className="bg-card capitalize">{signal.severity}</Badge>
                         </div>
                         <p className="mt-3 font-semibold">{signal.label}</p>
                         <p className="mt-1 text-sm leading-6">{signal.description}</p>
                         <p className="mt-2 text-xs leading-5 opacity-80">{signal.suggestion}</p>
                         <div className="mt-3 space-y-2">
                           {signal.matches.slice(0, 3).map((match) => (
-                            <div key={`${signal.id}-${match.index}`} className="rounded-md bg-white/70 p-2 text-xs leading-5">
+                            <div key={`${signal.id}-${match.index}`} className="rounded-md bg-card p-2 text-xs leading-5">
                               <span className="font-semibold">{match.text}</span>
                               <span className="block opacity-75">{match.snippet}</span>
                             </div>
@@ -804,7 +839,7 @@ const Humanizer = () => {
 
                 <div className="grid gap-3 lg:grid-cols-2">
                   {result.changes.map((change, index) => (
-                    <div key={`${change.category}-${index}`} className="rounded-lg border bg-white/75 p-3">
+                    <div key={`${change.category}-${index}`} className="rounded-lg border bg-card p-3">
                       <Badge variant="outline" className="bg-primary/5 text-primary">{change.category}</Badge>
                       <p className="mt-3 text-xs font-medium text-muted-foreground">Before</p>
                       <p className="break-words text-sm">{change.before}</p>
@@ -833,7 +868,7 @@ const Humanizer = () => {
         <section className="mt-8">
           <Card className="study-card rounded-lg p-6">
             <WorkspaceSectionHeader
-              title="Recent human reviews"
+              title="Recent wording reviews"
               description="Saved locally and reused when the exact same text appears again."
               actions={<WorkspaceCountBadge count={recentResults.length} />}
             />
@@ -841,15 +876,15 @@ const Humanizer = () => {
             {recentResults.length === 0 ? (
               <WorkspaceEmptyState
                 icon={<Wand2 size={20} />}
-                title="No saved human reviews yet"
-                description="Human-reviewed sections will appear here after you run the tool."
+                title="No saved wording reviews yet"
+                description="Saved automated wording reviews will appear here."
               />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {recentResults.map((record) => (
                   <SavedWorkCard
                     key={record.id}
-                    title={record.issueLabel || record.fileName || "Human review"}
+                    title={record.issueLabel || record.fileName || "Wording review"}
                     meta={`${record.wordCount.toLocaleString()} words - ${record.runs} run${record.runs === 1 ? "" : "s"}`}
                     status={
                       <div className="flex flex-wrap justify-end gap-2">
@@ -864,7 +899,7 @@ const Humanizer = () => {
                     summary={<p className="line-clamp-2">{record.inputPreview}</p>}
                     actions={
                       <>
-                        <Button type="button" variant="outline" size="sm" className="gap-2 bg-white" onClick={() => loadSavedReview(record)}>
+                        <Button type="button" variant="outline" size="sm" className="gap-2 bg-card" disabled={busy} onClick={() => loadSavedReview(record)}>
                           <RotateCcw size={14} />
                           Resume
                         </Button>
@@ -872,7 +907,7 @@ const Humanizer = () => {
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="gap-2 bg-white"
+                          className="gap-2 bg-card"
                           onClick={() => {
                             downloadHumanReviewPdf(record.result, record.fileName || "saved-review", user?.name || user?.email);
                           }}
@@ -889,15 +924,15 @@ const Humanizer = () => {
           </Card>
         </section>
 
-        {revisedText.trim() && (
+        {revisedText.trim() && !busy && (
           <WorkspaceActionDock
             width="wide"
-            title="Human review ready"
-            description="Copy, download, improve the flow, or check originality."
+            title="Wording review ready"
+            description="Download the review or continue with this text."
             primaryAction={{
-              label: "Improve flow",
-              icon: <PenLine size={16} />,
-              onClick: sendToContentImprovement,
+              label: "Export PDF",
+              icon: <Download size={16} />,
+              onClick: handleDownload,
             }}
             secondaryActions={[
               {
@@ -907,13 +942,13 @@ const Humanizer = () => {
                 variant: "outline",
               },
               {
-                label: "Export PDF",
-                icon: <Download size={16} />,
-                onClick: handleDownload,
+                label: "Improve my writing",
+                icon: <PenLine size={16} />,
+                onClick: sendToContentImprovement,
                 variant: "outline",
               },
               {
-                label: "Originality",
+                label: "Check source use",
                 icon: <BadgeCheck size={16} />,
                 onClick: runOriginalityCheck,
                 variant: "outline",
@@ -926,4 +961,15 @@ const Humanizer = () => {
   );
 };
 
+const SavedWritingToolDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/SavedWritingToolDevelopment')) : null;
+const AcademicWritingWorkspace = React.lazy(() => import('@/components/originality/AcademicWritingWorkspace'));
+const Humanizer = () => {
+  const location = useLocation(), { user } = useAuth();
+  if (isSavedWritingToolLink(location.search)) {
+    if (import.meta.env.DEV && runtimeConfig.projectReviewHistory && !isSupabaseConfigured && SavedWritingToolDevelopment) return <React.Suspense fallback={<p role="status">Opening saved section...</p>}><SavedWritingToolDevelopment key={`${user?.id || 'none'}:${location.search}`} tool="humanizer"/></React.Suspense>;
+    return <DashboardLayout><WorkspacePage><WorkspaceEmptyState title="Saved-section writing unavailable" description="This link belongs to the private local preview. No current draft or pasted text has been substituted." actions={<Button asChild><Link to="/projects">Back to my research work</Link></Button>}/></WorkspacePage></DashboardLayout>;
+  }
+  if (getRouteToolResultRecordId(location.state) || new URLSearchParams(location.search).get('legacy') === '1') return <HumanizerLegacy key={user?.id || 'none'}/>;
+  return <React.Suspense fallback={<p role="status">Opening writing review...</p>}><AcademicWritingWorkspace key={`${user?.id || 'none'}:${location.key}`} tool="humanizer" /></React.Suspense>;
+};
 export default Humanizer;

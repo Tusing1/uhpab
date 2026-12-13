@@ -4,10 +4,15 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { onRequestPost as validateKey } from './functions/api/validate-gemini-key.js';
 import { onRequestPost as generate } from './functions/api/gemini.js';
+import { thirdPartyNotices, noticeWorkerModules } from './scripts/third-party-notices.mjs';
+
+const noticeWorkers = { moduleIds: new Set<string>() };
 
 const commit = process.env.CF_PAGES_COMMIT_SHA || '';
 const buildMarker = /^[a-f0-9]{7,40}$/i.test(commit) ? parseInt(commit.slice(0, 6), 16) % 1000 : 0;
 const appRelease = `${new Date().toISOString().slice(0, 10).replace(/-/g, '.')}-feedback.${buildMarker}`;
+const requestedRelease = process.env.UHPAB_APP_RELEASE;
+if (requestedRelease && !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(requestedRelease)) throw new Error('Invalid application release label.');
 
 const localResearchApi = (): Plugin => ({
   name: 'local-research-api',
@@ -31,14 +36,20 @@ const localResearchApi = (): Plugin => ({
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
-    __APP_RELEASE__: JSON.stringify(appRelease),
+    __APP_RELEASE__: JSON.stringify(requestedRelease || appRelease),
   },
   server: {
-    host: "::",
+    host: "127.0.0.1",
     port: 8080,
   },
+  preview: { host: "127.0.0.1" },
+  // Keep the previous compilation target when upgrading the build tool.
+  build: { target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"] },
+  // PDF report dependencies contain optional imports; keep worker output self-contained.
+  worker: { plugins: () => [noticeWorkerModules(noticeWorkers)], rollupOptions: { output: { inlineDynamicImports: true } } },
   plugins: [
     react(),
+    thirdPartyNotices({workspace:__dirname,scope:'application',workers:noticeWorkers}),
     localResearchApi(),
     mode === 'development' &&
     componentTagger(),

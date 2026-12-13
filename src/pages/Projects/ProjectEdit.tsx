@@ -1,8 +1,13 @@
+import ReportTrace from '@/components/research/ReportTrace';
+import { appendManualCitation, validCitationYear } from '@/lib/manualCitation';
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { extractResearchCitations, hasReadableResearchReference } from '@/lib/researchCitations';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import { observeCssHeight } from '@/lib/measuredCssHeight';
 import { WorkspacePage } from '@/components/workspace/WorkspacePage';
-import { WorkspaceEmptyState } from '@/components/workspace/WorkspaceWorkflow';
+import { WorkspaceActionDock, WorkspaceEmptyState, WorkspaceInputField, WorkspaceTextField } from '@/components/workspace/WorkspaceWorkflow';
+import { ProjectWorkspaceNav } from '@/components/projects/ProjectWorkspaceNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -67,19 +72,26 @@ import { Progress } from '@/components/ui/progress';
 import { OperationProgress } from '@/components/ui/operation-progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { generateReport } from '@/lib/api';
+import { ManuscriptDownload } from '@/components/projects/ManuscriptDownload';
+import { ManuscriptCorrectionDialog } from '@/components/projects/ManuscriptCorrectionDialog';
+import { researchTitlePageHtml } from '@/lib/researchTitlePage';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
 import { AIContentGenerator } from '@/components/projects/AIContentGenerator';
 import ChapterStudyDetails from '@/components/research/ChapterStudyDetails';
 import ChapterSupportingMaterial from '@/components/research/ChapterSupportingMaterial';
 import { assistedChapterDraft } from '@/lib/assistedChapterDraft';
 import ResearchProjectTools from '@/components/research/ResearchProjectTools';
+import { sectionGuidance } from '@/lib/sectionGuidance';
+import LiteratureNotes from '@/components/research/LiteratureNotes';
+import { reviewObjectives, type ReviewGroup } from '@/lib/literatureNotes';
 import SectionExplanation from '@/components/research/SectionExplanation';
 import DraftComparison from '@/components/research/DraftComparison';
 import { studyProfile } from '@/lib/researchStudyTools';
 import type { ChapterWorkspace } from '@/lib/chapterWorkspace';
 import { generationNeeds, workspaceWritingContext, reviewWorkspaceSection, sanitizeChapterHtml } from '@/lib/chapterWorkspace';
 import { mergeActiveWriting, projectChapterWorkspace, recalculateWritingProgress, sectionReviewed, writingSections, updateProjectStudyWorkspace } from '@/lib/projectWritingFlow';
-import { writingFailure } from '@/lib/writingFailure';
+import { projectWritingTarget, projectWritingSearch } from '@/lib/projectSectionNavigation';
+import { isWritingPageUpdateError, writingFailure } from '@/lib/writingFailure';
 import { useWritingNavigationGuard } from '@/hooks/useWritingNavigationGuard';
 import { Label } from '@/components/ui/label';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
@@ -87,9 +99,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { SectionNavigation } from "./SectionNavigation";
 import { ProjectEditorContent } from "./ProjectEditorContent";
+import {AppendixAttachments} from '@/components/projects/AppendixAttachments';
+import {runtimeConfig, isSupabaseConfigured} from '@/lib/runtimeConfig';
+import { projectSaveLabel } from '@/lib/projectSave';
+import { hasProjectReference } from '@/lib/projectReferences';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { generateContent } from '@/integrations/gemini';
+import { supabase } from '@/integrations/supabase/client';
 import { legacySectionAliases } from '@/data/researchGuidelineRules';
 import {
   buildUhpabGenerationPrompt,
@@ -177,6 +194,7 @@ const contentAliases: Record<string, string[]> = {
   definitions: ['operationalDefinitions', 'definitionOfTerms'],
   acronyms: ['listOfAcronyms'],
   demographicCharacteristics: ['demographics'],
+  objectiveFindings: ['results'],
   discussionOfFindings: ['discussion'],
   limitationsOfTheStudy: ['limitations'],
   implicationsToNursingPractice: ['implications'],
@@ -206,21 +224,10 @@ const getComponentContent = (chapters: any, section: string, component: string) 
 const getAutoFilledPreview = (component: string, projectTitle: string, user: any, projectType?: 'proposal' | 'report') => {
   const title = projectTitle || user?.researchTopic || '[[Research title]]';
   const name = user?.name || '[[Candidate name]]';
-  const htin = user?.htin || user?.studentId || '[[HTIN]]';
-  const school = user?.schoolName || '[[Health training institution]]';
-  const course = user?.className || '[[Course or programme]]';
   const documentLabel = projectType === 'report' ? 'research report' : 'research proposal';
 
   if (['titlePage'].includes(component)) {
-    return [
-      `<div style="text-align:center">`,
-      `<p><strong>${title.toUpperCase()}</strong></p>`,
-      `<p>BY<br/>${name.toUpperCase()}<br/>HTIN: ${htin}</p>`,
-      `<p>A ${documentLabel.toUpperCase()} SUBMITTED TO UGANDA HEALTH PROFESSIONS ASSESSMENT BOARD IN PARTIAL FULFILMENT OF THE REQUIREMENTS FOR THE AWARD OF ${course.toUpperCase()}.</p>`,
-      `<p>${school.toUpperCase()}</p>`,
-      `<p>${new Date().toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Kampala' }).toUpperCase()}</p>`,
-      `</div>`
-    ].join('');
+    return researchTitlePageHtml(projectType === 'report' ? 'report' : 'proposal', title, user);
   }
 
   if (['declaration', 'iDeclaration'].includes(component)) {
@@ -228,7 +235,7 @@ const getAutoFilledPreview = (component: string, projectTitle: string, user: any
   }
 
   if (['approval', 'approvalSheet', 'iiApproval'].includes(component)) {
-    return `<p>This ${documentLabel} has been submitted with the approval of the research supervisor and institution.</p><p>Supervisor: __________________ Signature: __________________ Date: __________________</p><p>Principal: __________________ Signature: __________________ Date: __________________</p>`;
+    return `<p>Approval must be completed by the authorised supervisor and institution before submission. No approval has been verified by this tool.</p><p>Supervisor: __________________ Signature: __________________ Date: __________________</p><p>Principal: __________________ Signature: __________________ Date: __________________</p>`;
   }
 
   if (['tableOfContents', 'viTableOfContents'].includes(component)) {
@@ -392,6 +399,7 @@ const parseReferenceEntries = (html = '') =>
 
 const normalizeCitationAuthor = (author = '') => {
   const cleaned = author
+    .replace(/^The\s+(?=World Health Organization\b|Ministry of Health\b)/i, '')
     .replace(/\[[^\]]+\]/g, '')
     .replace(/\bet\s+al\.?/gi, 'et al.')
     .replace(/\s*&\s*/g, ' and ')
@@ -570,6 +578,7 @@ const shouldCreateChartFigure = (chartType: string) => chartType === 'bar' || ch
 
 const sourceUseOptions = [
   { value: 'background', label: 'Chapter 1 background' },
+  { value: 'statementOfProblem', label: 'Chapter 1 problem statement' },
   { value: 'objective1', label: 'Literature objective 1' },
   { value: 'objective2', label: 'Literature objective 2' },
   { value: 'objective3', label: 'Literature objective 3' },
@@ -728,6 +737,8 @@ const ProjectEdit = () => {
   
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [correctionOpen, setCorrectionOpen] = useState(() => new URLSearchParams(location.search).get('review') === 'manuscript');
   const [error, setError] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -736,7 +747,7 @@ const ProjectEdit = () => {
   const [activeTab, setActiveTab] = useState('editor');
   const [selectedSection, setSelectedSection] = useState('preliminaryPages');
   const [selectedComponent, setSelectedComponent] = useState('titlePage');
-  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'docx' | 'doc'>('pdf');
+  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'docx' | 'doc'>('docx');
   const [lastDownload, setLastDownload] = useState<{ url: string; fileName: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [temporaryContent, setTemporaryContent] = useState('');
@@ -768,13 +779,19 @@ const ProjectEdit = () => {
     intendedUse: 'background'
   });
   const editorPanelRef = React.useRef<HTMLDivElement>(null);
+  const writingShellRef = React.useRef<HTMLDivElement>(null);
+  const sectionBarRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [supportPanelOpen, setSupportPanelOpen] = useState(false);
+  const [sourcesView, setSourcesView] = useState(false);
+  const [openEvidenceSections, setOpenEvidenceSections] = useState<string[]>([]);
   const [generationError, setGenerationError] = useState<ReturnType<typeof writingFailure> & { action: string } | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [roadmapOpen, setRoadmapOpen] = useState(true);
   const [roadmapVisible, setRoadmapVisible] = useState(false);
+  const roadmapTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const roadmapSelectionPending = React.useRef(false);
   const [preparationExpanded, setPreparationExpanded] = useState(false);
   const [readingSupport, setReadingSupport] = useState(false);
   const [draftNotices, setDraftNotices] = useState<string[]>([]);
@@ -789,17 +806,40 @@ const ProjectEdit = () => {
   const generationRequest = React.useRef(0);
   const savedSnapshot = React.useRef('');
   
-  const { projects, getProject, updateProject, isLoading } = useProjects();
+  const { projects, getProject, readSavedProject, updateProject, isLoading, loadError, reloadProjects } = useProjects();
   const { user } = useAuth();
+  const privateDraftFlow = false;
+  const [privateDraftConsent, setPrivateDraftConsent] = useState(false);
+  const privateDraftClient = React.useRef<ReturnType<typeof import('@/lib/proposalDraftClient').createProposalDraftClient> | null>(null);
+  useEffect(() => { privateDraftClient.current = null; setPrivateDraftConsent(false); }, [user?.id, projectId]);
+  const exportRequest = React.useRef(0);
+  const downloadLock = React.useRef(false);
+  useEffect(() => {
+    const requests = exportRequest;
+    downloadLock.current = false;
+    setIsDownloading(false);
+    setLastDownload(null);
+    return () => { requests.current++; };
+  }, [user?.id, projectId]);
+  useEffect(() => () => { if (lastDownload) URL.revokeObjectURL(lastDownload.url); }, [lastDownload]);
+  const [appendixBusy,setAppendixBusy]=useState(false);
   const [projectData, setProjectData] = useState<any>(null);
+  useEffect(() => {
+    if (sectionBarRef.current && writingShellRef.current) return observeCssHeight(sectionBarRef.current, writingShellRef.current, '--project-section-bar-height');
+  }, [projectData?.id, sourcesView, isLoading]);
   const [formData, setFormData] = useState<any>({
     title: '',
     chapters: buildDefaultChapters('proposal'),
     progress: buildDefaultProgress('proposal')
   });
   const pendingChanges = Boolean(savedSnapshot.current && JSON.stringify(formData) !== savedSnapshot.current) || isEditing || reviewed !== sectionReviewed(formData, selectedSection, selectedComponent);
+  const hasUnaddedSource = ['title','authors','year','doi','url','apaReference','notes'].some(key => sourceDraft[key as keyof typeof sourceDraft].trim());
+  const originalReference = Array.isArray(formData.chapters.references?.items)
+    ? formData.chapters.references.items.find((item: { id?: string; reference?: string } | null) => item?.id === editingReferenceId)?.reference : undefined;
+  const hasUnaddedReference = Boolean(manualReference.trim() || (editingReferenceId && editingReferenceText !== originalReference));
+  const pendingEvidence = hasUnaddedSource || hasUnaddedReference;
   const latestWritingForm = React.useRef(formData); latestWritingForm.current = formData;
-  useWritingNavigationGuard(pendingChanges || isGenerating || toolsBusy || !!pendingDraft);
+  useWritingNavigationGuard(pendingChanges || pendingEvidence || isGenerating || toolsBusy || appendixBusy || !!pendingDraft);
 
   // Track recently edited sections
   const [recentSections, setRecentSections] = useState<Array<{
@@ -817,6 +857,10 @@ const ProjectEdit = () => {
         const revision = `${project.id}:${project.updatedAt}`;
         // Unrelated context refreshes must not replace unsaved profile/tool edits.
         if (loadedProjectRevision.current === revision) return;
+        if (loadedProject.current === project.id && !saveLock.current && (isEditing || pendingEvidence || JSON.stringify(latestWritingForm.current) !== savedSnapshot.current)) {
+          setError('A newer project version is available. Your unsaved writing and source details have been kept. Download your draft before reloading; a stale save will not replace the newer version.');
+          return;
+        }
         loadedProjectRevision.current = revision;
         setProjectData(project);
 
@@ -838,9 +882,10 @@ const ProjectEdit = () => {
         savedSnapshot.current = JSON.stringify(loadedForm);
         if (loadedProject.current !== project.id) {
           loadedProject.current = project.id;
-          const resume = project.chapters._activeWritingStep as { section?: string; component?: string } | undefined;
-          if (resume?.section && writingSections(project.type, resume.section).some(([id]) => id === resume.component)) {
-            setSelectedSection(resume.section); setSelectedComponent(resume.component!);
+          const entry = projectWritingTarget(project.type, location.search, project.chapters._activeWritingStep);
+          if (entry) {
+            setSelectedSection(entry.section); setSelectedComponent(entry.component);
+            setRoadmapSection(entry.section);
           } else {
             const started = ['chapter1', 'chapter2', 'chapter3', 'chapter4', 'chapter5'].some(key => Object.values((project.chapters[key] || {}) as object).some(value => typeof value === 'string' && value.trim()));
             if (started) {
@@ -851,18 +896,31 @@ const ProjectEdit = () => {
         }
       }
     }
-  }, [projectId, projects, getProject]);
+  }, [projectId, projects, getProject, location.search, isEditing, pendingEvidence]);
 
   useEffect(() => {
-    setReviewed(sectionReviewed(formData, selectedSection, selectedComponent));
+    setReviewed(sectionReviewed(latestWritingForm.current, selectedSection, selectedComponent));
     setGenerationError(null);
   }, [selectedSection, selectedComponent, projectData?.updatedAt]);
+
+  useEffect(() => {
+    if (isLoading || projectData?.id !== projectId || !projectData || pendingChanges || pendingEvidence || isSaving || isGenerating || toolsBusy || appendixBusy || pendingDraft) return;
+    const search = projectWritingSearch(projectData.type, location.search, selectedSection, selectedComponent);
+    if (search !== location.search.replace(/^\?/, '')) navigate({ pathname: location.pathname, search, hash: location.hash }, { replace: true });
+  }, [isLoading, projectData, projectId, pendingChanges, pendingEvidence, isSaving, isGenerating, toolsBusy, appendixBusy, pendingDraft, selectedSection, selectedComponent, location.search, location.pathname, location.hash, navigate]);
+
+  useEffect(() => {
+    if (!projectId || projectData?.id !== projectId) return;
+    const openSources = new URLSearchParams(location.search).get('open') === 'sources';
+    setSourcesView(openSources);
+    if (openSources) setOpenEvidenceSections(current => current.length ? current : ['sources-library']);
+  }, [projectId, projectData?.id, location.search]);
 
   useEffect(() => () => { generationRequest.current++; }, []);
 
   useEffect(() => {
     if (isLoading) return;
-    editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    editorPanelRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   }, [selectedSection, selectedComponent, isLoading]);
 
   useEffect(() => {
@@ -899,7 +957,6 @@ const ProjectEdit = () => {
       title: nextFormData.title,
       chapters: nextFormData.chapters,
       progress: nextFormData.progress,
-      updatedAt: new Date().toISOString()
     };
 
     const savedProject = await updateProject(updatedProject);
@@ -909,31 +966,64 @@ const ProjectEdit = () => {
     return savedProject;
   };
 
-  const saveWriting = async (resume = { section: selectedSection, component: selectedComponent }) => {
-    if (saveLock.current || isGenerating || toolsBusy || pendingDraft) return false;
+  const saveWriting = async (resume = { section: selectedSection, component: selectedComponent }, baseData = formData) => {
+    if (saveLock.current || isGenerating || toolsBusy || appendixBusy || pendingDraft) return false;
     saveLock.current = true; setIsSaving(true); setError('');
     try {
       const value = isEditing ? sanitizeChapterHtml(temporaryContent) : selectedContent;
-      if (reviewed && writingWorkspace) reviewWorkspaceSection({ ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { content: value, status: 'drafting' } } }, selectedComponent);
-      const next = mergeActiveWriting(formData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, reviewed, resume);
+      let effectiveReviewed = reviewed, reviewNotice = '';
+      if (reviewed && writingWorkspace) {
+        try { reviewWorkspaceSection({ ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { content: value, status: 'drafting' } } }, selectedComponent); }
+        catch (cause) { effectiveReviewed = false; reviewNotice = `Draft saved, but review is not confirmed: ${cause instanceof Error ? cause.message : 'Check the section requirements.'}`; }
+      }
+      const next = mergeActiveWriting(baseData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, effectiveReviewed, resume);
       const saved = await persistProjectFormData(next);
       if (!saved) throw new Error('Project is unavailable. Your text has been kept.');
-      setFormData(next); setIsEditing(false); setTemporaryContent('');
-      toast.success('Saved'); return true;
+      setFormData(next); setIsEditing(false); setTemporaryContent(''); setReviewed(effectiveReviewed);
+      if (reviewNotice) { setError(reviewNotice); toast.warning('Draft saved; corrections still needed'); }
+      toast.success(projectSaveLabel(user?.id || '', isSupabaseConfigured)); return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Save failed. Your text is still here.');
       return false;
     } finally { saveLock.current = false; setIsSaving(false); }
   };
-  const handleSave = async () => { await saveWriting(); };
+  const handleSave = async () => {
+    if (hasUnaddedReference) {
+      changeEditorArea('sources');
+      setOpenEvidenceSections(['references-manager']);
+      setError('Finish adding or saving your reference in References manager, then save the project. Your writing and typed reference are still here.');
+      return;
+    }
+    if (hasUnaddedSource) await handleSaveSource(); else await saveWriting();
+  };
+  const handleWorkingCopyBackup = () => {
+    const chapters = { ...formData.chapters, [selectedSection]: { ...formData.chapters[selectedSection], [selectedComponent]: isEditing ? temporaryContent : selectedContent } };
+    const blob = new Blob([JSON.stringify({ version: 'research-working-copy-1', warning: 'Unsaved working copy, not an approved manuscript. Automatic import is not provided.', title: formData.title, type: projectData?.type, chapters, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    triggerBrowserDownload(url, sanitizeFileName(`${formData.title || 'proposal'}-working-copy.json`));
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+  const changeEditorArea = (area: 'write' | 'sources') => {
+    const params = new URLSearchParams(location.search);
+    if (area === 'sources') params.set('open', 'sources'); else params.delete('open');
+    setSourcesView(area === 'sources');
+    if (area === 'sources') setOpenEvidenceSections(['sources-library']);
+    else requestAnimationFrame(() => editorPanelRef.current?.scrollIntoView({ block: 'start' }));
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true });
+  };
 
 
   const handleDownload = async (format: 'pdf' | 'docx' | 'doc') => {
+    if (downloadLock.current) return;
+    if (pendingChanges || pendingEvidence || isEditing || isSaving) { toast.info('Save your changes before exporting the manuscript.'); return; }
+    if(appendixBusy){toast.info('Wait for the image attachment to finish or cancel it before downloading.');return;}
     if (!projectId || !user?.id || !projectData) {
       toast.error("Project ID or User ID is missing.");
       return;
     }
 
+    downloadLock.current = true;
+    const request = ++exportRequest.current;
     setIsDownloading(true);
     setDownloadFormat(format);
     setLastDownload(null);
@@ -944,16 +1034,19 @@ const ProjectEdit = () => {
     });
 
     try {
+      const saved = await readSavedProject(projectId);
+      if (request !== exportRequest.current) return;
+      if (!saved || saved.updatedAt !== projectData.updatedAt) throw new Error('This manuscript changed elsewhere. Reopen its saved version before exporting. Nothing has been replaced.');
       setDownloadProgress(32);
       setDownloadStatus('Applying the UHPAB document structure...');
       const report = await generateReport(projectId, user.id, projectData.type, format, {
-        title: formData.title,
-        chapters: isEditing ? buildFormDataWithChapterChange(formData, selectedSection, selectedComponent, temporaryContent).chapters : formData.chapters,
+        ...saved,
         student: user
-      });
+      }, message => { if (request === exportRequest.current) { setDownloadStatus(message); toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); } });
+      if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
       if (report && report.url) {
-        const fileName = `${sanitizeFileName(formData.title || projectData.title || 'research')}.${format}`;
+        const fileName = `${sanitizeFileName(saved.title || 'research')}.${format}`;
         setDownloadProgress(82);
         setDownloadStatus(`Building the final ${format.toUpperCase()} file...`);
         setDownloadProgress(100);
@@ -963,18 +1056,20 @@ const ProjectEdit = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         toast.success('Download started', {
           id: downloadToastId,
-          description: `${fileName} is being saved. A backup link is shown on this page.`,
+          description: `${fileName} is ready. Confirm the browser save prompt, or use the prepared download options above the workspace.`,
         });
       } else {
         throw new Error("Failed to generate report or URL is missing.");
       }
     } catch (err) {
+      if (request !== exportRequest.current) return;
       console.error("Download failed:", err);
       setDownloadProgress(0);
       setDownloadStatus('');
-      toast.error("Failed to generate report. Please try again.", { id: downloadToastId });
+      toast.error(err instanceof Error?err.message:"Failed to generate report. Please try again.", { id: downloadToastId });
     } finally {
-      setIsDownloading(false);
+      if (request === exportRequest.current) { downloadLock.current = false; setIsDownloading(false); }
+      else toast.dismiss(downloadToastId);
     }
   };
 
@@ -998,6 +1093,31 @@ const ProjectEdit = () => {
     const formSignature = JSON.stringify(formData);
     setIsGenerating(true); setGenerationError(null); setDraftNotices([]);
     try {
+      if (import.meta.env.VITE_PRIVATE_PROPOSAL_DRAFT === 'true' && privateDraftFlow && writingWorkspace && getUhpabSectionContract(workspaceWritingContext(writingWorkspace, selectedComponent)).mode !== 'deterministic') {
+        if (!privateDraftConsent) throw new Error('Approve sending this synthetic study context to the protected provider before generating.');
+        if (action !== 'draft') throw new Error('This private connection currently supports section drafts. Use the saved-writing review for other changes.');
+        if (pendingChanges || pendingEvidence || isEditing) throw new Error('Save the current section and study decisions before requesting a protected draft.');
+        if (!supabase || !projectData || projectData.userId !== user?.id) throw new Error('Sign in to the owner of this test proposal.');
+        const { createProposalDraftClient } = await import('@/lib/proposalDraftClient');
+        if (!privateDraftClient.current) privateDraftClient.current = createProposalDraftClient({ url: runtimeConfig.supabaseUrl, publicKey: runtimeConfig.supabaseAnonKey,
+          storage: window.localStorage, session: async () => (await supabase.auth.getSession()).data.session });
+        const result = await privateDraftClient.current.draft(projectData, selectedSection, selectedComponent);
+        if (token !== generationRequest.current) return;
+        const current = await readSavedProject(projectId!);
+        const { proposalDraftInputHash } = await import('@/lib/protectedProposalDraft');
+        if (!current || await proposalDraftInputHash(current) !== result.inputHash || JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('The proposal changed while preparing this draft. The result has not replaced newer work.');
+        const proposed = sanitizeChapterHtml(result.content);
+        const notices = [`${result.provider === 'deepseek' ? 'DeepSeek' : 'Gemini'} draft${result.recovered ? ' recovered without another generation' : ' prepared'} for your review.`, ...result.notices];
+        if (before.replace(/<[^>]*>/g, '').trim()) setPendingDraft({ project: projectId!, section: selectedSection, component: selectedComponent, current: before, proposed, notices, fingerprint: formSignature });
+        else { setTemporaryContent(proposed); setDraftNotices(notices); setReviewed(false); setIsEditing(true); }
+        toast.success(result.recovered ? 'Saved draft recovered' : 'Draft ready for review');
+        return;
+      }
+      let actualStudyData: unknown;
+      if (import.meta.env.DEV && runtimeConfig.projectStudyJourney && projectData) {
+        const { reportDraftEvidence } = await import('@/lib/researchWorkspace/studyData');
+        actualStudyData = await reportDraftEvidence({ ...projectData, ...formData }, selectedSection, selectedComponent);
+      }
       if (writingWorkspace) {
         const snapshot = { ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { ...writingWorkspace.sections[selectedComponent], content: isEditing ? temporaryContent : selectedContent } } };
         const result = await assistedChapterDraft(snapshot, selectedComponent, action as UhpabWritingAction);
@@ -1021,7 +1141,7 @@ const ProjectEdit = () => {
             guidelines: getGuidelineForComponent(selectedComponent), currentDraft: selectedContent,
             knownSources: Array.isArray(formData.chapters._sourcesLibrary) ? formData.chapters._sourcesLibrary : [],
             requireEvidence: true,
-            studyContext: JSON.stringify({ studyProfile: studyProfile(formData,projectData?.type || 'proposal'), methodology: formData.chapters.chapter3, findings: formData.chapters.chapter4, registeredResults: formData.chapters._tableFigureRegister }) };
+            studyContext: JSON.stringify({ studyProfile: studyProfile(formData,projectData?.type || 'proposal'), methodology: formData.chapters.chapter3, findings: formData.chapters.chapter4, registeredResults: formData.chapters._tableFigureRegister, actualStudyData: actualStudyData ? { provenance: 'Student-entered anonymized summary; not independently verified', summary: actualStudyData } : undefined }) };
       const contract = getUhpabSectionContract(writingContext);
       const generated = contract.mode === 'deterministic'
         ? contract.fallback(writingContext)
@@ -1035,7 +1155,9 @@ const ProjectEdit = () => {
       setReviewed(false); setIsEditing(true);
       toast.success('Draft ready for your review');
     } catch (cause) {
-      if (token === generationRequest.current) setGenerationError({ ...writingFailure(cause), action });
+      if (token === generationRequest.current) setGenerationError(privateDraftFlow && !isWritingPageUpdateError(cause)
+        ? { title: 'Private drafting needs attention', message: cause instanceof Error ? cause.message : 'The protected draft is unavailable. Your writing is unchanged.', detail: '', retryable: false, action }
+        : { ...writingFailure(cause), action });
     } finally {
       if (token === generationRequest.current) setIsGenerating(false);
     }
@@ -1260,7 +1382,10 @@ const ProjectEdit = () => {
     if (isFinalPageDeferred(section, component)) return 'Finish later';
     if (section === selectedSection && component === selectedComponent && isEditing) return 'Drafting';
     if (isComponentDone(section, component)) return 'Reviewed';
-    if (isAutoFilledComponent(section, component)) return 'Ready to review';
+    if (isAutoFilledComponent(section, component)) {
+      const preview = getComponentContent(formData.chapters, section, component) || getAutoFilledPreview(component, formData.title, user, projectData?.type);
+      return component === 'titlePage' && /\[\[/.test(preview) ? 'Add cover details' : 'Ready to review';
+    }
     if (getComponentContent(formData.chapters, section, component)) return 'Draft saved';
     return 'Not started';
   };
@@ -1289,11 +1414,12 @@ const ProjectEdit = () => {
     setSelectedSection(section);
     setSelectedComponent(component);
     setRoadmapOpen(true);
+    roadmapSelectionPending.current = roadmapVisible;
     setRoadmapVisible(false);
     setIsEditing(false);
     setTemporaryContent('');
     requestAnimationFrame(() => {
-      editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      editorPanelRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
   };
 
@@ -1320,7 +1446,7 @@ const ProjectEdit = () => {
       </div>}
     </section>;
   };
-  if (isLoading) {
+  if (isLoading || (!projectData && projects.some(project => project.id === projectId && project.userId === user?.id))) {
     return (
       <DashboardLayout>
         <WorkspacePage width="wide">
@@ -1335,6 +1461,11 @@ const ProjectEdit = () => {
   }
 
   // If project not found
+  if (loadError) {
+    return <DashboardLayout><WorkspacePage><WorkspaceEmptyState tone="danger" icon={<AlertCircle size={22} />}
+      title="Project could not be loaded" description={loadError} actions={<Button onClick={reloadProjects}>Try loading again</Button>} /></WorkspacePage></DashboardLayout>;
+  }
+
   if (!projectData && !isLoading) {
     return (
       <DashboardLayout>
@@ -1404,6 +1535,8 @@ const ProjectEdit = () => {
     (step) => step.section === selectedSection && step.component === selectedComponent
   );
   const currentStep = currentStepIndex >= 0 ? workflowSteps[currentStepIndex] : workflowSteps[0];
+  const guide = sectionGuidance(writingWorkspace ? workspaceWritingContext(writingWorkspace,selectedComponent) : {projectTitle:formData.title,projectType:projectData?.type || 'proposal',sectionKey:selectedSection,componentId:selectedComponent,componentLabel:selectedComponentMeta?.label || '',guidelines:getGuidelineForComponent(selectedComponent)});
+  const upcoming = currentStepIndex >= 0 ? workflowSteps[currentStepIndex + 1] : undefined;
   const canPreviousStep = currentStepIndex > 0;
   const canNextStep = currentStepIndex >= 0 && currentStepIndex < workflowSteps.length - 1;
 
@@ -1442,17 +1575,21 @@ const ProjectEdit = () => {
     );
   };
 
-  const appendReference = (reference: string, sourceType: string, acceptedOld = false) => {
+  const appendReference = (reference: string, sourceType: string, acceptedOld = false, notify = true) => {
     const current = formData.chapters?.references?.content || '';
     const currentItems = Array.isArray(formData.chapters?.references?.items)
       ? formData.chapters.references.items
       : [];
     const cleanReference = reference.trim();
+    if (!cleanReference || hasProjectReference(formData.chapters?.references, cleanReference)) {
+      if (notify) toast.info('This reference is already in the project.');
+      return;
+    }
     updateReferencesContent(
       `${current}${makeReferenceParagraph(cleanReference)}`,
       [...currentItems, buildReferenceItem(cleanReference, sourceType, acceptedOld)]
     );
-    toast.info('Remember to click Save Changes when you are done.');
+    if (notify) toast.info('Reference added to your draft. Save the project to keep it.');
   };
 
   const addCitationPlaceholdersToFormData = (baseData: any, content: string) => {
@@ -1503,7 +1640,7 @@ const ProjectEdit = () => {
   const handleInsertCitation = () => {
     const author = citationDraft.author.trim();
     const year = citationDraft.year.trim();
-    if (!author || !(/^(\d{4}[a-z]?|n\.d\.)$/i.test(year))) {
+    if (!author || !validCitationYear(year)) {
       toast.info('Enter an author or organization and a year, for example 2021 or n.d.');
       return;
     }
@@ -1511,10 +1648,11 @@ const ProjectEdit = () => {
     const citation = `(${author}, ${year})`;
     if (!isEditing) {
       setIsEditing(true);
-      setTemporaryContent(`${selectedContent}${selectedContent ? ' ' : ''}${citation}`);
+      setTemporaryContent(appendManualCitation(selectedContent, author, year));
     } else {
-      setTemporaryContent(prev => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}${citation}`);
+      setTemporaryContent(prev => appendManualCitation(prev, author, year));
     }
+    setReviewed(false);
     toast.success(`Inserted citation ${citation}`);
   };
 
@@ -1560,77 +1698,11 @@ const ProjectEdit = () => {
     setSelectedComponent('content');
   };
 
-  const handleRepairDocument = async () => {
-    if (!projectId || !projectData) {
-      toast.error("Project data is missing. Cannot repair the document.");
-      return;
-    }
-
-    setIsSaving(true);
-    setError('');
-
-    try {
-      let cleanedCount = 0;
-      const cleanedChapters: any = { ...(formData.chapters || {}) };
-
-      Object.entries(formData.chapters || {}).forEach(([sectionKey, sectionData]: [string, any]) => {
-        if (sectionKey === 'references' || sectionKey.startsWith('_')) return;
-        if (!sectionData || typeof sectionData !== 'object' || Array.isArray(sectionData)) return;
-
-        const cleanedSection: any = { ...sectionData };
-        Object.entries(sectionData).forEach(([componentKey, value]) => {
-          if (typeof value !== 'string') return;
-          const cleaned = cleanSavedResearchContent(value);
-          if (cleaned !== value) {
-            cleanedSection[componentKey] = cleaned;
-            cleanedCount += 1;
-          }
-        });
-        cleanedChapters[sectionKey] = cleanedSection;
-      });
-
-      const currentItems = Array.isArray(formData.chapters?.references?.items)
-        ? formData.chapters.references.items
-        : referenceEntries.filter((item: any) => String(item.id).startsWith('legacy-'));
-      const placeholderItems = missingReferenceKeys.map((key) =>
-        buildReferenceItem(buildReferencePlaceholderFromKey(key), 'placeholder')
-      );
-      const nextItems = [...currentItems, ...placeholderItems];
-      const nextReferences = {
-        ...(formData.chapters?.references || {}),
-        content: nextItems.map((item: any) => makeReferenceParagraph(item.reference)).join(''),
-        items: nextItems,
-      };
-      const nextFormData = {
-        ...formData,
-        chapters: {
-          ...cleanedChapters,
-          references: nextReferences,
-        },
-        progress: {
-          ...formData.progress,
-          references: nextItems.length ? 100 : formData.progress?.references || 0,
-        },
-      };
-
-      setFormData(nextFormData);
-      await persistProjectFormData(
-        nextFormData,
-        `Repaired ${cleanedCount} section${cleanedCount === 1 ? '' : 's'} and added ${placeholderItems.length} reference placeholder${placeholderItems.length === 1 ? '' : 's'}.`
-      );
-
-      if (placeholderItems.length) {
-        setSelectedSection('references');
-        setSelectedComponent('content');
-      }
-    } catch (err: any) {
-      console.error("Document repair failed:", err);
-      setError(`Document repair failed: ${err?.message || "Unknown error"}`);
-      toast.error(`Document repair failed: ${err?.message || "Unknown error"}`);
-    } finally {
-      setIsSaving(false);
-    }
+  const handleRepairDocument = () => {
+    if (isEditing) { toast.info('Finish editing this section before opening manuscript corrections.'); return; }
+    setCorrectionOpen(true);
   };
+
 
   const handleAddManualReference = () => {
     const reference = manualReference.trim();
@@ -1761,13 +1833,14 @@ const ProjectEdit = () => {
     }));
   };
 
-  const handleSaveSource = () => {
+  const handleSaveSource = async () => {
     if (!sourceDraft.title.trim() && !sourceDraft.doi.trim() && !sourceDraft.url.trim() && !sourceDraft.apaReference.trim()) {
       toast.info('Add a title, DOI, URL, or APA reference first.');
       return;
     }
     const source = buildSourceItem(sourceDraft);
-    syncSourceItems([source, ...sourceItems]);
+    const next = { ...formData, chapters: { ...formData.chapters, _sourcesLibrary: [source, ...sourceItems] } };
+    if (!await saveWriting(undefined, next)) return;
     setSourceDraft({
       title: '',
       authors: '',
@@ -1779,8 +1852,7 @@ const ProjectEdit = () => {
       notes: '',
       intendedUse: sourceDraft.intendedUse
     });
-    toast.success('Source saved to My Sources.');
-    toast.info('Remember to click Save Changes when you are done.');
+    setOpenEvidenceSections(values => Array.from(new Set([...values, 'sources-library'])));
   };
 
   const handleDeleteSource = (id: string) => {
@@ -1790,7 +1862,6 @@ const ProjectEdit = () => {
 
   const handleAddSourceToReferences = (source: any) => {
     appendReference(source.apaReference || buildApaFromSource(source), source.sourceType, source.acceptedOld);
-    toast.success('Source added to References.');
   };
 
   const handleInsertSourceCitation = (source: any) => {
@@ -1801,7 +1872,9 @@ const ProjectEdit = () => {
     } else {
       setTemporaryContent(prev => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}${citation}`);
     }
-    toast.success(`Inserted citation ${citation}`);
+    appendReference(source.apaReference || buildApaFromSource(source), source.sourceType, source.acceptedOld, false);
+    toast.success(`Inserted ${citation} with its matching reference. Save the project to keep both.`);
+    changeEditorArea('write');
   };
 
   const copySearchString = async (value: string) => {
@@ -1871,7 +1944,7 @@ const ProjectEdit = () => {
       setTemporaryContent(prev => `${prev}${prev ? '<p><br/></p>' : ''}${caption}`);
     }
     toast.success(`${item.number} inserted into this section.`);
-    editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    editorPanelRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
 
   const updateResultRow = (index: number, field: 'label' | 'frequency', value: string) => {
@@ -2027,14 +2100,14 @@ const ProjectEdit = () => {
   };
 
   const pageMeta = getPageMeta();
-  const citationKeys = extractCitationKeysWide(
-    Object.entries(formData.chapters || {})
-      .filter(([section]) => section !== 'references')
-      .flatMap(([, sectionData]: [string, any]) =>
-        Object.values(sectionData || {}).filter((value) => typeof value === 'string')
-      )
-      .join(' ')
-  );
+  const citationKeys = [...new Set(workflowSteps
+    .filter(step => step.section !== 'references')
+    .flatMap(({section, component}) => {
+      const content = isEditing && section === selectedSection && component === selectedComponent
+        ? temporaryContent : getComponentContent(formData.chapters, section, component);
+      return extractResearchCitations(stripHtmlWithBreaks(content || ''))
+        .map(c => normalizeCitationAuthor(c.author) + ' ' + c.year.replace(/\s+/g, ''));
+    }))].sort();
   const documentArtifactItems = Object.entries(formData.chapters || {})
     .filter(([section]) => section !== 'references' && !section.startsWith('_'))
     .flatMap(([, sectionData]: [string, any]) =>
@@ -2075,7 +2148,7 @@ const ProjectEdit = () => {
   });
   const missingReferenceKeys = citationKeys.filter((key) => {
     const { author, year } = splitCitationKey(key);
-    return !(referencesText.toLowerCase().includes(author.toLowerCase()) && referencesText.includes(year));
+    return !hasReadableResearchReference(stripHtmlWithBreaks(formData.chapters?.references?.content || ''), author, year);
   });
   const selectedSectionLabel = selectedComponentMeta?.label || getSectionLabel(selectedSection);
   const evidenceSearchStrings = generateEvidenceSearchStrings(formData.title || projectData?.title || '', selectedSectionLabel);
@@ -2085,69 +2158,76 @@ const ProjectEdit = () => {
     attention: documentChecks.filter((check) => check.status === 'Needs attention').length,
     missing: documentChecks.filter((check) => check.status === 'Missing').length
   };
-  const showEvidenceTools = selectedSection === 'references' || selectedSection === 'chapter5';
+  const showEvidenceTools = sourcesView || selectedSection === 'references' || selectedSection === 'chapter5';
   const showSpecialSupportTools = selectedSection === 'references' || (selectedSection === 'chapter4' && projectData?.type === 'report');
-  const shouldShowSupportPanel = showSpecialSupportTools || (showEvidenceTools && supportPanelOpen);
+  const shouldShowSupportPanel = sourcesView || showSpecialSupportTools || (showEvidenceTools && supportPanelOpen);
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-6">
+      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="space-y-6">
+        <ProjectWorkspaceNav project={{ id: projectId!, title: formData.title, type: projectData.type }} active={sourcesView ? 'sources' : 'write'}
+          busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
+          onEditorArea={changeEditorArea}/>
         {/* Header */}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3 sm:items-center">
-            <Button variant="ghost" size="icon" onClick={() => navigate(`/projects/${projectId}`)}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex w-full min-w-0 items-start gap-3">
+            <Button variant="ghost" size="icon" disabled={pendingChanges || pendingEvidence || isSaving || isGenerating} aria-label="Project overview" title="Project overview" onClick={() => navigate(`/projects/${projectId}`)}>
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="min-w-0 flex-1">
-              <Input
+              <h1 className="mb-3 text-2xl font-semibold">{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
+              <details className="mb-3 min-w-0 rounded-md border bg-card px-3 py-2">
+              <summary className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                <span className="min-w-0 flex-1 truncate" title={formData.title}>{formData.title}</span>
+                <span className="flex shrink-0 items-center gap-1.5 text-primary"><Pencil size={14} aria-hidden="true" />Edit title</span>
+              </summary>
+              <WorkspaceTextField
+                id="editor-project-title"
+                label="Project title"
+                rows={3}
                 value={formData.title}
-                disabled={isSaving || isGenerating}
+                disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft}
                 onChange={(e) => handleInputChange('title', e.target.value)}
-                className="h-auto border-none bg-transparent px-0 text-2xl font-bold shadow-none hover:bg-muted/20 focus-visible:ring-0 sm:text-3xl"
+                className="min-h-40 sm:min-h-28"
               />
+              </details>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span>{projectData?.type === 'proposal' ? 'Research Proposal' : 'Final Report'}</span>
                 <span>-</span>
                 <span>Overall Progress: {getAverageProgress()}%</span>
-                <span role="status">{isSaving ? 'Saving...' : pendingChanges ? 'Unsaved changes' : 'Saved'}</span>
+              <span role="status">{isSaving ? 'Saving...' : pendingChanges || pendingEvidence ? 'Unsaved changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}</span>
               </div>
             </div>
           </div>
           
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            {projectData?.type === 'proposal' && <Button variant="outline" disabled={isSaving || pendingChanges || isEditing} title={pendingChanges ? 'Save your project before creating slides' : 'Create slides from your saved proposal'} onClick={() => navigate(`/defence-slides?project=${projectId}`)} className="gap-2"><Presentation size={16} />Defence slides</Button>}
+            {projectData?.type === 'proposal' && <Button variant="outline" disabled={isSaving || pendingChanges || pendingEvidence || isEditing} title={pendingChanges || pendingEvidence ? 'Save your project before creating slides' : 'Create slides from your saved proposal'} onClick={() => navigate(`/defence-slides?project=${projectId}`)} className="gap-2"><Presentation size={16} />Defence slides</Button>}
             {!isEditing && (documentArtifactCount > 0 || missingReferenceKeys.length > 0) && (
               <Button variant="outline" onClick={handleRepairDocument} disabled={isSaving || isDownloading || isGenerating} className="gap-2 bg-white">
                 {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand className="h-4 w-4" />}
                 Repair document
               </Button>
             )}
-            <Button variant="outline" onClick={() => handleDownload('docx')} disabled={isDownloading}>
-              {isDownloading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Preparing DOCX...
-                </>
-              ) : (
-                <>
-                  <DownloadIcon className="mr-2 h-4 w-4" />
-                  Download DOCX
-                </>
-              )}
-            </Button>
             
-            {!isEditing && pendingChanges && <Button onClick={handleSave} disabled={isSaving || isGenerating} variant="outline" className="gap-2">
+            {(pendingChanges || pendingEvidence) && <Button onClick={handleSave} disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} variant="outline" className="gap-2">
               {isSaving ? 'Saving...' : 'Save project'}
               <Save className="h-4 w-4" />
             </Button>}
           </div>
         </div>
 
+        <ManuscriptCorrectionDialog open={correctionOpen} onOpenChange={setCorrectionOpen} project={{ ...formData, type: projectData.type }}
+          onApply={chapters => { setFormData(previous => ({ ...previous, chapters })); setReviewed(false); toast.success('Corrections placed in your working draft. Review them, then save the project.'); }}
+          onEdit={(section, component) => { setSelectedSection(section); setSelectedComponent(component); }} />
+        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
+          disabled={isSaving || pendingChanges || pendingEvidence || isEditing || isGenerating || toolsBusy || appendixBusy || !!pendingDraft}
+          disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
+
         {error && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
+            <AlertTitle>Changes need attention</AlertTitle>
+            <AlertDescription><p>{error}</p><Button type="button" variant="outline" size="sm" className="mt-3 gap-2 bg-white text-foreground" onClick={handleWorkingCopyBackup}><Download size={16}/>Back up unsaved writing</Button><p className="mt-2 text-xs">Downloads a working-copy JSON file, including the text currently in the editor. It is not a submission document.</p></AlertDescription>
           </Alert>
         )}
 
@@ -2200,10 +2280,10 @@ const ProjectEdit = () => {
               {citationKeys.length === 0 ? (
                 'No APA-style citations detected yet. As students write citations like (WHO, 2021), they will appear here.'
               ) : missingReferenceKeys.length === 0 ? (
-                `Detected ${citationKeys.length} citation${citationKeys.length === 1 ? '' : 's'} and every one appears to have a matching reference entry.`
+                `Detected ${citationKeys.length} citation${citationKeys.length === 1 ? '' : 's'} with readable matching reference entries. This does not verify source authenticity or support for each claim.`
               ) : (
                 <>
-                  Detected {citationKeys.length} citation{citationKeys.length === 1 ? '' : 's'}. Missing reference entries for:{' '}
+                  Detected {citationKeys.length} citation{citationKeys.length === 1 ? '' : 's'}. Missing or incomplete reference entries for:{' '}
                   <span className="font-medium">{missingReferenceKeys.slice(0, 8).join(', ')}</span>
                   {missingReferenceKeys.length > 8 ? ` and ${missingReferenceKeys.length - 8} more` : ''}.
                 </>
@@ -2246,23 +2326,24 @@ const ProjectEdit = () => {
         )}>
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              {selectedSection === 'references'
+              {sourcesView ? 'Sources for this project' : selectedSection === 'references'
                 ? 'APA tools appear here only while you are working on References.'
                 : selectedSection === 'chapter4'
                   ? 'Tables, charts, and result helpers appear here only while you are working on Chapter 4.'
                   : 'Evidence tools appear here only while you are writing sections that need sources.'}
             </p>
-          <Accordion
+          <fieldset disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} className="min-w-0"><Accordion
             type="multiple"
             key={selectedSection}
-            defaultValue={[]}
+            value={openEvidenceSections}
+            onValueChange={setOpenEvidenceSections}
             className="space-y-3"
           >
           <AccordionItem value="evidence-search" className={cn("rounded-lg border bg-card px-4", !showEvidenceTools && "hidden")}>
             <AccordionTrigger>
               <span className="flex items-center gap-2">
                 <Search className="h-4 w-4" />
-                Find evidence for this section
+                Find or add a source
               </span>
             </AccordionTrigger>
             <AccordionContent>
@@ -2306,33 +2387,34 @@ const ProjectEdit = () => {
                 </div>
 
                 <div className="rounded-lg border bg-white/70 p-3 dark:bg-card/70">
-                  <p className="font-medium">Save a source</p>
-                  <p className="text-xs text-muted-foreground">Paste article/PDF details now; full PDF chat can plug into this same library later.</p>
+                  <p className="font-medium">Source details</p>
                   <div className="mt-3 grid gap-2 md:grid-cols-2">
-                    <Input value={sourceDraft.title} onChange={(event) => setSourceDraft(prev => ({ ...prev, title: event.target.value }))} placeholder="Title" />
-                    <Input value={sourceDraft.authors} onChange={(event) => setSourceDraft(prev => ({ ...prev, authors: event.target.value }))} placeholder="Authors or organization" />
-                    <Input value={sourceDraft.year} onChange={(event) => setSourceDraft(prev => ({ ...prev, year: event.target.value.replace(/[^\d]/g, '').slice(0, 4) }))} placeholder="Year" />
+                    <WorkspaceInputField id="source-title" label="Source title" value={sourceDraft.title} onChange={(event) => setSourceDraft(prev => ({ ...prev, title: event.target.value }))} />
+                    <WorkspaceInputField id="source-authors" label="Authors or organization" value={sourceDraft.authors} onChange={(event) => setSourceDraft(prev => ({ ...prev, authors: event.target.value }))} />
+                    <WorkspaceInputField id="source-year" label="Publication year" inputMode="numeric" value={sourceDraft.year} onChange={(event) => setSourceDraft(prev => ({ ...prev, year: event.target.value.replace(/[^\d]/g, '').slice(0, 4) }))} />
+                    <div className="grid gap-2"><Label htmlFor="source-type">Source type</Label>
                     <Select value={sourceDraft.sourceType} onValueChange={(value) => setSourceDraft(prev => ({ ...prev, sourceType: value }))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="source-type" className="min-h-11 border-foreground/35"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {sourceTypeOptions.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
                       </SelectContent>
-                    </Select>
-                    <Input value={sourceDraft.doi} onChange={(event) => setSourceDraft(prev => ({ ...prev, doi: event.target.value }))} placeholder="DOI, optional" />
-                    <Input value={sourceDraft.url} onChange={(event) => setSourceDraft(prev => ({ ...prev, url: event.target.value }))} placeholder="URL, optional" />
+                    </Select></div>
+                    <WorkspaceInputField id="source-doi" label="DOI (optional)" value={sourceDraft.doi} onChange={(event) => setSourceDraft(prev => ({ ...prev, doi: event.target.value }))} />
+                    <WorkspaceInputField id="source-url" label="Source URL (optional)" value={sourceDraft.url} onChange={(event) => setSourceDraft(prev => ({ ...prev, url: event.target.value }))} />
+                    <div className="grid gap-2"><Label htmlFor="source-use">Use in this project</Label>
                     <Select value={sourceDraft.intendedUse} onValueChange={(value) => setSourceDraft(prev => ({ ...prev, intendedUse: value }))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="source-use" className="min-h-11 border-foreground/35"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {sourceUseOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                       </SelectContent>
-                    </Select>
-                    <Input value={sourceDraft.notes} onChange={(event) => setSourceDraft(prev => ({ ...prev, notes: event.target.value }))} placeholder="Key finding or note" />
-                    <Textarea className="md:col-span-2" value={sourceDraft.apaReference} onChange={(event) => setSourceDraft(prev => ({ ...prev, apaReference: event.target.value }))} placeholder="APA reference if you already have it" />
+                    </Select></div>
+                    <WorkspaceInputField id="source-notes" label="Key finding or note (optional)" value={sourceDraft.notes} onChange={(event) => setSourceDraft(prev => ({ ...prev, notes: event.target.value }))} />
+                    <div className="md:col-span-2"><WorkspaceTextField id="source-reference" label="APA reference (optional)" className="min-h-24" value={sourceDraft.apaReference} onChange={(event) => setSourceDraft(prev => ({ ...prev, apaReference: event.target.value }))} /></div>
                   </div>
                   <div className="mt-3 flex justify-end">
                     <Button onClick={handleSaveSource} className="gap-2">
                       <Library className="h-4 w-4" />
-                      Save to My Sources
+                      Save source
                     </Button>
                   </div>
                 </div>
@@ -2349,7 +2431,7 @@ const ProjectEdit = () => {
             </AccordionTrigger>
             <AccordionContent>
               {sourceItems.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No sources saved yet. Save articles, websites, PDFs, and guideline sources here as you work.</p>
+                <div className="space-y-3"><p className="text-sm text-muted-foreground">No sources added to this project yet.</p><Button type="button" variant="outline" className="gap-2" onClick={() => { setOpenEvidenceSections(values => Array.from(new Set([...values, 'evidence-search']))); requestAnimationFrame(() => document.getElementById('source-title')?.focus()); }}><Plus size={16}/>Add a source</Button></div>
               ) : (
                 <div className="grid gap-2 lg:grid-cols-2">
                   {sourceItems.map((source: any) => (
@@ -2364,7 +2446,7 @@ const ProjectEdit = () => {
                       {source.notes && <p className="mt-2 text-xs">{source.notes}</p>}
                       <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{source.apaReference}</p>
                       <div className="mt-3 flex flex-wrap gap-1">
-                        <Button size="sm" variant="outline" onClick={() => handleInsertSourceCitation(source)}>
+                        <Button size="sm" variant="outline" disabled={!selectedSection.startsWith('chapter') || isCurrentComponentAutoFilled} title={!selectedSection.startsWith('chapter') ? 'Open the writing section that needs this citation first' : 'Insert in the current writing section'} onClick={() => handleInsertSourceCitation(source)}>
                           <Quote className="mr-1 h-3 w-3" />
                           Cite
                         </Button>
@@ -2390,7 +2472,7 @@ const ProjectEdit = () => {
             </AccordionContent>
           </AccordionItem>
 
-          <AccordionItem value="references-manager" className={cn("rounded-lg border bg-card px-4", selectedSection !== 'references' && "hidden")}>
+          <AccordionItem value="references-manager" className={cn("rounded-lg border bg-card px-4", !sourcesView && selectedSection !== 'references' && "hidden")}>
             <AccordionTrigger>
               <span className="flex items-center gap-2">
                 <BookText className="h-4 w-4" />
@@ -2454,7 +2536,9 @@ const ProjectEdit = () => {
                       Add manual reference
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="manual-reference-entry">Manual APA reference</Label>
                       <Textarea
+                        id="manual-reference-entry"
                         value={manualReference}
                         onChange={(event) => setManualReference(event.target.value)}
                         placeholder="Paste the full APA reference here"
@@ -2787,23 +2871,31 @@ const ProjectEdit = () => {
               </div>
             </AccordionContent>
           </AccordionItem>
-          </Accordion>
+          </Accordion></fieldset>
           </div>
         </div>
 
-        <div className="mx-auto w-full max-w-5xl space-y-4">
-          <div className="sticky top-14 z-30 flex items-center justify-between gap-3 border-y bg-background px-3 py-3">
+        <div ref={writingShellRef} className={cn("project-writing-shell mx-auto w-full max-w-5xl space-y-4", sourcesView && "hidden")}>
+          <div ref={sectionBarRef} className="sticky z-30 flex items-center justify-between gap-2 border-y bg-background px-1 py-1 sm:gap-3 sm:px-3 sm:py-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
             <div className="min-w-0 flex-1 text-sm">
               <p className="truncate font-medium" title={getSectionLabel(selectedSection)}>{getSectionLabel(selectedSection)}</p>
               <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {getAverageProgress()}% reviewed</p>
             </div>
-            <Button variant="outline" className="min-h-11 gap-2" disabled={isSaving || isGenerating}
+            <Button ref={roadmapTriggerRef} variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
               onClick={() => { setRoadmapSection(selectedSection); setRoadmapOpen(true); setRoadmapVisible(true); }}>
               <ListChecks className="h-4 w-4" aria-hidden="true" />Roadmap
             </Button>
           </div>
           <Sheet open={roadmapVisible} onOpenChange={setRoadmapVisible}>
-            <SheetContent className="flex w-full flex-col sm:max-w-md">
+            <SheetContent className="flex w-full flex-col sm:max-w-md" onCloseAutoFocus={event => {
+              event.preventDefault();
+              const selected = roadmapSelectionPending.current;
+              roadmapSelectionPending.current = false;
+              requestAnimationFrame(() => {
+                const target = selected ? editorPanelRef.current?.querySelector<HTMLElement>('[data-section-heading]') : roadmapTriggerRef.current;
+                target?.focus();
+              });
+            }}>
               <SheetHeader className="shrink-0 pr-6 text-left">
                 <SheetTitle>Research roadmap</SheetTitle>
                 <SheetDescription>{getAverageProgress()}% reviewed · {currentStepIndex + 1} of {workflowSteps.length} sections</SheetDescription>
@@ -2820,10 +2912,15 @@ const ProjectEdit = () => {
           <ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
-          <div ref={editorPanelRef} className="min-w-0 scroll-mt-56 sm:scroll-mt-40">
+          <div ref={editorPanelRef} className="project-editor-scroll-target min-w-0">
             <section aria-label="Current section" className="min-w-0">
               <div className="relative min-h-[400px] py-2">
-                <SectionExplanation context={writingWorkspace ? workspaceWritingContext(writingWorkspace,selectedComponent) : {projectTitle:formData.title,projectType:projectData?.type || 'proposal',sectionKey:selectedSection,componentId:selectedComponent,componentLabel:selectedComponentMeta?.label || '',guidelines:getGuidelineForComponent(selectedComponent)}} />
+                {privateDraftFlow && writingWorkspace && !fixedSection && <div className="mb-4 space-y-2 border-l-2 border-primary pl-3 text-sm">
+                  <p className="font-medium">Protected AI draft · student-test proposal only</p>
+                  <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={privateDraftConsent} onChange={event => setPrivateDraftConsent(event.target.checked)} disabled={isGenerating} />
+                    <span>I approve sending the saved synthetic topic, selected section, study decisions and source notes to DeepSeek or Gemini when I request a draft. No real participant information is included. Drafts need review and are not saved automatically.</span></label>
+                  <p className="text-muted-foreground">Keys stay on the server. Reopening an existing request recovers its status without another paid generation.</p>
+                </div>}
                 {formData.chapters._writingUndo?.[`${selectedSection}.${selectedComponent}`] && <Button variant="outline" size="sm" className="mb-3" disabled={isSaving || isGenerating || toolsBusy || !!pendingDraft} onClick={()=>{if(window.confirm('Restore the previous generated version? Your current version will be kept for another undo.')){const previous=formData.chapters._writingUndo[`${selectedSection}.${selectedComponent}`];setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_writingUndo:{...prev.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:isEditing?temporaryContent:selectedContent}}}));setTemporaryContent(previous);setIsEditing(true);setReviewed(false);}}}>Undo generated replacement</Button>}
                 {pendingDraft && <DraftComparison open title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{
                   if(pendingDraft.project!==projectId || pendingDraft.section!==selectedSection || pendingDraft.component!==selectedComponent || (isEditing?temporaryContent:selectedContent)!==pendingDraft.current || JSON.stringify(latestWritingForm.current)!==pendingDraft.fingerprint){setPendingDraft(null);toast.error('The section or study details changed. Generate another draft to compare with your latest text.');return;}
@@ -2831,14 +2928,15 @@ const ProjectEdit = () => {
                   setFormData((prev:typeof formData)=>{const next=proposal.workspace?updateProjectStudyWorkspace(prev,proposal.workspace):prev;return {...next,chapters:{...next.chapters,_writingUndo:{...next.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:proposal.current}}};});
                   setTemporaryContent(proposal.proposed);setDraftNotices(proposal.notices);setReviewed(false);setIsEditing(true);setPendingDraft(null);
                 }} />}
-                {generationError && <Alert variant="destructive" className="my-3"><AlertTitle>{generationError.title}</AlertTitle><AlertDescription>{generationError.message}{generationError.title === 'Check your research key' && <Button variant="outline" size="sm" onClick={() => navigate('/settings#ai')} className="ml-2">Open Settings</Button>}{generationError.retryable && <Button variant="outline" size="sm" disabled={isGenerating || isSaving || !!currentNeeds.length} onClick={() => handleImproveWithAI(generationError.action)} className="ml-2">Retry generation</Button>}</AlertDescription></Alert>}
+                {generationError && <Alert variant="destructive" className="my-3"><AlertTitle>{generationError.title}</AlertTitle><AlertDescription>{generationError.message}{isWritingPageUpdateError(new Error(generationError.detail)) && <div className="mt-3 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={handleWorkingCopyBackup}>Back up unsaved writing</Button><Button variant="outline" size="sm" disabled={pendingChanges || pendingEvidence || isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} onClick={() => window.location.reload()}>Reload saved page</Button></div>}{generationError.title === 'Check your research key' && <Button variant="outline" size="sm" onClick={() => navigate('/settings#ai')} className="ml-2">Open Settings</Button>}{generationError.retryable && <Button variant="outline" size="sm" disabled={isGenerating || isSaving || !!currentNeeds.length} onClick={() => handleImproveWithAI(generationError.action)} className="ml-2">Retry generation</Button>}</AlertDescription></Alert>}
                 {isGenerating ? (
                   <div role="status" className="flex flex-col items-center justify-center gap-4 py-16">
                     <Loader2 className="h-8 w-8 animate-spin" />
                     <p className="text-sm">Preparing this section. Your previous text is kept.</p>
                     <Button variant="outline" onClick={() => { generationRequest.current++; setIsGenerating(false); }}>Stop waiting</Button>
                   </div>
-                ) : (
+                ) : (<>
+                  {runtimeConfig.projectAppendixUploads&&selectedSection==='appendices'&&user?.id&&projectData?.userId===user.id&&<AppendixAttachments key={`${projectId}:${selectedComponent}`} context={{ownerId:user.id,projectId:projectId!}} appendixKey={selectedComponent} images={formData.chapters._appendixAttachments} disabled={isSaving||isGenerating||isDownloading} onBusy={setAppendixBusy} onChange={images=>setFormData(previous=>({...previous,chapters:{...previous.chapters,_appendixAttachments:images}}))}/>}
                   <ProjectEditorContent
                     toolsOpen={toolsOpen}
                     isEditing={isEditing}
@@ -2852,19 +2950,24 @@ const ProjectEdit = () => {
                         sectionComponents.find(c => c.id === selectedComponent)?.label || ''
                       );
                     }}
+                    onSaveProject={handleSave}
+                    canSaveProject={pendingChanges || pendingEvidence}
+                    saving={isSaving}
+                    saveStatus={isSaving ? 'Saving...' : pendingChanges || pendingEvidence ? 'Unsaved changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}
                     temporaryContent={temporaryContent}
                     setTemporaryContent={value => { if (value !== temporaryContent) { setTemporaryContent(value); setReviewed(false); } }}
-                    busy={isSaving || readingSupport || toolsBusy || !!pendingDraft}
+                    busy={isSaving || readingSupport || toolsBusy || appendixBusy || !!pendingDraft}
                     generationBlocked={!!currentNeeds.length}
                     generationRequirements={currentNeeds}
                     onResolveRequirements={() => { setPreparationExpanded(true); setShowPreparationErrors(true); }}
                     fixedSection={fixedSection}
                     reviewed={reviewed}
                     onReview={setReviewed}
-                    nextLabel={workflowSteps[currentStepIndex + 1]?.label}
+                    nextLabel={upcoming && upcoming.section !== selectedSection && upcoming.label !== upcoming.sectionLabel
+                      ? upcoming.sectionLabel + ' · ' + upcoming.label : upcoming?.label}
+                    sectionKey={selectedSection + '.' + selectedComponent}
                     preparation={writingWorkspace && (!fixedSection || selectedComponent === 'researchQuestions' || currentNeeds.length > 0) ? (
                       <div className="space-y-4">
-                      <ChapterSupportingMaterial key={projectId} workspace={writingWorkspace} sectionId={selectedComponent} disabled={isSaving || isGenerating} onChange={updateStudyWorkspace} onReading={setReadingSupport} />
                       {(currentNeeds.length > 0 || ['studyDesign', 'sampleSize', 'samplingMethod', 'specificObjectives', 'researchQuestions'].includes(selectedComponent)) && <Accordion key={`${selectedSection}-${selectedComponent}`} type="single" collapsible value={preparationExpanded || currentNeeds.length > 0 ? 'prepare' : ''} onValueChange={value => setPreparationExpanded(value === 'prepare')}>
                         <AccordionItem value="prepare" className="border-y">
                           <AccordionTrigger className="min-h-12 text-left">{['specificObjectives', 'researchQuestions'].includes(selectedComponent) ? 'Number of objectives' : 'Your methodology decisions'}{currentNeeds.length ? ` · ${currentNeeds.length} needed` : ''}</AccordionTrigger>
@@ -2879,11 +2982,9 @@ const ProjectEdit = () => {
                     ) : undefined}
                     improveWithAI={isCurrentComponentAutoFilled ? () => toast.info('This page is prefilled from your profile and the DOCX template.') : handleImproveWithAI}
                     label={selectedComponentMeta?.label || ''}
-                    description={
-                      isCurrentComponentAutoFilled
-                        ? `${selectedComponentMeta?.description || ''} This page is mostly auto-filled from the title, profile, school, HTIN, and signature placeholders.`
-                        : selectedComponentMeta?.description || ''
-                    }
+                    description={currentStep?.deferred
+                      ? 'You can return after ' + getDeferredPageMilestone(selectedComponent) + '. ' + guide.purpose
+                      : isCurrentComponentAutoFilled ? 'Prefilled from your project and profile. ' + guide.purpose : guide.purpose}
                     currentValue={selectedContent}
                     allowAI={!isCurrentComponentAutoFilled}
                     aiActions={
@@ -2912,11 +3013,30 @@ const ProjectEdit = () => {
                               { id: 'uhpab', label: 'Check UHPAB' }
                             ]
                     }
-                    stepLabel={
-                      currentStep
-                        ? `Step ${currentStepIndex + 1} of ${workflowSteps.length}`
-                        : undefined
-                    }
+                    guidance={<>
+                      <SectionExplanation key={selectedSection + "." + selectedComponent} guide={guide} />
+                      {projectData?.type === 'report' && ['chapter4','chapter5'].includes(selectedSection) && <ReportTrace
+                        key={projectId}
+                        chapters={isEditing ? {...formData.chapters, [selectedSection]: {...formData.chapters[selectedSection], [selectedComponent]: temporaryContent}} : formData.chapters}
+                        section={selectedSection} component={selectedComponent}
+                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft || pendingEvidence}
+                        onNavigate={(section, component) => void selectComponent(section, component)}
+                      />}
+                      {selectedSection === 'chapter2' && <LiteratureNotes
+                        key={projectId}
+                        objectives={reviewObjectives(formData.chapters)}
+                        sources={sourceItems}
+                        groups={Array.isArray(formData.chapters._literatureNotes) ? formData.chapters._literatureNotes : []}
+                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
+                        onChange={(groups: ReviewGroup[]) => setFormData(previous => ({
+                          ...previous, chapters: {...previous.chapters, _literatureNotes: groups}
+                        }))}
+                        onSources={() => changeEditorArea('sources')}
+                        onObjectives={() => void selectComponent('chapter1','specificObjectives')}
+                      />}
+                    </>}
+                    supportingMaterial={writingWorkspace && (!fixedSection || selectedComponent === "researchQuestions" || currentNeeds.length > 0) ? <ChapterSupportingMaterial key={projectId} workspace={writingWorkspace} sectionId={selectedComponent} disabled={isSaving || isGenerating} onChange={updateStudyWorkspace} onReading={setReadingSupport} /> : null}
+                    savedReview={selectedContent?.trim() ? <Button variant="outline" size="sm" className="gap-2" disabled={pendingChanges || pendingEvidence || isEditing || isSaving || isGenerating || toolsBusy || !!pendingDraft || !selectedContent?.trim()} title={pendingChanges || isEditing ? 'Save this section first' : 'Review wording from the saved section'} onClick={() => navigate(`/content-improvement?${new URLSearchParams({ project: projectId!, section: selectedSection, component: selectedComponent })}`)}><Pencil size={16} />Review saved wording</Button> : null}
                     canPrevious={canPreviousStep}
                     canNext={canNextStep}
                     onPrevious={() => goToWorkflowStep(currentStepIndex - 1)}
@@ -2924,14 +3044,21 @@ const ProjectEdit = () => {
                     onSaveAndNext={handleSaveAndNext}
                     isAutoFilled={isCurrentComponentAutoFilled}
                     isDeferredFinalPage={!!currentStep?.deferred}
-                    onInsertCitation={fixedSection || isCurrentComponentAutoFilled ? undefined : handleInsertCitation}
+                    allowCitation={!fixedSection && !isCurrentComponentAutoFilled && guide.citationPolicy !== 'none'}
                     pageMeta={pageMeta}
-                  />
+                  /></>
                 )}
               </div>
             </section>
           </div>
         </div>
+        {sourcesView && <WorkspaceActionDock title={isSaving ? 'Saving project' : pendingChanges || pendingEvidence ? 'Unsaved project changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}
+          description={hasUnaddedReference ? 'Your reference entry has not been added to the project yet.' : hasUnaddedSource ? 'Your source and current writing will be saved together.' : 'Keep writing, sources and references in this project.'}
+          primaryAction={{ label: isSaving ? 'Saving...' : hasUnaddedReference ? 'Finish reference' : hasUnaddedSource ? 'Save source and project' : 'Save project', icon: <Save size={16} />, onClick: handleSave,
+            disabled: isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft || (!pendingChanges && !pendingEvidence) }}
+          secondaryActions={[{ label: sourcesView ? 'Return to writing' : 'Project sources', icon: <Library size={16} />,
+            disabled: isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft,
+            onClick: () => changeEditorArea('write') }]}/>}
       </WorkspacePage>
     </DashboardLayout>
   );

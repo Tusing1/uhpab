@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Lightbulb } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox'; // use shadcn checkbox
+import { parseResearchTopic, ResearchFormulationError } from '@/lib/researchFormulation';
 
 interface TopicAssessmentProps {
   initialTopic: string;
@@ -19,6 +17,7 @@ export interface TopicAssessmentResult {
   topic: string;
   isValid: boolean;
   score: number;
+  assessmentType?: 'finer-self-check';
   feedback: string[];
   variables: {
     iv: string;
@@ -33,16 +32,13 @@ export interface TopicAssessmentResult {
 }
 
 const IV_SUGGESTIONS = [
-  "Factors affecting",
-  "Factors contributing",
-  "Knowledge, Attitude and Practices",
-  "Barriers to",
-  "Risk factors for",
-  "Assessment of",
-  "Practices regarding",
-  "Determinants of",
-  "Prevalence of",
-  "Utilization of"
+  "Socio-demographic factors",
+  "Psychosocial factors",
+  "Socio-economic factors",
+  "Behavioural factors",
+  "Patient-related factors",
+  "Health facility-related factors",
+  "Environmental factors"
 ];
 
 const DV_SUGGESTIONS = [
@@ -77,49 +73,61 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
   onSaveAssessment,
   onCancel
 }) => {
+  const [startingVariables] = useState(() => {
+    let derived: Partial<TopicAssessmentResult['variables']> = {};
+    try {
+      const parsed = parseResearchTopic(initialTopic);
+      derived = {
+        dv: parsed.approach === 'prevalenceFactors' || parsed.approach === 'prevalence'
+          ? `prevalence of ${parsed.issue}` : parsed.issue,
+        population: parsed.population,
+        location: parsed.setting
+      };
+    } catch (error) {
+      if (!(error instanceof ResearchFormulationError)) throw error;
+    }
+    // Saved values take precedence; the title cannot establish a factor category.
+    return { ...derived, ...initialVariables };
+  });
   const [topic, setTopic] = useState(initialTopic);
   const [independentVariable, setIndependentVariable] = useState(() =>
-    pickInitialSelectValue(initialVariables?.iv, IV_SUGGESTIONS)
+    pickInitialSelectValue(startingVariables.iv, IV_SUGGESTIONS)
   );
   const [customIV, setCustomIV] = useState(() =>
-    initialVariables?.iv && !IV_SUGGESTIONS.includes(initialVariables.iv) ? initialVariables.iv : ''
+    startingVariables.iv && !IV_SUGGESTIONS.includes(startingVariables.iv) ? startingVariables.iv : ''
   );
   const [dependentVariable, setDependentVariable] = useState(() =>
-    pickInitialSelectValue(initialVariables?.dv, DV_SUGGESTIONS)
+    pickInitialSelectValue(startingVariables.dv, DV_SUGGESTIONS)
   );
   const [customDV, setCustomDV] = useState(() =>
-    initialVariables?.dv && !DV_SUGGESTIONS.includes(initialVariables.dv) ? initialVariables.dv : ''
+    startingVariables.dv && !DV_SUGGESTIONS.includes(startingVariables.dv) ? startingVariables.dv : ''
   );
   const [targetPopulation, setTargetPopulation] = useState(() =>
-    pickInitialSelectValue(initialVariables?.population, POPULATION_SUGGESTIONS)
+    pickInitialSelectValue(startingVariables.population, POPULATION_SUGGESTIONS)
   );
   const [customPopulation, setCustomPopulation] = useState(() =>
-    initialVariables?.population && !POPULATION_SUGGESTIONS.includes(initialVariables.population) ? initialVariables.population : ''
+    startingVariables.population && !POPULATION_SUGGESTIONS.includes(startingVariables.population) ? startingVariables.population : ''
   );
   const [studyArea, setStudyArea] = useState(() =>
-    pickInitialSelectValue(initialVariables?.location, LOCATION_SUGGESTIONS)
+    pickInitialSelectValue(startingVariables.location, LOCATION_SUGGESTIONS)
   );
   const [customStudyArea, setCustomStudyArea] = useState(() =>
-    initialVariables?.location && !LOCATION_SUGGESTIONS.includes(initialVariables.location) ? initialVariables.location : ''
+    startingVariables.location && !LOCATION_SUGGESTIONS.includes(startingVariables.location) ? startingVariables.location : ''
   );
 
-  // FINER checkboxes, now visible and editable (default all true)
   const [finerChecks, setFinerChecks] = useState({
-    feasibility: true,
-    interest: true,
-    novelty: true,
-    ethical: true,
-    relevance: true
+    feasibility: false,
+    interest: false,
+    novelty: false,
+    ethical: false,
+    relevance: false
   });
 
   // Validation
   const isFormValid = () => {
     return (
       topic.trim() !== '' &&
-      (independentVariable !== '' || customIV.trim() !== '') &&
-      (dependentVariable !== '' || customDV.trim() !== '') &&
-      (targetPopulation !== '' || customPopulation.trim() !== '') &&
-      (studyArea !== '' || customStudyArea.trim() !== '')
+      Object.values(variables).every(value => value.trim() !== '')
     );
   };
 
@@ -132,6 +140,7 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
   };
 
   const assessTopic = () => {
+    if (!isFormValid()) return;
     // Score for FINER is number of checked boxes
     const finerScore = Object.values(finerChecks).filter(Boolean).length;
     const feedback: string[] = [];
@@ -149,31 +158,32 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
     };
     if (finerScore === 5) {
       recommendation = {
-        text: "Ready to proceed! Your topic meets all FINER criteria.",
+        text: "All five criteria are self-reported as considered. Supervisor and ethics review may still be required.",
         type: "good"
       };
     } else if (finerScore >= 3) {
       recommendation = {
-        text: "Proceed with caution. Some FINER criteria need more attention.",
+        text: "Some FINER criteria remain unreviewed in this self-check.",
         type: "caution"
       };
     } else if (finerScore >= 1) {
       recommendation = {
-        text: "Major improvement needed. Most FINER boxes are unchecked.",
+        text: "Most FINER criteria remain unreviewed in this self-check.",
         type: "reconsider"
       };
     } else {
       recommendation = {
-        text: "STOP: Please review and refine your topic to meet FINER standards.",
-        type: "stop"
+        text: "No FINER criteria have been checked. You can keep this as a draft.",
+        type: "caution"
       };
     }
 
     // Provide result
     const result: TopicAssessmentResult = {
       topic,
-      isValid: finerScore === 5,
+      isValid: isFormValid(),
       score: finerScore,
+      assessmentType: 'finer-self-check',
       feedback,
       variables,
       recommendation
@@ -187,7 +197,7 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">Research Topic Assessment</h2>
         <p className="text-muted-foreground">
-          Evaluate your research topic using the FINER criteria to ensure it meets UHPAB standards.
+          FINER self-check. This is not topic validation or ethics approval.
         </p>
       </div>
       <div className="space-y-4">
@@ -200,7 +210,7 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
             className="mt-1"
           />
           <p className="text-xs text-muted-foreground text-right mt-1">
-            {topic.trim().split(/\s+/).filter(Boolean).length}/20 words
+            {topic.trim().split(/\s+/).filter(Boolean).length} words
           </p>
         </div>
         <div>
@@ -327,13 +337,13 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
         </div>
         {/* FINER CHECKBOXES */}
         <div className="mt-8">
-          <h4 className="font-medium mb-2">FINER Criteria (check all that apply):</h4>
+          <h4 className="font-medium mb-2">FINER self-check: {Object.values(finerChecks).filter(Boolean).length}/5</h4>
           <div className="flex flex-wrap gap-4">
             {[
               { key: "feasibility", label: "Feasibility" },
               { key: "interest", label: "Interest" },
               { key: "novelty", label: "Novelty" },
-              { key: "ethical", label: "Ethical" },
+              { key: "ethical", label: "Ethical considerations reviewed" },
               { key: "relevance", label: "Relevance" }
             ].map(c => (
               <div className="flex items-center gap-2" key={c.key}>
@@ -341,7 +351,7 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
                   checked={finerChecks[c.key as keyof typeof finerChecks]}
                   onCheckedChange={checked => setFinerChecks(fs => ({
                     ...fs,
-                    [c.key]: !!checked
+                    [c.key]: checked === true
                   }))}
                   id={c.key}
                 />
@@ -352,11 +362,11 @@ export const TopicAssessment: React.FC<TopicAssessmentProps> = ({
         </div>
       </div>
       <div className="flex gap-3 justify-end">
-        <Button variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={assessTopic} disabled={!isFormValid()}>
-          Assess Topic
+        <Button type="button" onClick={assessTopic} disabled={!isFormValid()}>
+          Save Self-check
         </Button>
       </div>
     </div>

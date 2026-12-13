@@ -1,5 +1,10 @@
+import { projectSectionSourceSchema, type ProjectSectionSource } from './projectCorrection';
+import { writingSourceContextSchema, type WritingSourceContext } from './writingSourceContext';
+
 export type ReviewToolHandoff = {
-  sourceTool: "document-analysis" | "content-improvement" | "plagiarism-checker" | "humanizer";
+  sourceTool: "document-analysis" | "content-improvement" | "plagiarism-checker" | "humanizer" | "project-editor";
+  ownerId?: string;
+  projectSection?: ProjectSectionSource;
   fileName?: string;
   documentType?: string;
   section?: string;
@@ -7,15 +12,17 @@ export type ReviewToolHandoff = {
   issueLabel?: string;
   pageNumber?: number | null;
   createdAt?: string;
+  sourceMatch?: WritingSourceContext;
 };
 
 const HANDOFF_STORAGE_KEY = "uhpab-review-tool-handoff";
 
 export const toolHandoffLabels: Record<ReviewToolHandoff["sourceTool"], string> = {
-  "document-analysis": "Document Analysis",
-  "content-improvement": "Content Improvement",
-  "plagiarism-checker": "Plagiarism Checker",
-  humanizer: "Human Review",
+  "document-analysis": "Document analysis",
+  "content-improvement": "Writing improvement",
+  "plagiarism-checker": "Source-use review",
+  humanizer: "Wording review",
+  'project-editor': 'Saved manuscript',
 };
 
 export const toolHandoffRoutes: Record<ReviewToolHandoff["sourceTool"], string> = {
@@ -23,6 +30,7 @@ export const toolHandoffRoutes: Record<ReviewToolHandoff["sourceTool"], string> 
   "content-improvement": "/content-improvement",
   "plagiarism-checker": "/plagiarism-checker",
   humanizer: "/humanizer",
+  'project-editor': '/projects',
 };
 
 export const isReviewToolHandoff = (value: unknown): value is ReviewToolHandoff => {
@@ -32,8 +40,11 @@ export const isReviewToolHandoff = (value: unknown): value is ReviewToolHandoff 
     candidate.sourceTool === "document-analysis" ||
     candidate.sourceTool === "content-improvement" ||
     candidate.sourceTool === "plagiarism-checker" ||
-    candidate.sourceTool === "humanizer"
-  ) && typeof candidate.selectedText === "string";
+    candidate.sourceTool === "humanizer" || candidate.sourceTool === 'project-editor'
+  ) && typeof candidate.selectedText === "string" && candidate.selectedText.length <= 1000000
+    && (candidate.ownerId === undefined || typeof candidate.ownerId === 'string')
+    && (!candidate.projectSection || projectSectionSourceSchema.safeParse(candidate.projectSection).success)
+    && (candidate.sourceMatch === undefined || candidate.sourceTool === 'plagiarism-checker' && writingSourceContextSchema.safeParse(candidate.sourceMatch).success);
 };
 
 export const getToolHandoffLabel = (sourceTool: ReviewToolHandoff["sourceTool"]) =>
@@ -42,30 +53,30 @@ export const getToolHandoffLabel = (sourceTool: ReviewToolHandoff["sourceTool"])
 export const getToolHandoffRoute = (sourceTool: ReviewToolHandoff["sourceTool"]) =>
   toolHandoffRoutes[sourceTool];
 
-export const saveToolHandoff = (handoff: ReviewToolHandoff) => {
+export const saveToolHandoff = (handoff: ReviewToolHandoff, ownerId = handoff.ownerId) => {
+  if (!ownerId || !isReviewToolHandoff(handoff) || (handoff.ownerId && handoff.ownerId !== ownerId) || (handoff.projectSection && handoff.projectSection.ownerId !== ownerId)) return false;
   const payload: ReviewToolHandoff = {
     ...handoff,
+    ownerId,
     createdAt: new Date().toISOString(),
   };
 
-  window.localStorage.setItem(HANDOFF_STORAGE_KEY, JSON.stringify(payload));
+  try { window.localStorage.setItem(`${HANDOFF_STORAGE_KEY}:${ownerId}`, JSON.stringify(payload)); return true; } catch { return false; }
 };
 
-export const loadToolHandoff = (): ReviewToolHandoff | null => {
-  const raw = window.localStorage.getItem(HANDOFF_STORAGE_KEY);
-  if (!raw) return null;
-
+export const loadToolHandoff = (ownerId?: string): ReviewToolHandoff | null => {
+  if (!ownerId) return null;
   try {
+    const raw = window.localStorage.getItem(`${HANDOFF_STORAGE_KEY}:${ownerId}`);
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (isReviewToolHandoff(parsed)) return parsed;
-    window.localStorage.removeItem(HANDOFF_STORAGE_KEY);
+    if (isReviewToolHandoff(parsed) && parsed.ownerId === ownerId) return parsed;
     return null;
   } catch {
-    window.localStorage.removeItem(HANDOFF_STORAGE_KEY);
     return null;
   }
 };
 
-export const clearToolHandoff = () => {
-  window.localStorage.removeItem(HANDOFF_STORAGE_KEY);
+export const clearToolHandoff = (ownerId?: string) => {
+  try { if (ownerId) window.localStorage.removeItem(`${HANDOFF_STORAGE_KEY}:${ownerId}`); } catch { /* Route state still works when storage is unavailable. */ }
 };

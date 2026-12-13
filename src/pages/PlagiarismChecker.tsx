@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/WorkspacePage";
@@ -11,16 +11,18 @@ import {
   WorkspaceMetric,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
+  WorkspaceTextField,
 } from "@/components/workspace/WorkspaceWorkflow";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { OperationProgress } from "@/components/ui/operation-progress";
-import { Textarea } from "@/components/ui/textarea";
+import { SourceComparisonPanel } from "@/components/originality/SourceComparisonPanel";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { runtimeConfig, isSupabaseConfigured } from '@/lib/runtimeConfig';
+import { isSavedWritingToolLink } from '@/lib/projectWorkspaceNavigation';
 import {
   buildMarkedPlagiarismReport,
   downloadPlagiarismPdf,
@@ -31,6 +33,7 @@ import {
   type PlagiarismReport,
 } from "@/lib/researchTextMarkers";
 import { extractDocumentText, type ExtractedDocumentText } from "@/lib/documentTextExtraction";
+import { pdfFlowSummary, PDF_FLOW_NOTICE } from '@/lib/pdfReadingFlow';
 import {
   getToolHandoffLabel,
   getToolHandoffRoute,
@@ -103,7 +106,7 @@ const getRouteToolResultRecordId = (state: unknown) => {
   return typeof candidate.toolResultRecordId === "string" ? candidate.toolResultRecordId : null;
 };
 
-const PlagiarismChecker = () => {
+const PlagiarismCheckerLegacy = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -111,15 +114,28 @@ const PlagiarismChecker = () => {
   const [fileName, setFileName] = useState("");
   const [isChecking, setIsChecking] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [readStage, setReadStage] = useState('Reading document');
+  const extractionAttempt = useRef<AbortController | null>(null);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanStage, setScanStage] = useState("Preparing document text");
   const [report, setReport] = useState<PlagiarismReport | null>(null);
   const [extractedDocument, setExtractedDocument] = useState<ExtractedDocumentText | null>(null);
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [handoff, setHandoff] = useState<ReviewToolHandoff | null>(null);
   const [recentResults, setRecentResults] = useState<StoredToolResultRecord<"plagiarism-checker">[]>([]);
   const [resultReused, setResultReused] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [saveWarning, setSaveWarning] = useState(false);
+  const [reviewMode, setReviewMode] = useState('sources');
+  const busy = isChecking || isExtracting;
 
   const userId = user?.id || "guest";
+  const extractionOwner = useRef(userId);
+  extractionOwner.current = userId;
+  useEffect(() => {
+    setIsExtracting(false);
+    return () => { extractionAttempt.current?.abort(); extractionAttempt.current = null; };
+  }, [userId]);
   const highAttention = useMemo(() => report?.passages.filter((passage) => passage.tone === "high") ?? [], [report]);
   const moderateAttention = useMemo(() => report?.passages.filter((passage) => passage.tone === "moderate") ?? [], [report]);
   const handoffSourceLabel = handoff ? getToolHandoffLabel(handoff.sourceTool) : null;
@@ -136,12 +152,13 @@ const PlagiarismChecker = () => {
 
   useEffect(() => {
     if (routeToolResultRecordId) return;
-    const routeState = isReviewToolHandoff(location.state) ? location.state : null;
-    const incoming = routeState ?? loadToolHandoff();
+    const routeState = isReviewToolHandoff(location.state) && location.state.ownerId === userId ? location.state : null;
+    const incoming = routeState ?? loadToolHandoff(userId);
     if (!incoming?.selectedText) return;
 
-    if (routeState) saveToolHandoff(routeState);
+    if (routeState) saveToolHandoff(routeState, userId);
     setHandoff(incoming);
+    setOriginalFile(null);
     setDocumentText(incoming.selectedText);
     setFileName(incoming.fileName || "handoff-text.txt");
     setExtractedDocument({
@@ -161,40 +178,53 @@ const PlagiarismChecker = () => {
     });
     setReport(null);
     setResultReused(false);
-  }, [location.state, routeToolResultRecordId]);
+  }, [location.state, routeToolResultRecordId, userId]);
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    setFileName(file.name);
-    setReport(null);
-    setExtractedDocument(null);
-    setHandoff(null);
-    setResultReused(false);
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file || busy) return;
+    const controller = new AbortController();
+    extractionAttempt.current = controller;
+    const current = () => extractionAttempt.current === controller && extractionOwner.current === userId;
     setIsExtracting(true);
+    setReadStage('Reading document');
+    setUploadError("");
 
     try {
-      const extracted = await extractDocumentText(file);
+      const extracted = await extractDocumentText(file, { pdfFlowBoundaries: true, signal: controller.signal, onProgress: stage => { if (current()) setReadStage(stage); } });
+      if (!current() || controller.signal.aborted) return;
       setDocumentText(extracted.text);
       setExtractedDocument(extracted);
+      setOriginalFile(file);
+      setFileName(file.name);
+      setReport(null);
+      setHandoff(null);
+      setResultReused(false);
+      setSaveWarning(false);
       toast.success(`Extracted ${extracted.wordCount.toLocaleString()} words from ${file.name}`);
     } catch (error) {
+      if (!current()) return;
+      if (controller.signal.aborted) { toast.info('Document reading cancelled', { description: 'Your current text and review have been kept.' }); return; }
       console.error("Failed to extract document text:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to extract document text");
-      setDocumentText("");
+      const message = error instanceof Error ? error.message : "Failed to extract document text";
+      setUploadError(message);
+      toast.error("Document not opened", { description: "Your current text and review have been kept." });
     } finally {
-      setIsExtracting(false);
+      input.value = "";
+      if (current()) { extractionAttempt.current = null; setIsExtracting(false); }
     }
   };
 
   const handleCheck = async () => {
+    if (busy) return;
     if (!documentText.trim()) {
       toast.error("Paste text or upload a text-based document first");
       return;
     }
 
     setIsChecking(true);
+    setSaveWarning(false);
     setReport(null);
     setResultReused(false);
     setScanProgress(8);
@@ -265,6 +295,7 @@ const PlagiarismChecker = () => {
       setReport(markedReport);
       setScanProgress(100);
       setScanStage("Originality report ready");
+      setSaveWarning(true);
       toast.error("Local history was unavailable, so a fresh report was created");
     } finally {
       setIsChecking(false);
@@ -272,6 +303,10 @@ const PlagiarismChecker = () => {
   };
 
   const loadDemo = () => {
+    if (busy) return;
+    setUploadError("");
+    setSaveWarning(false);
+    setOriginalFile(null);
     setDocumentText(demoText);
     setFileName("demo-research-extract.txt");
     setHandoff(null);
@@ -301,6 +336,8 @@ const PlagiarismChecker = () => {
   ): ReviewToolHandoff => {
     return {
       sourceTool: "plagiarism-checker",
+      ownerId: userId,
+      projectSection: baseHandoff?.projectSection,
       fileName: baseFileName || "flagged-passage.txt",
       documentType: baseHandoff?.documentType,
       section: baseHandoff?.section ? `${baseHandoff.section} - ${passage.location}` : passage.location,
@@ -312,17 +349,20 @@ const PlagiarismChecker = () => {
 
   const improveFlaggedPassage = (passage: PlagiarismReport["passages"][number]) => {
     const handoffPayload = buildImprovementHandoff(passage, fileName || "flagged-passage.txt", handoff);
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/content-improvement", { state: handoffPayload });
   };
 
   const humanReviewFlaggedPassage = (passage: PlagiarismReport["passages"][number]) => {
     const handoffPayload = buildImprovementHandoff(passage, fileName || "flagged-passage.txt", handoff);
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/humanizer", { state: handoffPayload });
   };
 
-  const loadSavedOriginalityCheck = (record: StoredToolResultRecord<"plagiarism-checker">) => {
+  const loadSavedOriginalityCheck = React.useCallback((record: StoredToolResultRecord<"plagiarism-checker">) => {
+    setUploadError("");
+    setSaveWarning(false);
+    setOriginalFile(null);
     const inputText = record.inputText || record.inputPreview;
     setDocumentText(inputText);
     setFileName(record.fileName || "saved-originality-check.txt");
@@ -346,7 +386,7 @@ const PlagiarismChecker = () => {
       ],
     });
     toast.success("Saved originality report opened");
-  };
+  }, []);
 
   useEffect(() => {
     if (!routeToolResultRecordId) return;
@@ -362,7 +402,7 @@ const PlagiarismChecker = () => {
     return () => {
       cancelled = true;
     };
-  }, [routeToolResultRecordId, userId]);
+  }, [routeToolResultRecordId, userId, loadSavedOriginalityCheck]);
 
   const improveSavedOriginalityFlag = (record: StoredToolResultRecord<"plagiarism-checker">) => {
     const passage = normaliseLocalReview(record.result).passages.find((item) => item.tone !== "common" && item.tone !== "neutral");
@@ -376,7 +416,7 @@ const PlagiarismChecker = () => {
       record.fileName || "saved-originality-flag.txt",
       record.sourceContext
     );
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/content-improvement", { state: handoffPayload });
   };
 
@@ -392,7 +432,7 @@ const PlagiarismChecker = () => {
       record.fileName || "saved-originality-flag.txt",
       record.sourceContext
     );
-    saveToolHandoff(handoffPayload);
+    saveToolHandoff(handoffPayload, userId);
     navigate("/humanizer", { state: handoffPayload });
   };
 
@@ -403,11 +443,11 @@ const PlagiarismChecker = () => {
           eyebrow="Originality review"
           tone="danger"
           icon={<ShieldCheck size={14} />}
-          title="Highlight what matters, ignore ordinary research wording"
-          description="Review a sample of wording and citation cues before checking your sources independently."
+          title="Check source use"
+          description="Compare supplied sources or review wording and citation cues."
           actions={
             <>
-              <Button onClick={loadDemo} variant="outline" className="gap-2 bg-white/80">
+              <Button onClick={loadDemo} disabled={busy} variant="outline" className="gap-2 bg-card">
                 <Highlighter size={16} />
                 Load demo text
               </Button>
@@ -419,8 +459,9 @@ const PlagiarismChecker = () => {
               </Button>
             </>
           }
-          aside={
+          aside={(reviewMode === 'wording' || handoff) ?
             <>
+            {reviewMode === 'wording' && <>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success-muted text-success shadow-sm">
                 <ShieldCheck size={22} />
@@ -437,6 +478,7 @@ const PlagiarismChecker = () => {
                 </div>
               ))}
             </div>
+            </>}
             {handoff && (
               <div className="mt-5 rounded-lg border bg-muted/40 p-4">
                 <p className="text-sm font-semibold">Current source</p>
@@ -445,12 +487,12 @@ const PlagiarismChecker = () => {
                   {handoff.issueLabel ? ` for ${handoff.issueLabel}` : ""}.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {handoff.fileName && <Badge variant="outline" className="max-w-full truncate bg-white">{handoff.fileName}</Badge>}
-                  {handoff.documentType && <Badge variant="outline" className="bg-white">{handoff.documentType}</Badge>}
-                  {handoff.section && <Badge variant="outline" className="max-w-full truncate bg-white">{handoff.section}</Badge>}
+                  {handoff.fileName && <Badge variant="outline" className="max-w-full truncate bg-card">{handoff.fileName}</Badge>}
+                  {handoff.documentType && <Badge variant="outline" className="bg-card">{handoff.documentType}</Badge>}
+                  {handoff.section && <Badge variant="outline" className="max-w-full truncate bg-card">{handoff.section}</Badge>}
                 </div>
                 {handoff.sourceTool !== "plagiarism-checker" && (
-                  <Button asChild variant="outline" size="sm" className="mt-4 gap-2 bg-white">
+                  <Button asChild variant="outline" size="sm" className="mt-4 gap-2 bg-card">
                     <Link to={getToolHandoffRoute(handoff.sourceTool)} state={handoff}>
                       Return to {handoffSourceLabel}
                       <ArrowRight size={14} />
@@ -459,18 +501,23 @@ const PlagiarismChecker = () => {
                 )}
               </div>
             )}
-            </>
+            </> : undefined
           }
         >
           <div className="mt-4 grid gap-2 text-sm leading-6 text-muted-foreground">
-            <p>{localReviewScope}</p>
+            <p>{reviewMode === 'wording' ? localReviewScope : 'Compare readable text with source files you supply. Internet and publication databases are not searched.'}</p>
             <p className="rounded-lg border bg-muted/40 px-3 py-2 text-foreground/75">
-              Standard chapter-opening lists and other expected research structure are excluded from review attention.
+              {reviewMode === 'wording' ? 'Recognised research structure is excluded from wording-review attention.' : 'Only matching words in the supplied source text contribute to similarity. Exclusion settings are shown with the result.'}
             </p>
           </div>
         </WorkspacePageHeader>
 
-        <section className="mt-8 grid gap-5 lg:grid-cols-[0.88fr_1.12fr]">
+        <div role="group" aria-label="Review type" className="mt-5 grid w-full max-w-md grid-cols-2 gap-1 rounded-md bg-muted p-1">
+          <Button type="button" variant={reviewMode === 'sources' ? 'secondary' : 'ghost'} aria-pressed={reviewMode === 'sources'} className="min-h-10 whitespace-normal" onClick={() => setReviewMode('sources')}>Source comparison</Button>
+          <Button type="button" variant={reviewMode === 'wording' ? 'secondary' : 'ghost'} aria-pressed={reviewMode === 'wording'} className="min-h-10 whitespace-normal" onClick={() => setReviewMode('wording')}>Wording review</Button>
+        </div>
+
+        <section className="mt-8 grid items-start gap-5 lg:grid-cols-[0.88fr_1.12fr]">
           <Card className="study-card animate-fade-up rounded-lg p-6 [animation-delay:120ms]">
             <WorkspaceSectionHeader
               title="1. Add text to scan"
@@ -486,22 +533,21 @@ const PlagiarismChecker = () => {
                 description="The extracted text will be placed in the scanning area below."
                 accept=".txt,.docx,.pdf"
                 fileName={fileName}
+                errorId={uploadError ? 'plagiarism-file-error' : undefined}
                 disabled={isChecking || isExtracting}
                 onChange={handleFileUpload}
               />
 
               {isExtracting && (
-                <div className="rounded-lg border bg-sky-50 p-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-sky-950">
-                    <Loader2 size={16} className="animate-spin" />
-                    Extracting text from uploaded document...
-                  </div>
-                  <p className="mt-1 text-xs text-sky-900/75">Long PDFs may take a few seconds.</p>
+                <div className="space-y-2">
+                  <WorkspaceStatusNote tone="info" icon={<Loader2 className="h-4 w-4 animate-spin" />} title={readStage} description="Your current text stays in place until the file is ready." />
+                  <Button type="button" variant="outline" onClick={() => extractionAttempt.current?.abort()}>Cancel reading</Button>
                 </div>
               )}
+              {uploadError && <WorkspaceStatusNote id="plagiarism-file-error" tone="danger" title="Document not opened" description={<>{uploadError} Your current text and review have been kept. Choose another file or continue with your text.</>} />}
 
               {extractedDocument && (
-                <div className="grid gap-2 rounded-lg border bg-white/75 p-3 text-sm sm:grid-cols-3">
+                <div className="grid gap-2 rounded-lg border bg-card p-3 text-sm sm:grid-cols-3">
                   <div>
                     <p className="text-xs text-muted-foreground">Type</p>
                     <p className="font-semibold uppercase">{extractedDocument.sourceType}</p>
@@ -517,23 +563,44 @@ const PlagiarismChecker = () => {
                 </div>
               )}
 
-              <div className="grid gap-2">
-                <Label htmlFor="document-text">Document text</Label>
-                <Textarea
+              {extractedDocument?.coverage && (
+                <WorkspaceStatusNote
+                  tone={extractedDocument.coverage.completeTextLayer ? "info" : "warning"}
+                  title={`Readable PDF text: ${extractedDocument.coverage.textPages} of ${extractedDocument.coverage.totalPages} pages`}
+                  description={<>
+                    {extractedDocument.coverage.noReadableTextPages.length > 0 && <p>
+                      No readable text on pages {extractedDocument.coverage.noReadableTextPages.join(", ")}. These pages are not checked.
+                    </p>}
+                    {extractedDocument.coverage.failedPages.length > 0 && <p>
+                      Pages {extractedDocument.coverage.failedPages.join(", ")} could not be read and are not checked.
+                    </p>}
+                    <p>Embedded text only. Text within images is not checked; OCR has not been run.</p>
+                  </>}
+                />
+              )}
+              {!!extractedDocument?.pdfPages && pdfFlowSummary(extractedDocument.pdfPages)?.flaggedPages.length > 0 && <WorkspaceStatusNote tone="warning" title="PDF reading order needs review"
+                description={<>Pages {pdfFlowSummary(extractedDocument.pdfPages)!.flaggedPages.map(page => page.pageNumber).join(', ')}. {PDF_FLOW_NOTICE}</>} />}
+
+                <WorkspaceTextField
                   id="document-text"
+                  label="Text to review"
                   value={documentText}
                   onChange={(event) => {
                     setDocumentText(event.target.value);
                     setReport(null);
                     setResultReused(false);
+                    setExtractedDocument(null);
+                    setOriginalFile(null);
+                    setFileName('Edited manuscript text');
+                    setHandoff(null);
+                    setUploadError("");
                   }}
                   placeholder="Paste your research text here..."
-                  className="min-h-[420px] resize-y bg-white/85 text-sm leading-7 lg:min-h-[560px]"
+                  className="min-h-[420px] lg:min-h-[560px]"
                   disabled={isChecking || isExtracting}
                 />
-              </div>
 
-              <Button onClick={handleCheck} disabled={isChecking || isExtracting || !documentText.trim()} size="lg" className="w-full gap-2">
+              <Button hidden={reviewMode !== 'wording'} onClick={handleCheck} disabled={isChecking || isExtracting || !documentText.trim()} size="lg" className={reviewMode === 'wording' ? 'w-full gap-2' : 'hidden'}>
                 {isChecking ? (
                   <>
                     <Loader2 size={16} className="animate-spin" />
@@ -549,15 +616,21 @@ const PlagiarismChecker = () => {
             </div>
           </Card>
 
-          <Card className="study-card animate-fade-up rounded-lg p-6 [animation-delay:180ms]">
+          <Card hidden={reviewMode !== 'sources'} className={reviewMode === 'sources' ? 'study-card min-w-0 rounded-lg p-6' : 'hidden'}>
+            <SourceComparisonPanel text={documentText} fileName={fileName} extracted={extractedDocument} originalFile={originalFile} disabled={busy || reviewMode !== 'sources'} onRestore={input => {
+              setDocumentText(input.text); setFileName(input.fileName); setExtractedDocument(input.extracted); setOriginalFile(input.originalFile);
+              setHandoff(null); setReport(null); setResultReused(false); setUploadError(''); setSaveWarning(false);
+            }} />
+          </Card>
+          <Card hidden={reviewMode !== 'wording'} className={reviewMode === 'wording' ? 'study-card min-w-0 rounded-lg p-6' : 'hidden'}>
             <WorkspaceSectionHeader
-              title="2. Marked originality report"
+              title="2. Wording review report"
               description="A PDF-ready report with color-coded passages and actions."
               actions={report && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="w-fit gap-2 bg-white"
+                  className="w-fit gap-2 bg-card"
                   onClick={() => downloadPlagiarismPdf(report, fileName || "document-text", user?.name || user?.email)}
                 >
                   <Download size={15} />
@@ -586,14 +659,7 @@ const PlagiarismChecker = () => {
 
             {report && (
               <div className="space-y-5">
-                {resultReused && (
-                  <WorkspaceStatusNote
-                    tone="success"
-                    icon={<RotateCcw size={16} />}
-                    title="Saved originality report reused"
-                    description="The saved local wording review for this exact text was restored."
-                  />
-                )}
+                <WorkspaceStatusNote tone={saveWarning ? "warning" : "success"} title={saveWarning ? "Saved copy not confirmed" : resultReused ? "Saved review opened" : "Saved in this browser"} description={saveWarning ? "Your result is available here. Download a copy before leaving this page." : "This review is available in My research work on this device."} />
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <WorkspaceMetric label="Passages shown" value={report.passages.length} />
@@ -602,7 +668,7 @@ const PlagiarismChecker = () => {
                 </div>
                 <Alert><Info className="h-4 w-4" /><AlertTitle>Review scope</AlertTitle><AlertDescription>{localReviewScope} Passage numbers are not document page or paragraph numbers.</AlertDescription></Alert>
 
-                <div className="rounded-lg border bg-white/75 p-4">
+                <div className="rounded-lg border bg-card p-4">
                   <p className="mb-3 font-semibold">Review groups</p>
                   <div className="grid gap-3 md:grid-cols-2">
                     {report.matchGroups.map((group) => (
@@ -627,7 +693,7 @@ const PlagiarismChecker = () => {
                 </Alert>
 
                 {(highAttention.length > 0 || moderateAttention.length > 0) && (
-                  <div className="rounded-lg border bg-white/75 p-4">
+                  <div className="rounded-lg border bg-card p-4">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="h-5 w-5 text-amber-600" />
                       <p className="font-semibold">Priority review</p>
@@ -652,12 +718,12 @@ const PlagiarismChecker = () => {
                           <p className="mt-2 text-sm leading-6">{passage.text}</p>
                           <p className="mt-2 text-xs leading-5 opacity-80">{passage.reason}</p>
                         </div>
-                        <Badge variant="outline" className="shrink-0 bg-white">
+                        <Badge variant="outline" className="shrink-0 bg-card">
                           {passage.location}
                         </Badge>
                       </div>
                       {passage.tone !== "common" && passage.tone !== "neutral" && (
-                        <div className="mt-3 flex flex-col gap-3 rounded-md bg-white/70 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                        <div className="mt-3 flex flex-col gap-3 rounded-md bg-card p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                           <span>
                             <strong>Action:</strong> {passage.suggestion}
                           </span>
@@ -666,7 +732,7 @@ const PlagiarismChecker = () => {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="bg-white"
+                              className="bg-card"
                               onClick={() => humanReviewFlaggedPassage(passage)}
                             >
                               <Wand2 className="mr-1 h-3.5 w-3.5" />
@@ -676,7 +742,7 @@ const PlagiarismChecker = () => {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="bg-white"
+                              className="bg-card"
                               onClick={() => improveFlaggedPassage(passage)}
                             >
                               Improve flagged passage
@@ -701,7 +767,7 @@ const PlagiarismChecker = () => {
           </Card>
         </section>
 
-        <section className="mt-8">
+        <section hidden={reviewMode !== 'wording'} className={reviewMode === 'wording' ? 'mt-8' : 'hidden'}>
           <Card className="study-card rounded-lg p-6">
             <WorkspaceSectionHeader
               title="Recent originality checks"
@@ -734,8 +800,9 @@ const PlagiarismChecker = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="gap-2 bg-white"
+                        className="gap-2 bg-card"
                         onClick={() => loadSavedOriginalityCheck(record)}
+                        disabled={busy}
                       >
                         <RotateCcw size={14} />
                         Resume
@@ -744,7 +811,7 @@ const PlagiarismChecker = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="gap-2 bg-white"
+                        className="gap-2 bg-card"
                         onClick={() => downloadPlagiarismPdf(record.result, record.fileName || "saved-originality-check", user?.name || user?.email)}
                       >
                         <Download size={14} />
@@ -763,7 +830,7 @@ const PlagiarismChecker = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="gap-2 bg-white"
+                        className="gap-2 bg-card"
                         onClick={() => humanReviewSavedOriginalityFlag(record)}
                       >
                         <Wand2 size={14} />
@@ -778,12 +845,12 @@ const PlagiarismChecker = () => {
           </Card>
         </section>
 
-        {report && (
+        {report && !busy && reviewMode === 'wording' && (
           <WorkspaceActionDock
-            title="Originality report ready"
+            title="Source-use review ready"
             description={`${report.uncommonFlagCount} wording flag${report.uncommonFlagCount === 1 ? "" : "s"} in the passages shown.`}
             primaryAction={{
-              label: "Export originality PDF",
+              label: "Export review PDF",
               icon: <Download size={16} />,
               onClick: () => downloadPlagiarismPdf(report, fileName || "document-text", user?.name || user?.email),
             }}
@@ -794,4 +861,13 @@ const PlagiarismChecker = () => {
   );
 };
 
+const SavedSourceUseDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/SavedSourceUseDevelopment')) : null;
+const PlagiarismChecker = () => {
+  const location = useLocation(), { user } = useAuth();
+  if (isSavedWritingToolLink(location.search)) {
+    if (import.meta.env.DEV && runtimeConfig.projectReviewHistory && !isSupabaseConfigured && SavedSourceUseDevelopment) return <React.Suspense fallback={<p role="status">Opening saved source use...</p>}><SavedSourceUseDevelopment key={`${user?.id || 'none'}:${location.search}`}/></React.Suspense>;
+    return <DashboardLayout><WorkspacePage><WorkspaceEmptyState title="Saved source-use review unavailable" description="This link belongs to the private local preview. No current draft or unrelated pasted text has been substituted." actions={<Button asChild><Link to="/projects">Back to my research work</Link></Button>}/></WorkspacePage></DashboardLayout>;
+  }
+  return <PlagiarismCheckerLegacy key={user?.id || 'none'}/>;
+};
 export default PlagiarismChecker;

@@ -13,7 +13,6 @@ import {
   ArrowRight,
   BookOpen,
   CalendarClock,
-  CheckCircle2,
   ClipboardCheck,
   Download,
   FileCheck,
@@ -101,7 +100,7 @@ const studentSteps = [
 const schoolSteps = [
   {
     title: "Open the school workspace",
-    text: "Use the command center as the school admin home for candidates, cohorts, assignments, submissions, and exports.",
+    text: "Open the school workspace for candidates, cohorts, supervisors, assignments and submitted work.",
     icon: GraduationCap,
     href: "/school-dashboard",
     action: "Open workspace",
@@ -141,7 +140,7 @@ const schoolSteps = [
   },
   {
     title: "Track submissions and exports",
-    text: "Monitor submitted files, marking status, originality attention, and export summaries for school records.",
+    text: "Monitor submitted files, recorded marks and supervisor decisions, then export school records.",
     icon: Download,
     href: "/school-dashboard#assignments-submissions",
     action: "Track submissions",
@@ -152,7 +151,7 @@ const schoolSteps = [
 const supervisorSteps = [
   {
     title: "Open supervisor workspace",
-    text: "Start from the supervisor review desk to see pending submissions, correction pressure, and ready-for-admin work.",
+    text: "See submissions awaiting review, unresolved comments and work ready for the school office.",
     icon: UserCheck,
     href: "/supervisor-dashboard",
     action: "Open review desk",
@@ -168,15 +167,15 @@ const supervisorSteps = [
   },
   {
     title: "Review latest submissions",
-    text: "Open each student's latest submitted work, marking status, originality attention, and previous supervisor comments.",
+    text: "Open the latest submission and compare it with saved supervisor marks and comments.",
     icon: FileCheck,
-    href: "/supervisor-dashboard",
+    href: "/supervisor-students?review=pending",
     action: "Review queue",
     color: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   {
     title: "Add correction comments",
-    text: "Leave comments by section, marking-guide issue, citation issue, originality issue, formatting, or general guidance.",
+    text: "Leave comments about a section, marking criterion, citation, source use or formatting.",
     icon: MessageSquareText,
     href: "/supervisor-students",
     action: "Comment on work",
@@ -241,10 +240,11 @@ const roadmapDescription = (schoolAdmin: boolean, schoolSupervisor: boolean) => 
 
 const GettingStarted = () => {
   const navigate = useNavigate();
-  const { isPremium, isSchoolAdmin, isSchoolSupervisor } = useAuth();
+  const { isPremium, isSchoolAdmin, isSchoolSupervisor, isSchoolStudent } = useAuth();
   const hasPremiumAccess = isPremium();
   const schoolAdmin = isSchoolAdmin();
   const schoolSupervisor = isSchoolSupervisor();
+  const showPersonalUpgrade = !hasPremiumAccess && !schoolAdmin && !schoolSupervisor && !isSchoolStudent();
   const roadmapSteps = schoolAdmin ? schoolSteps : schoolSupervisor ? supervisorSteps : studentSteps;
   const quickTips = schoolAdmin ? schoolQuickTips : schoolSupervisor ? supervisorQuickTips : studentQuickTips;
 
@@ -259,108 +259,6 @@ const GettingStarted = () => {
           icon={<HelpCircle size={14} />}
           title={roadmapTitle(schoolAdmin, schoolSupervisor)}
           description={roadmapDescription(schoolAdmin, schoolSupervisor)}
-          actions={
-            <>
-              <Button
-                className="gap-2"
-                onClick={() =>
-                  navigate(
-                    schoolAdmin
-                      ? "/school-dashboard#candidate-registration"
-                      : schoolSupervisor
-                        ? "/supervisor-dashboard"
-                        : "/research-topic-generator"
-                  )
-                }
-              >
-                {schoolAdmin ? "Register candidates" : schoolSupervisor ? "Open review desk" : "Find my topic"}
-                {schoolAdmin ? <UserPlus size={16} /> : schoolSupervisor ? <UserCheck size={16} /> : <ArrowRight size={16} />}
-              </Button>
-              <Button
-                variant="outline"
-                className="gap-2"
-                onClick={() =>
-                  navigate(
-                    schoolAdmin
-                      ? "/school-dashboard#candidate-register"
-                      : schoolSupervisor
-                        ? "/supervisor-students"
-                        : "/document-analysis"
-                  )
-                }
-              >
-                {schoolAdmin ? "Open candidate register" : schoolSupervisor ? "Open assigned students" : "Check existing document"}
-                {schoolAdmin || schoolSupervisor ? <ClipboardCheck size={16} /> : <SearchCheck size={16} />}
-              </Button>
-            </>
-          }
-          aside={
-            <>
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-muted text-info">
-                  <HelpCircle size={20} />
-                </span>
-                <div>
-                  <h2 className="font-semibold">Best first step</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {schoolAdmin
-                      ? "Set the cohort structure before registering a class."
-                      : schoolSupervisor
-                        ? "Start with pending submissions, then clear correction comments."
-                        : "Choose the path that matches your current work."}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 space-y-3 text-sm">
-                <div className="flex gap-3">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <p>
-                    {schoolAdmin ? (
-                      <>
-                        New intake? Start with <strong>Create cohort</strong>, then register candidates.
-                      </>
-                    ) : schoolSupervisor ? (
-                      <>
-                        New submission? Start with <strong>Open review desk</strong>.
-                      </>
-                    ) : (
-                      <>
-                        New proposal or report? Start with <strong>Find your research title</strong>.
-                      </>
-                    )}
-                  </p>
-                </div>
-                <div className="flex gap-3">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <p>
-                    {schoolAdmin ? (
-                      <>
-                        Already have a class list? Use <strong>Bulk import</strong> in the school workspace.
-                      </>
-                    ) : schoolSupervisor ? (
-                      <>
-                        Need to follow one candidate? Use <strong>Assigned students</strong>.
-                      </>
-                    ) : (
-                      <>
-                        Already have a document? Use <strong>Check existing document</strong>.
-                      </>
-                    )}
-                  </p>
-                </div>
-                <div className="rounded-lg border bg-muted/40 p-3">
-                  <p className="font-medium">Keep it simple</p>
-                  <p className="mt-1 text-muted-foreground">
-                    {schoolAdmin
-                      ? "Keep cohorts, candidates, supervisors, and submissions in one admin flow."
-                      : schoolSupervisor
-                        ? "Keep marks, comments, and final decisions inside the student review page."
-                      : "Finish one roadmap stop before moving to the next one."}
-                  </p>
-                </div>
-              </div>
-            </>
-          }
         />
 
         <section className="mt-8">
@@ -383,8 +281,7 @@ const GettingStarted = () => {
                 <Link
                   key={step.title}
                   to={step.href}
-                  className="group flex min-h-[16.5rem] animate-fade-up flex-col rounded-lg border bg-card p-4 shadow-sm transition-colors duration-200 hover:border-primary/40 hover:bg-muted/20 focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  style={{ animationDelay: `${index * 70}ms` }}
+                  className="group flex min-h-[16.5rem] min-w-0 flex-col rounded-lg border bg-card p-4 shadow-sm transition-colors duration-200 motion-reduce:transition-none hover:border-primary/40 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border ${step.color}`}>
@@ -406,8 +303,8 @@ const GettingStarted = () => {
           </div>
         </section>
 
-        <section className={`mt-8 grid gap-4 ${hasPremiumAccess ? "" : "lg:grid-cols-[0.8fr_1.2fr]"}`}>
-          <Card className="animate-fade-up [animation-delay:120ms]">
+        <section className={`mt-8 grid gap-4 ${showPersonalUpgrade ? "lg:grid-cols-[0.8fr_1.2fr]" : ""}`}>
+          <Card>
             <CardHeader>
               <CardTitle className="text-lg">Quick safety tips</CardTitle>
             </CardHeader>
@@ -421,8 +318,8 @@ const GettingStarted = () => {
             </CardContent>
           </Card>
 
-          {!hasPremiumAccess && (
-            <Card className="animate-fade-up overflow-hidden border-primary/20 bg-white/88 backdrop-blur [animation-delay:180ms]">
+          {showPersonalUpgrade && (
+            <Card className="overflow-hidden border-primary/20 bg-card">
               <div className="grid gap-0 md:grid-cols-[1fr_0.75fr]">
                 <div className="p-6">
                   <div className="mb-3 flex items-center gap-2 text-primary">

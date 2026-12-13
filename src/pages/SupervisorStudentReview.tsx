@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
+import { reviewForLatestSubmission, supervisorReviewSummary } from '@/lib/schoolWorkspacePresentation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/WorkspacePage";
@@ -92,7 +92,7 @@ const decisionLabels: Record<SchoolReviewDecision, string> = {
   pending: "Pending",
   "needs-correction": "Needs correction",
   reviewed: "Reviewed",
-  "ready-for-admin": "Ready for admin",
+  "ready-for-admin": "Ready for school office",
   approved: "Approved",
 };
 
@@ -101,7 +101,7 @@ const commentTypeLabels: Record<SchoolSupervisorCommentType, string> = {
   chapter: "Chapter",
   "marking-guide": "Marking guide",
   citation: "Citation",
-  originality: "Originality",
+  originality: "Source use",
   formatting: "Formatting",
 };
 
@@ -138,7 +138,7 @@ const commentTagMeta: Record<SchoolCommentTag, { label: string; className: strin
     markerClassName: "border-l-amber-500 bg-amber-50/80",
   },
   originality: {
-    label: "Originality",
+    label: "Source use",
     className: "border-violet-200 bg-violet-50 text-violet-800",
     markerClassName: "border-l-violet-500 bg-violet-50/80",
   },
@@ -180,6 +180,7 @@ const SupervisorStudentReview = () => {
   const student = workspace.students.find((item) => item.id === studentId);
   const latestSubmission = student ? getLatestStudentSubmission(workspace, student.id) : undefined;
   const latestReview = student ? getSupervisorLatestReview(workspace, student.id, supervisorName) : undefined;
+  const currentReview = reviewForLatestSubmission(latestReview, latestSubmission);
 
   const [commentType, setCommentType] = useState<SchoolSupervisorCommentType>("general");
   const [commentTag, setCommentTag] = useState<SchoolCommentTag>("correction");
@@ -187,12 +188,12 @@ const SupervisorStudentReview = () => {
   const [commentText, setCommentText] = useState("");
   const [selectedParagraphIndex, setSelectedParagraphIndex] = useState<number | null>(null);
   const [annotationFilter, setAnnotationFilter] = useState<"all" | "open" | "replied" | "resolved">("all");
-  const [reviewSection, setReviewSection] = useState(latestReview?.section || student?.currentStage || "General review");
-  const [decision, setDecision] = useState<SchoolReviewDecision>(latestReview?.decision || "pending");
-  const [strengths, setStrengths] = useState(latestReview?.strengths || "");
-  const [requiredCorrections, setRequiredCorrections] = useState(latestReview?.requiredCorrections || "");
+  const [reviewSection, setReviewSection] = useState(currentReview?.section || student?.currentStage || "General review");
+  const [decision, setDecision] = useState<SchoolReviewDecision>(currentReview?.decision || "pending");
+  const [strengths, setStrengths] = useState(currentReview?.strengths || "");
+  const [requiredCorrections, setRequiredCorrections] = useState(currentReview?.requiredCorrections || "");
   const [criteria, setCriteria] = useState<SchoolSupervisorCriterionMark[]>(() =>
-    getSupervisorReviewCriteria(latestReview)
+    getSupervisorReviewCriteria(currentReview)
   );
   const [correctionTitle, setCorrectionTitle] = useState("Required research corrections");
   const [correctionInstructions, setCorrectionInstructions] = useState("");
@@ -205,18 +206,14 @@ const SupervisorStudentReview = () => {
   }, [school?.id, school?.name, user?.schoolId, user?.schoolName]);
 
   useEffect(() => {
-    setReviewSection(latestReview?.section || student?.currentStage || "General review");
-    setDecision(latestReview?.decision || "pending");
-    setStrengths(latestReview?.strengths || "");
-    setRequiredCorrections(latestReview?.requiredCorrections || "");
-    setCriteria(getSupervisorReviewCriteria(latestReview));
+    setReviewSection(currentReview?.section || student?.currentStage || "General review");
+    setDecision(currentReview?.decision || "pending");
+    setStrengths(currentReview?.strengths || "");
+    setRequiredCorrections(currentReview?.requiredCorrections || "");
+    setCriteria(getSupervisorReviewCriteria(currentReview));
   }, [
-    latestReview?.decision,
-    latestReview?.id,
-    latestReview?.updatedAt,
-    latestReview?.requiredCorrections,
-    latestReview?.section,
-    latestReview?.strengths,
+    currentReview,
+    latestSubmission?.id,
     student?.currentStage,
   ]);
 
@@ -421,12 +418,13 @@ const SupervisorStudentReview = () => {
 
   const handleExportReport = () => {
     if (!student) return;
+    if (latestReview && !currentReview) { toast.error('The saved review is not linked to this submission.'); return; }
     downloadSupervisorReviewPdf({
       schoolName: workspace.schoolName,
       supervisorName,
       student,
       submission: latestSubmission,
-      review: getSupervisorLatestReview(workspace, student.id, supervisorName),
+      review: currentReview,
       comments,
       corrections: correctionRequests,
       timeline: reviewTimeline,
@@ -454,13 +452,13 @@ const SupervisorStudentReview = () => {
   }
 
   const status = statusMeta[student.status];
-  const reviewPercent = Math.round((criteriaAwarded / Math.max(1, criteriaTotal || 100)) * 100);
+  const savedReviewSummary = supervisorReviewSummary(latestReview, latestSubmission);
   const openComments = comments.filter((comment) => !comment.resolved).length;
   const openCorrectionRequests = correctionRequests.filter((request) => request.status !== "resolved").length;
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide">
+      <WorkspacePage width="wide" className="[&_input]:min-h-11 [&_input]:border-foreground/35 [&_textarea]:border-foreground/35 [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-foreground/35">
         <WorkspacePageHeader
           eyebrow="Supervisor review"
           tone={status.tone}
@@ -473,7 +471,7 @@ const SupervisorStudentReview = () => {
                 <ArrowLeft size={16} />
                 Assigned students
               </Button>
-              <Button variant="outline" className="gap-2 bg-white/80" onClick={handleExportReport}>
+              <Button variant="outline" className="gap-2 bg-white/80" onClick={handleExportReport} disabled={!!latestReview && !currentReview} title={latestReview && !currentReview ? 'The saved review is not linked to the latest submission' : 'Export saved supervisor review'}>
                 <Download size={16} />
                 Export report
               </Button>
@@ -490,19 +488,18 @@ const SupervisorStudentReview = () => {
                 <Badge variant="outline" className={status.className}>{status.label}</Badge>
               </div>
               <p className="leading-6 text-muted-foreground">{student.topic || "Topic not registered yet."}</p>
-              <Progress value={student.markingScore} className="h-2" />
-              <p className="text-xs text-muted-foreground">
-                Latest school mark: {student.markingScore}% - Originality attention: {student.originalityAttention}%
-              </p>
+              <p className="font-medium">{savedReviewSummary.mark}</p>
+              {savedReviewSummary.scope && <p className="text-sm text-muted-foreground">{savedReviewSummary.scope}</p>}
             </div>
           }
         />
+        {latestReview && !savedReviewSummary.current && <WorkspaceStatusNote className="mt-4" tone="warning" title="Saved review is not linked to the latest submission" description="The earlier review is retained. The latest submission starts with a pending form; previous marks and notes are not copied into it."/>}
 
         <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <WorkspaceMetric label="Submissions" value={submissions.length} detail={latestSubmission?.fileName || "No submission yet"} tone="info" />
           <WorkspaceMetric label="Open comments" value={openComments} detail="Supervisor notes still active" tone={openComments ? "warning" : "success"} />
           <WorkspaceMetric label="Correction tasks" value={openCorrectionRequests} detail="Open student action items" tone={openCorrectionRequests ? "warning" : "success"} />
-          <WorkspaceMetric label="Guide tally" value={`${criteriaAwarded}/${criteriaTotal}`} detail={`${reviewPercent}% from marking rows`} tone="neutral" />
+          <WorkspaceMetric label="Current form tally" value={`${criteriaAwarded}/${criteriaTotal}`} detail="Marks in the review form below" tone="neutral" />
         </section>
 
         <section className="mt-6 grid gap-5 xl:grid-cols-[0.92fr_1.08fr]">
@@ -618,9 +615,9 @@ const SupervisorStudentReview = () => {
                     </div>
                     <div className="mt-4 grid gap-3 md:grid-cols-[160px_110px_1fr]">
                       <div className="grid gap-2">
-                        <Label>Status</Label>
+                        <Label htmlFor={`criterion-status-${criterion.id}`}>Status</Label>
                         <Select value={criterion.status} onValueChange={(value) => updateCriterion(criterion.id, { status: value as SchoolCriterionStatus })}>
-                          <SelectTrigger>
+                          <SelectTrigger id={`criterion-status-${criterion.id}`}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -631,9 +628,10 @@ const SupervisorStudentReview = () => {
                         </Select>
                       </div>
                       <div className="grid gap-2">
-                        <Label>Marks</Label>
+                        <Label htmlFor={`criterion-marks-${criterion.id}`}>Marks</Label>
                         <div className="flex items-center gap-2">
                           <Input
+                            id={`criterion-marks-${criterion.id}`}
                             type="number"
                             min="0"
                             step="0.5"
@@ -645,8 +643,9 @@ const SupervisorStudentReview = () => {
                         </div>
                       </div>
                       <div className="grid gap-2">
-                        <Label>Evidence snippet</Label>
+                        <Label htmlFor={`criterion-evidence-${criterion.id}`}>Evidence snippet</Label>
                         <Input
+                          id={`criterion-evidence-${criterion.id}`}
                           value={criterion.evidenceSnippet}
                           onChange={(event) => updateCriterion(criterion.id, { evidenceSnippet: event.target.value })}
                           placeholder="Paste the exact sentence or short evidence seen in the document"
@@ -655,8 +654,9 @@ const SupervisorStudentReview = () => {
                     </div>
                     <div className="mt-3 grid gap-3 md:grid-cols-[110px_1fr]">
                       <div className="grid gap-2">
-                        <Label>Page</Label>
+                        <Label htmlFor={`criterion-page-${criterion.id}`}>Page</Label>
                         <Input
+                          id={`criterion-page-${criterion.id}`}
                           type="number"
                           min="1"
                           value={criterion.pageNumber || ""}
@@ -665,8 +665,9 @@ const SupervisorStudentReview = () => {
                         />
                       </div>
                       <div className="grid gap-2">
-                        <Label>Supervisor note</Label>
+                        <Label htmlFor={`criterion-note-${criterion.id}`}>Supervisor note</Label>
                         <Input
+                          id={`criterion-note-${criterion.id}`}
                           value={criterion.note}
                           onChange={(event) => updateCriterion(criterion.id, { note: event.target.value })}
                           placeholder="What the student should fix for this criterion"
@@ -697,20 +698,20 @@ const SupervisorStudentReview = () => {
                   <p className="text-xs font-semibold uppercase text-muted-foreground">Marking guide tally</p>
                   <p className="mt-2 text-2xl font-bold">{criteriaAwarded}/{criteriaTotal} marks</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Awarded from {criteria.length} guide criteria. No confidence labels are used.
+                    From {criteria.length} marking-guide criteria.
                   </p>
                 </div>
                 <div className="grid gap-2">
-                  <Label>Decision</Label>
+                  <Label htmlFor="supervisor-decision">Decision</Label>
                   <Select value={decision} onValueChange={(value) => setDecision(value as SchoolReviewDecision)}>
-                    <SelectTrigger>
+                    <SelectTrigger id="supervisor-decision">
                       <SelectValue placeholder="Choose decision" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pending">Pending</SelectItem>
                       <SelectItem value="needs-correction">Needs correction</SelectItem>
                       <SelectItem value="reviewed">Reviewed</SelectItem>
-                      <SelectItem value="ready-for-admin">Ready for admin</SelectItem>
+                      <SelectItem value="ready-for-admin">Ready for school office</SelectItem>
                       <SelectItem value="approved">Approved</SelectItem>
                     </SelectContent>
                   </Select>
@@ -770,7 +771,7 @@ const SupervisorStudentReview = () => {
               </div>
               <div className="grid gap-3 lg:grid-cols-3">
                 <div className="grid gap-2">
-                  <Label>Comment type</Label>
+                  <Label htmlFor="supervisor-comment-type">Comment type</Label>
                   <Select
                     value={commentType}
                     onValueChange={(value) => {
@@ -779,7 +780,7 @@ const SupervisorStudentReview = () => {
                       setCommentTag(typeToDefaultTag[nextType]);
                     }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="supervisor-comment-type">
                       <SelectValue placeholder="Choose type" />
                     </SelectTrigger>
                     <SelectContent>
@@ -787,15 +788,15 @@ const SupervisorStudentReview = () => {
                       <SelectItem value="chapter">Chapter</SelectItem>
                       <SelectItem value="marking-guide">Marking guide</SelectItem>
                       <SelectItem value="citation">Citation</SelectItem>
-                      <SelectItem value="originality">Originality</SelectItem>
+                      <SelectItem value="originality">Source use</SelectItem>
                       <SelectItem value="formatting">Formatting</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label>Visible tag</Label>
+                  <Label htmlFor="supervisor-comment-tag">Visible tag</Label>
                   <Select value={commentTag} onValueChange={(value) => setCommentTag(value as SchoolCommentTag)}>
-                    <SelectTrigger>
+                    <SelectTrigger id="supervisor-comment-tag">
                       <SelectValue placeholder="Choose tag" />
                     </SelectTrigger>
                     <SelectContent>
@@ -804,7 +805,7 @@ const SupervisorStudentReview = () => {
                       <SelectItem value="question">Question</SelectItem>
                       <SelectItem value="citation">Citation</SelectItem>
                       <SelectItem value="formatting">Formatting</SelectItem>
-                      <SelectItem value="originality">Originality</SelectItem>
+                      <SelectItem value="originality">Source use</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -932,7 +933,7 @@ const SupervisorStudentReview = () => {
                   title={submission.fileName}
                   meta={`Submitted ${formatActivity(submission.submittedAt)}`}
                   status={<Badge variant="outline" className={statusMeta[submission.status].className}>{statusMeta[submission.status].label}</Badge>}
-                  summary={`${submission.markingAwarded}/${submission.markingTotal} marks - ${submission.originalityAttention}% originality attention`}
+                  summary={`${submission.markingAwarded}/${submission.markingTotal} recorded marks`}
                   actions={
                     <>
                       <Button asChild size="sm" variant="outline" className="gap-2">

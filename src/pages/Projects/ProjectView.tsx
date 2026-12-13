@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
+import { ProjectWorkspaceNav } from '@/components/projects/ProjectWorkspaceNav';
 import {
   WorkspaceEmptyState,
   WorkspaceMetric,
@@ -30,9 +31,17 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { toast } from "sonner";
 import { generateReport } from '@/lib/api';
+import { ManuscriptDownload } from '@/components/projects/ManuscriptDownload';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
 import { Progress } from '@/components/ui/progress';
 import type { Project } from '@/types';
+import { projectSectionLinks } from '@/lib/projectSectionNavigation';
+import { projectReferenceCount } from '@/lib/projectReferences';
+import { runtimeConfig } from '@/lib/runtimeConfig';
+import { documentDeletionEnabled, documentDeletionNotice } from '@/lib/researchRetention';
+
+const ProjectReviewHistoryDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/ProjectReviewHistoryDevelopment')) : null;
+const ProjectStudyJourneyDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/ProjectStudyJourneyDevelopment')) : null;
 
 const ProjectView = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -43,17 +52,21 @@ const ProjectView = () => {
   const navigate = useNavigate();
   const [error, setError] = useState<string>('');
   
-  const { projects, getProject, deleteProject, isLoading } = useProjects();
-  const [projectData, setProjectData] = useState<Project | null>(null);
+  const { projects, readSavedProject, deleteProject, isLoading, loadError, reloadProjects } = useProjects();
   
   const { user } = useAuth();
-
+  const exportRequest = React.useRef(0);
+  const downloadLock = React.useRef(false);
   useEffect(() => {
-    if (projectId) {
-      const project = projects.find(p => p.id === projectId) || getProject(projectId);
-      setProjectData(project);
-    }
-  }, [projectId, projects, getProject]);
+    const requests = exportRequest;
+    downloadLock.current = false;
+    setIsDownloading(false);
+    setLastDownload(null);
+    return () => { requests.current++; };
+  }, [user?.id, projectId]);
+  useEffect(() => () => { if (lastDownload) URL.revokeObjectURL(lastDownload.url); }, [lastDownload]);
+
+  const projectData: Project | null = projectId && user?.id ? projects.find(p => p.id === projectId && p.userId === user.id) || null : null;
 
   const handleEdit = () => {
     navigate(`/projects/${projectId}/edit`);
@@ -77,22 +90,28 @@ const ProjectView = () => {
     }
   };
 
-  const handleDownload = async () => {
+  const handleDownload = async (format: 'pdf' | 'docx' = 'docx') => {
+    if (downloadLock.current) return;
     if (!projectId || !user?.id || !projectData) {
       toast.error("Project ID or User ID is missing.");
       return;
     }
 
+    downloadLock.current = true;
+    const request = ++exportRequest.current;
     setIsDownloading(true);
-    const downloadToastId = toast.loading("Preparing editable DOCX", {
+    const downloadToastId = toast.loading(`Preparing ${format.toUpperCase()}`, {
       description: "Collecting the saved project sections.",
     });
     try {
-      const report = await generateReport(projectId, user.id, projectData.type, 'docx', {
-        title: projectData.title,
-        chapters: projectData.chapters,
+      const saved = await readSavedProject(projectId);
+      if (request !== exportRequest.current) return;
+      if (!saved || saved.updatedAt !== projectData.updatedAt) throw new Error('This manuscript changed elsewhere. Reopen its saved version before exporting. Nothing has been replaced.');
+      const report = await generateReport(projectId, user.id, projectData.type, format, {
+        ...saved,
         student: user
-      });
+      }, message => { if (request === exportRequest.current) toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); });
+      if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
       if (report && report.url) {
         const fileName = `${sanitizeFileName(projectData.title || 'research')}.${report.format}`;
@@ -100,18 +119,21 @@ const ProjectView = () => {
         setLastDownload({ url: report.url, fileName });
         toast.success("Download started", {
           id: downloadToastId,
-          description: `${fileName} is being saved to your downloads.`,
+          description: `${fileName} is ready. Confirm the browser save prompt, or use the prepared download options above the workspace.`,
         });
       } else {
         toast.error("Failed to generate report or URL is missing.", { id: downloadToastId });
         setError("Failed to generate report or URL is missing.");
       }
     } catch (err) {
+      if (request !== exportRequest.current) return;
       console.error("Download failed:", err);
-      setError("Failed to generate report. Please try again.");
-      toast.error("Failed to generate report. Please try again.", { id: downloadToastId });
+      const message=err instanceof Error?err.message:"Failed to generate report. Please try again.";
+      setError(message);
+      toast.error(message, { id: downloadToastId });
     } finally {
-      setIsDownloading(false);
+      if (request === exportRequest.current) { downloadLock.current = false; setIsDownloading(false); }
+      else toast.dismiss(downloadToastId);
     }
   };
 
@@ -138,7 +160,7 @@ const ProjectView = () => {
   };
 
   const sourceCount = Array.isArray(projectData?.chapters?._sourcesLibrary) ? projectData.chapters._sourcesLibrary.length : 0;
-  const referenceCount = Array.isArray(projectData?.chapters?.references?.items) ? projectData.chapters.references.items.length : 0;
+  const referenceCount = projectReferenceCount(projectData?.chapters?.references);
   const tableFigureCount = Array.isArray(projectData?.chapters?._tableFigureRegister) ? projectData.chapters._tableFigureRegister.length : 0;
 
   if (isLoading) {
@@ -153,6 +175,11 @@ const ProjectView = () => {
         </WorkspacePage>
       </DashboardLayout>
     );
+  }
+
+  if (loadError) {
+    return <DashboardLayout><WorkspacePage><WorkspaceEmptyState tone="danger" icon={<AlertCircle size={22} />}
+      title="Project could not be loaded" description={loadError} actions={<Button onClick={reloadProjects}>Try loading again</Button>} /></WorkspacePage></DashboardLayout>;
   }
 
   if (!projectData && !isLoading) {
@@ -174,8 +201,9 @@ const ProjectView = () => {
   return (
     <DashboardLayout>
       <WorkspacePage width="wide" className="space-y-6">
+        {projectData && <ProjectWorkspaceNav project={projectData} active="overview" busy={isDeleting}/>}
         <WorkspacePageHeader
-          eyebrow={projectData?.type === 'proposal' ? 'Research proposal' : 'Final report'}
+          eyebrow={projectData?.type === 'proposal' ? 'Research proposal' : 'Research report'}
           tone="info"
           icon={<FileText size={14} />}
           title={projectData?.title || 'Research project'}
@@ -187,11 +215,7 @@ const ProjectView = () => {
                 Continue writing
               </Button>
               {projectData?.type === 'proposal' && <Button variant="outline" className="gap-2" onClick={() => navigate(`/defence-slides?project=${projectId}`)}><Presentation size={16} />Defence slides</Button>}
-              <Button variant="outline" className="gap-2" onClick={() => navigate('/document-analysis', { state: { projectReviewId: projectId } })}><FileSearch size={16} />Check saved text</Button>
-              <Button onClick={handleDownload} disabled={isDownloading} variant="outline" className="gap-2 bg-white/80">
-                {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                {isDownloading ? 'Preparing DOCX' : 'Download DOCX'}
-              </Button>
+              <Button variant="outline" className="gap-2" onClick={() => navigate(`/document-analysis?project=${projectId}`, { state: { projectReviewId: projectId } })}><FileSearch size={16} />Check saved text</Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" aria-label="More project actions" title="More project actions">
@@ -206,12 +230,12 @@ const ProjectView = () => {
                   <DropdownMenuSeparator />
                   <AlertDialog open={openDeleteAlert} onOpenChange={setOpenDeleteAlert}>
                     <AlertDialogTrigger asChild>
-                      <DropdownMenuItem onSelect={(event) => {
+                      <DropdownMenuItem disabled={!documentDeletionEnabled} title={documentDeletionNotice} onSelect={(event) => {
                         event.preventDefault();
                         setOpenDeleteAlert(true);
                       }}>
                         <Trash2 className="mr-2 h-4 w-4" />
-                        <span>Delete project</span>
+                        <span>{documentDeletionEnabled ? 'Delete project' : 'Deletion disabled'}</span>
                       </DropdownMenuItem>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
@@ -223,7 +247,7 @@ const ProjectView = () => {
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction disabled={isDeleting} onClick={handleDelete}>
+                        <AlertDialogAction disabled={!documentDeletionEnabled || isDeleting} onClick={handleDelete}>
                           {isDeleting ? 'Deleting...' : 'Delete project'}
                         </AlertDialogAction>
                       </AlertDialogFooter>
@@ -239,7 +263,7 @@ const ProjectView = () => {
                 <div>
                   <Badge variant="outline" className="capitalize">{projectData?.type}</Badge>
                   <p className="mt-3 text-3xl font-bold">{getAverageProgress()}%</p>
-                  <p className="text-sm text-muted-foreground">overall progress</p>
+                  <p className="text-sm text-muted-foreground">self-reviewed sections</p>
                 </div>
                 <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <FileText className="h-5 w-5" />
@@ -249,6 +273,8 @@ const ProjectView = () => {
             </div>
           }
         />
+
+        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
 
         {error && (
           <WorkspaceStatusNote
@@ -274,6 +300,33 @@ const ProjectView = () => {
             }
           />
         )}
+
+        {import.meta.env.DEV && runtimeConfig.projectStudyJourney && ProjectStudyJourneyDevelopment && <React.Suspense fallback={<p role="status">Loading study journey...</p>}><ProjectStudyJourneyDevelopment key={`${user.id}:${projectData.id}`} project={projectData} ownerId={user.id}/></React.Suspense>}
+
+        <section className="border-y py-6" aria-labelledby="research-content-heading">
+          <h2 id="research-content-heading" className="text-lg font-semibold">Research content</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Your section checklist is not a marking-guide score. Drafts stay saved before you tick sections reviewed.</p>
+          <div className="mt-2 grid gap-x-6 md:grid-cols-2">
+            {projectSectionLinks(projectData).map(({ section, title, to }) => {
+              const savedProgress = projectData.progress?.[section];
+              const value = typeof savedProgress === 'number' && Number.isFinite(savedProgress) ? Math.max(0, Math.min(100, savedProgress)) : 0;
+              return (
+                <Link key={section} to={to} aria-label={`Open ${title}`} className="min-w-0 border-b py-4 transition-colors hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words text-sm font-medium">{title}</p>
+                    <p className="shrink-0 text-sm font-semibold">{value}%</p>
+                  </div>
+                  <Progress value={value} className="mt-3 h-2" aria-label={`${title} self-reviewed sections`} />
+                  <p className="mt-2 text-sm text-primary">Open section</p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {import.meta.env.DEV && runtimeConfig.projectReviewHistory && ProjectReviewHistoryDevelopment && projectData && user?.id === projectData.userId && <React.Suspense fallback={<p role="status">Loading saved-version history...</p>}>
+          <ProjectReviewHistoryDevelopment key={`${user.id}:${projectData.id}`} project={projectData} ownerId={user.id}/>
+        </React.Suspense>}
 
         <section className="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
           <Card className="study-card rounded-lg">
@@ -314,10 +367,10 @@ const ProjectView = () => {
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <WorkspaceMetric label="Saved sources" value={sourceCount} detail="Evidence library" tone="info" />
-                <WorkspaceMetric label="References" value={referenceCount} detail="APA entries" tone="success" />
+                <WorkspaceMetric label="References" value={referenceCount} detail="Listed entries" tone="success" />
                 <WorkspaceMetric label="Tables/figures" value={tableFigureCount} detail="Report items" tone="warning" />
               </div>
-              <Button onClick={handleEdit} className="w-full gap-2">
+              <Button onClick={() => navigate(`/projects/${projectId}/edit?open=sources`)} className="w-full gap-2">
                 <Library className="h-4 w-4" />
                 Open evidence tools
               </Button>
@@ -325,58 +378,7 @@ const ProjectView = () => {
           </Card>
         </section>
 
-        {projectData?.chapters && Object.keys(projectData.chapters).length > 0 && (
-          <Card className="study-card rounded-lg">
-            <CardHeader>
-              <CardTitle>Research content</CardTitle>
-              <CardDescription>Progress on each section of your proposal or report.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
-              {Object.entries(projectData.progress || {}).map(([key, value]) => {
-                let chapterTitle;
-
-                switch(key) {
-                  case 'preliminaryPages':
-                    chapterTitle = 'Preliminary pages';
-                    break;
-                  case 'chapter1':
-                    chapterTitle = 'Chapter 1: Introduction';
-                    break;
-                  case 'chapter2':
-                    chapterTitle = 'Chapter 2: Literature review';
-                    break;
-                  case 'chapter3':
-                    chapterTitle = 'Chapter 3: Methodology';
-                    break;
-                  case 'chapter4':
-                    chapterTitle = 'Chapter 4: Results and findings';
-                    break;
-                  case 'chapter5':
-                    chapterTitle = 'Chapter 5: Discussion and conclusion';
-                    break;
-                  case 'references':
-                    chapterTitle = 'References';
-                    break;
-                  case 'appendices':
-                    chapterTitle = 'Appendices';
-                    break;
-                  default:
-                    chapterTitle = key;
-                }
-
-                return (
-                  <div key={key} className="rounded-lg border bg-card p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-medium">{chapterTitle}</p>
-                      <p className="text-sm font-semibold">{value as number}%</p>
-                    </div>
-                    <Progress value={value as number} className="mt-3 h-2" />
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
+        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
       </WorkspacePage>
     </DashboardLayout>
   );

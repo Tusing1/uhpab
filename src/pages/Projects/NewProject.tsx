@@ -1,17 +1,17 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import {
-  WorkspaceMetric,
-  WorkspaceSectionHeader,
+
   WorkspaceStatusNote,
+  WorkspaceTextField,
 } from '@/components/workspace/WorkspaceWorkflow';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useProjects } from '@/contexts/ProjectContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { 
   RadioGroup,
   RadioGroupItem
@@ -23,7 +23,7 @@ import {
   FileCheck,
   ArrowLeft,
   Lightbulb,
-  PenLine,
+
   Sparkles,
   AlertCircle,
   Loader
@@ -34,21 +34,9 @@ import { TopicAssessment, TopicAssessmentResult } from '@/components/projects/To
 import { TopicAssessmentResults } from '@/components/projects/TopicAssessmentResult';
 import { cn } from '@/lib/utils';
 import { getPreferredProjectType } from '@/lib/userPreferences';
+import { matchingTopicSelection, type ProjectTopicSelection } from '@/lib/projectSetup';
 
-type TopicHandoff = {
-  topic?: string;
-  iv?: string;
-  dv?: string;
-  population?: string;
-  studyArea?: string;
-  subject?: string;
-  patternId?: string;
-  optionNumber?: number;
-  access?: string;
-  sensitivity?: string;
-  readinessScore?: number | null;
-  readinessNotes?: string[];
-};
+type TopicHandoff = ProjectTopicSelection;
 
 const isProjectType = (value: unknown): value is 'proposal' | 'report' =>
   value === 'proposal' || value === 'report';
@@ -71,11 +59,27 @@ const NewProject = () => {
   const [type, setType] = useState<'proposal' | 'report'>(() => requestedProjectType || getPreferredProjectType());
   const [step, setStep] = useState(1);
   const [isCreating, setIsCreating] = useState(false);
+  const createLock = useRef(false);
   const [error, setError] = useState('');
   const [longTitleAccepted, setLongTitleAccepted] = useState(false);
   const [topicAssessmentResults, setTopicAssessmentResults] = useState<TopicAssessmentResult | null>(null);
   const [topicHandoff, setTopicHandoff] = useState<TopicHandoff | null>(null);
   const { createProject } = useProjects();
+  const { user } = useAuth();
+  const stepRef = useRef<HTMLParagraphElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current !== step) {
+      previousStep.current = step;
+      stepRef.current?.focus({preventScroll:true});
+      stepRef.current?.scrollIntoView({block:'nearest'});
+    }
+  }, [step]);
+  const missingIdentity = [
+    !user?.name?.trim() && 'candidate name',
+    !(user?.htin || user?.studentId)?.trim() && 'HTIN',
+    !user?.className?.trim() && 'course or programme',
+  ].filter(Boolean);
 
   useEffect(() => {
     const nextRequestedType = getRequestedProjectType(location);
@@ -83,8 +87,9 @@ const NewProject = () => {
       setType(nextRequestedType);
     }
 
-    if (location.state?.prefillTitle) {
+    if (typeof location.state?.prefillTitle === 'string' && location.state.prefillTitle.trim()) {
       setTitle(location.state.prefillTitle);
+      setLongTitleAccepted(false);
       setTopicHandoff(location.state.topicHandoff || null);
       setStep(2);
     }
@@ -93,30 +98,32 @@ const NewProject = () => {
   const documentLabel = type === 'report' ? 'final report' : 'proposal';
   const documentTitle = type === 'report' ? 'Create final report' : 'Create research proposal';
   const documentDescription = type === 'report'
-    ? 'Start the complete UHPAB report structure with preliminary pages, Chapters 1-5, references, and appendices.'
-    : 'Start the UHPAB proposal structure with preliminary pages, Chapters 1-3, references, and appendices.';
+    ? 'You’ll start on the title page. You can add your findings later.'
+    : 'You’ll start on the title page. You can edit the proposal as you go.';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createLock.current) return;
     
     if (!title.trim()) {
+      setError("Please enter a project title");
       toast.error("Please enter a project title");
       return;
     }
-
-    if (!confirmLongTitleIfNeeded()) {
+    if (getTitleWordCount() > 20 && !longTitleAccepted) {
+      setError('Shorten your title or confirm that you want to keep it.');
       return;
     }
     
+    createLock.current = true;
     setIsCreating(true);
     setError('');
     
     try {
-      const newProject = await createProject(title, type);
+      const newProject = await createProject(title.trim(), type, matchingTopicSelection(title, topicHandoff));
       
       if (newProject && newProject.id) {
-        toast.success(`Project "${newProject.title}" created successfully!`);
-        navigate(`/projects/${newProject.id}`);
+        navigate(`/projects/${newProject.id}/edit`);
       } else {
         throw new Error("Invalid project data returned");
       }
@@ -124,6 +131,8 @@ const NewProject = () => {
       const errorMessage = error instanceof Error ? error.message : "Failed to create project. Please try again.";
       setError(errorMessage);
       toast.error(errorMessage);
+    } finally {
+      createLock.current = false;
       setIsCreating(false);
     }
   };
@@ -140,36 +149,16 @@ const NewProject = () => {
 
   const getTitleWordCount = () => title.trim().split(/\s+/).filter(Boolean).length;
 
-  const confirmLongTitleIfNeeded = () => {
-    const wordCount = getTitleWordCount();
-    if (wordCount <= 20 || longTitleAccepted) return true;
 
-    const firstConfirm = window.confirm(
-      `Your title has ${wordCount} words. UHPAB guidance recommends a maximum of 20 words. Do you still want to proceed with this title?`
-    );
-
-    if (!firstConfirm) return false;
-
-    const secondConfirm = window.confirm(
-      "Final warning: a long title may be rejected or marked down. Are you sure you want to continue with it anyway?"
-    );
-
-    if (!secondConfirm) return false;
-
-    setLongTitleAccepted(true);
-    toast.warning("Long title accepted. You can still edit it before submission.");
-    return true;
-  };
 
   const handleTitleChange = (value: string) => {
     setTitle(value);
     setLongTitleAccepted(false);
+    setError('');
   };
 
   const handleContinueFromTitle = () => {
-    if (!title.trim()) return;
-    if (!confirmLongTitleIfNeeded()) return;
-    setStep(2);
+    if (title.trim()) setStep(2);
   };
 
   const handleAssessTopic = () => {
@@ -178,7 +167,7 @@ const NewProject = () => {
 
   const handleAssessmentComplete = (result: TopicAssessmentResult) => {
     setTopicAssessmentResults(result);
-    setTitle(result.topic); // Update title with possibly revised topic
+    handleTitleChange(result.topic);
     setStep(4);
   };
 
@@ -196,7 +185,9 @@ const NewProject = () => {
 
   const stepLabels = ["Project type", "Confirm details", "Assess topic", "Review assessment"];
   const currentStepLabel = stepLabels[step - 1] || "Project setup";
+
   const titleWordCount = getTitleWordCount();
+  const matchingTopic = matchingTopicSelection(title, topicHandoff);
 
   return (
     <DashboardLayout>
@@ -212,42 +203,24 @@ const NewProject = () => {
               type="button"
               variant="outline"
               className="gap-2"
+              disabled={isCreating}
               onClick={() => navigate('/projects')}
             >
               <ArrowLeft className="h-4 w-4" />
               Back to projects
             </Button>
           }
-          aside={
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              <WorkspaceMetric
-                label="Current step"
-                value={`${step}/4`}
-                detail={currentStepLabel}
-                tone="info"
-              />
-              <WorkspaceMetric
-                label="Title length"
-                value={`${titleWordCount}/20`}
-                detail={titleWordCount > 20 ? "Above the recommended title length." : "Within the recommended range."}
-                tone={titleWordCount > 20 ? "warning" : "success"}
-              />
-            </div>
-          }
-        />
+        >
+          <p ref={stepRef} tabIndex={-1} role="status" className="scroll-mt-24 mt-2 text-sm text-muted-foreground">{step <= 2 ? `Step ${step} of 2` : 'Optional topic assessment'} · {currentStepLabel}</p>
+        </WorkspacePageHeader>
 
-        <section className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">
-          <WorkspaceSectionHeader
-            title={currentStepLabel}
-            description={`Complete the current step, then create the ${documentLabel} or assess the topic before writing.`}
-            icon={step === 1 ? <FileText className="h-5 w-5" /> : <Lightbulb className="h-5 w-5" />}
-          />
+        <section className="min-w-0">
             {step === 1 && (
               <div className="space-y-6">
                 <RadioGroup 
                   value={type} 
                   onValueChange={handleTypeChange}
-                  className="grid gap-4 md:grid-cols-2"
+                  aria-label="Document type" className="grid gap-2 sm:grid-cols-2"
                 >
                   <div>
                     <RadioGroupItem
@@ -257,13 +230,13 @@ const NewProject = () => {
                     />
                     <Label
                       htmlFor="proposal"
-                      className="flex cursor-pointer flex-col items-center justify-between gap-3 rounded-lg border-2 border-muted bg-background p-4 transition-colors hover:border-primary/50 hover:bg-info-muted peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                      className="flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary/5"
                     >
-                      <FileText className="h-8 w-8 text-primary" />
-                      <div className="text-center">
+                      <FileText className="h-5 w-5 shrink-0 text-primary" />
+                      <div className="space-y-1">
                         <div className="font-medium">Research Proposal</div>
                         <div className="text-sm text-muted-foreground">
-                          Initial research plan to be approved
+                          Plan a study · Chapters 1–3
                         </div>
                       </div>
                     </Label>
@@ -277,100 +250,42 @@ const NewProject = () => {
                     />
                     <Label
                       htmlFor="report"
-                      className="flex cursor-pointer flex-col items-center justify-between gap-3 rounded-lg border-2 border-muted bg-background p-4 transition-colors hover:border-primary/50 hover:bg-info-muted peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                      className="flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary/5"
                     >
-                      <BookOpen className="h-8 w-8 text-primary" />
-                      <div className="text-center">
+                      <BookOpen className="h-5 w-5 shrink-0 text-primary" />
+                      <div className="space-y-1">
                         <div className="font-medium">Final Report</div>
                         <div className="text-sm text-muted-foreground">
-                          Complete research study with findings
+                          Present findings · Chapters 1–5
                         </div>
                       </div>
                     </Label>
                   </div>
                 </RadioGroup>
 
-                <div className="rounded-lg border border-primary/25 bg-gradient-to-r from-primary/10 via-info-muted to-emerald-50 p-4 shadow-sm">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-card text-primary shadow-sm">
-                        <Sparkles className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="text-base font-semibold">Do you need a research topic first?</h3>
-                        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                          Start with the topic generator if you are not yet sure about variables, respondents, age group, or study area.
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleGoToTopicGenerator}
-                      className="w-full shrink-0 gap-2 sm:w-auto"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      Generate topic first
-                    </Button>
+                <div className="space-y-2">
+                  <WorkspaceTextField
+                    id="title"
+                    label="Project title"
+                    rows={3}
+                    aria-describedby="title-word-count title-guidance"
+                    value={title}
+                    onChange={(event) => handleTitleChange(event.target.value)}
+                    placeholder="Type or paste your research title"
+                    className="min-h-28"
+                  />
+                  <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
+                    <p id="title-guidance">Include the issue, who you will study and where.</p>
+                    <span id="title-word-count" className={titleWordCount > 20 ? 'font-medium text-destructive' : ''}>{titleWordCount}/20 words</span>
                   </div>
-                </div>
-                
-                <div className="border-t border-muted pt-4">
-                  <div className="rounded-lg border border-primary/20 bg-info-muted/70 p-4 shadow-sm">
-                    <div className="mb-3 flex items-start gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-card text-primary shadow-sm">
-                        <PenLine className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="text-lg font-semibold leading-6">Research title</h3>
-                        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                          Type or paste the exact title you want to use for this project.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="title" className="text-sm font-semibold text-foreground">
-                          Project title
-                        </Label>
-                        <span className={cn(
-                          "shrink-0 rounded-md border bg-card px-2 py-1 text-xs font-medium",
-                          titleWordCount > 20 ? 'border-destructive/30 text-destructive' : 'text-muted-foreground'
-                        )}>
-                          {titleWordCount}/20 words
-                        </span>
-                      </div>
-                      <Input
-                        id="title"
-                        value={title}
-                        onChange={(e) => handleTitleChange(e.target.value)}
-                        placeholder="Example: Factors associated with uptake of cervical cancer screening among women at Kampala Hospital"
-                        className="min-h-12 border-primary/30 bg-card text-base shadow-inner placeholder:text-muted-foreground/70 focus-visible:ring-primary/30"
-                      />
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <p className={`text-xs ${titleWordCount > 20 ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
-                          {titleWordCount > 20 && longTitleAccepted
-                            ? 'Long title accepted after warning.'
-                            : 'A clear UHPAB title should mention the issue, respondents, and study area.'}
-                        </p>
-                        <Button
-                          type="button"
-                          onClick={handleGoToTopicGenerator}
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0 gap-2 bg-card"
-                        >
-                          <Sparkles className="h-4 w-4" />
-                          Open topic generator
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+                  {!title.trim() && <Button type="button" variant="link" className="min-h-11 gap-2 px-0" onClick={handleGoToTopicGenerator}>
+                    <Sparkles className="h-4 w-4" />Help me find a topic
+                  </Button>}
                 </div>
                 
                 <Button 
                   onClick={handleContinueFromTitle} 
-                  className="w-full mt-4"
+                  className="w-full min-h-11"
                   disabled={!title.trim()}
                 >
                   Continue
@@ -381,35 +296,38 @@ const NewProject = () => {
             {step === 2 && (
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="space-y-4">
-                  <div className="bg-muted/30 p-4 rounded-lg border space-y-2">
+                  <div className="min-w-0 space-y-4 border-b pb-5">
                     <div className="flex justify-between">
                       <span className="text-sm text-muted-foreground">Document type:</span>
                       <span className="text-sm font-medium capitalize">{documentLabel}</span>
                     </div>
                     <div className="grid gap-2">
                       <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="confirm-title" className="text-sm font-semibold">Project title</Label>
-                        <span className={cn(
+                        <span id="confirm-title-word-count" className={cn(
                           "shrink-0 rounded-md border bg-card px-2 py-1 text-xs font-medium",
                           titleWordCount > 20 ? 'border-destructive/30 text-destructive' : 'text-muted-foreground'
                         )}>
                           {titleWordCount}/20 words
                         </span>
                       </div>
-                      <Input
+                      <WorkspaceTextField
                         id="confirm-title"
+                        label="Project title"
+                        rows={3}
+                        disabled={isCreating}
+                        aria-describedby="confirm-title-word-count confirm-title-guidance"
                         value={title}
                         onChange={(event) => handleTitleChange(event.target.value)}
-                        className="min-h-12 bg-card text-base"
+                        className="min-h-28"
                         placeholder="Enter the exact research title"
                       />
-                      <p className="text-xs text-muted-foreground">
+                      <p id="confirm-title-guidance" className="text-sm text-muted-foreground">
                         You can still correct spelling or wording before creating the {documentLabel}.
                       </p>
                     </div>
                   </div>
 
-                  {topicHandoff && (
+                  {topicHandoff && matchingTopicSelection(title, topicHandoff) && (
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-semibold">
@@ -417,7 +335,7 @@ const NewProject = () => {
                           {topicHandoff.optionNumber ? ` from option ${topicHandoff.optionNumber}` : ""}
                         </p>
                         {typeof topicHandoff.readinessScore === "number" && (
-                          <span className="rounded-md border border-emerald-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <span className="rounded-md border border-emerald-200 bg-card px-2 py-1 text-xs font-semibold">
                             {topicHandoff.readinessScore}/10 readiness
                           </span>
                         )}
@@ -430,21 +348,25 @@ const NewProject = () => {
                       </div>
                     </div>
                   )}
+                  {topicHandoff && !matchingTopicSelection(title, topicHandoff) && (
+                    <WorkspaceStatusNote title="Title changed" tone="warning" description="The earlier topic details will not be applied to this revised title. Check the study details in your writing workspace." />
+                  )}
+
+                  {missingIdentity.length > 0 && (
+                    <WorkspaceStatusNote
+                      title="Title-page details missing"
+                      description={`Missing: ${missingIdentity.join(', ')}. These details can be added later.`}
+                      tone="warning"
+                    />
+                  )}
                   
-                  <WorkspaceStatusNote
-                    icon={<Lightbulb className="h-4 w-4" />}
-                    title="Research title guidelines"
-                    description={
-                      <ul className="list-disc space-y-1 pl-4 text-sm">
-                        <li>Keep title concise, maximum 20 words.</li>
-                        <li>Clearly indicate variables and their relationships.</li>
-                        <li>Specify research location and time frame where required.</li>
-                        <li>Avoid abbreviations and unclear jargon.</li>
-                        <li>Follow UHPAB format requirements.</li>
-                      </ul>
-                    }
-                    tone="warning"
-                  />
+                {titleWordCount > 20 && (
+                  <label className="flex min-h-11 items-start gap-3 border-l-2 border-amber-500 pl-3 text-sm">
+                    <input className="mt-1 h-4 w-4 shrink-0" type="checkbox" required disabled={isCreating}
+                      checked={longTitleAccepted} onChange={event => setLongTitleAccepted(event.target.checked)} />
+                    <span>This title has {titleWordCount} words. UHPAB recommends up to 20. Keep this longer title anyway.</span>
+                  </label>
+                )}
                 </div>
                 
                 {error && (
@@ -457,11 +379,11 @@ const NewProject = () => {
                   </Alert>
                 )}
                 
-                <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                   <Button 
                     type="button" 
                     variant="outline" 
-                    onClick={() => setStep(1)}
+                    onClick={() => { setError(''); setStep(1); }}
                     className="flex-1"
                     disabled={isCreating}
                   >
@@ -475,12 +397,12 @@ const NewProject = () => {
                     disabled={isCreating}
                   >
                     <Lightbulb size={16} />
-                    Assess Topic
+                    Assess topic (optional)
                   </Button>
                   <Button 
                     type="submit" 
-                    disabled={!title.trim() || isCreating}
-                    className="flex-1 gap-2"
+                    disabled={!title.trim() || isCreating || (titleWordCount > 20 && !longTitleAccepted)}
+                    className="min-h-11 flex-1 gap-2"
                   >
                     {isCreating ? (
                       <>
@@ -502,10 +424,10 @@ const NewProject = () => {
               <TopicAssessment
                 initialTopic={title}
                 initialVariables={{
-                  iv: topicHandoff?.iv,
-                  dv: topicHandoff?.dv,
-                  population: topicHandoff?.population,
-                  location: topicHandoff?.studyArea,
+                  iv: matchingTopic?.iv,
+                  dv: matchingTopic?.dv,
+                  population: matchingTopic?.population,
+                  location: matchingTopic?.studyArea,
                 }}
                 onSaveAssessment={handleAssessmentComplete}
                 onCancel={handleCancelAssessment}
@@ -521,12 +443,8 @@ const NewProject = () => {
             )}
         </section>
         
-        <section className="rounded-lg border bg-card p-5 shadow-sm">
-          <WorkspaceSectionHeader
-            title="UHPAB research topic areas"
-            description="Consider these approved thematic areas when choosing a student research focus."
-            icon={<Lightbulb className="h-5 w-5" />}
-          />
+        {step === 1 && <details className="border-t">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">Explore UHPAB topic examples</summary>
           <div className="grid gap-3 md:grid-cols-2 text-sm">
             {topicGuidelines.thematicAreas.slice(0, 6).map((area) => (
               <div key={area.title} className="rounded-lg border bg-muted/25 p-3">
@@ -539,7 +457,7 @@ const NewProject = () => {
               </div>
             ))}
           </div>
-        </section>
+        </details>}
       </WorkspacePage>
     </DashboardLayout>
   );

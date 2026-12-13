@@ -4,7 +4,11 @@ const readEnv = (key: string) => {
 };
 
 export const runtimeConfig = {
+  projectStudyJourney: import.meta.env.DEV && readEnv('VITE_PROJECT_STUDY_JOURNEY') === 'true',
+  projectReviewHistory: import.meta.env.DEV && readEnv('VITE_PROJECT_REVIEW_HISTORY') === 'true',
+  projectAppendixUploads: import.meta.env.DEV && readEnv('VITE_PROJECT_APPENDIX_UPLOADS') === 'true',
   privateResearchReady: readEnv('VITE_PRIVATE_RESEARCH_READY') === 'true',
+  privateProposalDraft: readEnv('VITE_PRIVATE_PROPOSAL_DRAFT') === 'true',
   supabaseUrl: readEnv("VITE_SUPABASE_URL"),
   supabaseAnonKey: readEnv("VITE_SUPABASE_ANON_KEY"),
   googleAiApiKey: readEnv("VITE_GOOGLE_AI_API_KEY"),

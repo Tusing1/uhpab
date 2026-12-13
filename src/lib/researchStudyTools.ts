@@ -1,8 +1,12 @@
+import { reportAliases, traceReport } from './reportTrace';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
 import { legacySectionAliases } from '@/data/researchGuidelineRules';
 import { generationNeeds, citedWorkspaceSources, inferredStudyContext, plainChapterText, workspaceWritingContext, type ChapterWorkspace } from './chapterWorkspace';
 import { objectiveSignature, projectChapterWorkspace, sectionReviewed, reviewFingerprint, type WritingForm } from './projectWritingFlow';
-import { normalizeSpecificObjectives, parseResearchTopic, readResearchList, buildResearchQuestions } from './researchFormulation';
+import { normalizeSpecificObjectives, parseResearchTopic, readResearchList } from './researchFormulation';
+import { compareStudySteps, type StudyComparison } from './studyComparison';
+import { extractResearchCitations, hasReadableResearchReference } from './researchCitations';
+import { sectionGuidance } from './sectionGuidance';
 import { assertUhpabDraftAllowed, getUhpabSectionContract } from './uhpabWritingEngine';
 export type StudyField = 'setting' | 'population' | 'objectives' | 'design' | 'sample' | 'sampling' | 'period';
 export const studyFields: Array<{
@@ -67,7 +71,7 @@ export function confirmStudyProfile(form: WritingForm, type: 'proposal' | 'repor
         if (items.length !== count)
             throw new Error(`Keep exactly ${count} specific objectives before confirming.`);
         const aligned = normalizeSpecificObjectives(profile.objectives, parseResearchTopic(form.title), count);
-        if (aligned.some((item, i) => normalize(item) !== normalize(items[i])))
+        if (aligned.some((item, i) => objectiveAlignmentKey(item) !== objectiveAlignmentKey(items[i])))
             throw new Error('Align each objective with your exact topic before confirming.');
     }
     const confirmed = Object.fromEntries(studyFields.filter(f => profile[f.key]?.trim()).map(f => [f.key, confirmationValue(form,profile,f.key)]));
@@ -77,7 +81,10 @@ export function profileImpact(key: StudyField) {
     return ({ setting: 'Background, scope, setting, objectives and questions', population: 'Objectives, questions, population, sampling and instruments', objectives: 'Questions, literature review, variables, instruments, findings and discussion', design: 'Sample size, sampling, collection and analysis', sample: 'Sample-size section, sampling and data collection', sampling: 'Sampling and data collection', period: 'Scope and methodology' } as Record<StudyField, string>)[key];
 }
 const normalize = (value: string) => plainChapterText(value).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// An optional article after the action verb does not change an objective's scope.
+const objectiveAlignmentKey = (value: string) => normalize(value).replace(/^(to [a-z]+) the /, '$1 ');
 export type StudyCheck = {
+    comparison?: StudyComparison;
     id: string;
     status: 'needs-attention' | 'manual' | 'passed';
     title: string;
@@ -100,19 +107,48 @@ export function consistencyChecks(form: WritingForm, type: 'proposal' | 'report'
         const count = form.chapters._objectiveCount === 2 ? 2 : 3;
         const items = readResearchList(profile.objectives);
         const normalized = normalizeSpecificObjectives(profile.objectives, parsed, count);
-        const exact = items.length === count && normalized.every((value, i) => normalize(value) === normalize(items[i]));
+        const exact = items.length === count && normalized.every((value, i) => objectiveAlignmentKey(value) === objectiveAlignmentKey(items[i]));
         add('objectives', exact ? 'passed' : 'needs-attention', 'Objectives align with the topic', exact ? 'The number, categories, issue, population and setting are aligned.' : 'Revise the objectives to match the topic and selected count.');
         const manuscriptObjectives=plainObjectives(studySection(form,'chapter1').specificObjectives||'');
         if(manuscriptObjectives && normalize(manuscriptObjectives)!==normalize(profile.objectives)) add('objective-profile-mismatch','needs-attention','Shared objectives differ from Chapter One','Reconcile your shared objectives with the actual Specific objectives section. Neither version has been automatically rewritten.');
-        const expected = buildResearchQuestions(normalized, parsed);
-        const questions = readResearchList(studySection(form, 'chapter1').researchQuestions || '');
-        add('questions', !questions.length ? 'needs-attention' : questions.length === expected.length && questions.every((q, i) => normalize(q) === normalize(expected[i])) ? 'passed' : 'manual', 'Questions mirror the objectives', !questions.length ? 'Research questions are missing.' : 'Compare each question with the same-numbered objective; alternative wording needs manual review.', 'chapter1', 'researchQuestions');
     }
     catch (error) {
         add('formulation', 'needs-attention', 'Topic and objective alignment', error instanceof Error ? error.message : 'Check the topic and objectives.');
     }
+    const comparison = compareStudySteps(studySection(form,'chapter1'), studySection(form,'chapter3'));
+    const { objectives, questions, rows } = comparison;
+    const differences = rows.filter(row => row.advice).map(row => row.number);
+    checks.push({
+        id: 'questions', title: 'Objectives and questions', comparison,
+        status: !objectives || objectives !== questions ? 'needs-attention' : differences.length ? 'manual' : 'passed',
+        section: 'chapter1', component: objectives ? 'researchQuestions' : 'specificObjectives',
+        detail: !objectives ? 'Write your specific objectives in Chapter One first.'
+            : objectives !== questions ? `I found ${objectives} objectives and ${questions} questions. Give each objective one question in the same order, one per line.`
+            : differences.length ? 'Compare the wording in pairs ' + differences.join(', ') + '.'
+            : 'Each question follows the wording and order of its objective.'
+    });
+    if (objectives) {
+        for (const step of ['measures','analysis'] as const) {
+            const measure = step === 'measures';
+            const indices = rows.filter(r => measure ? r.missingMeasure : r.missingAnalysis).map(r => r.number);
+            const action = measure ? 'Name the tool and the data you collect for each objective.' : 'Explain how you analyse and present the data for each objective.';
+            add('coverage-' + step, comparison[step] ? 'manual' : 'needs-attention',
+                measure ? 'Measurements for each objective' : 'Analysis for each research question',
+                (comparison[step] && indices.length ? 'I could not find the distinctive wording for objective ' + indices.join(', ') + '. Check for equivalent terms. ' : '') + action,
+                'chapter3', measure ? 'researchInstruments' : 'dataPresentation');
+        }
+    }
     add('design', !profile.design ? 'needs-attention' : /cross.sectional|case.control|cohort|experimental|phenomenolog|ethnograph|case study|grounded theory|descriptive|exploratory/i.test(profile.design) ? 'manual' : 'needs-attention', 'Methodology fits the research', profile.design ? 'Check that design, sampling, measurements and analysis can answer every objective. A named design alone does not establish suitability.' : 'Choose and justify the actual design.', 'chapter3', 'studyDesign');
     for(const [field,id] of [['population','studyPopulation'],['setting','studySetting']] as const){const actual=plainChapterText(studySection(form,'chapter3')[id]||'');if(actual && profile[field] && !normalize(actual).includes(normalize(profile[field])))add(`methods-${field}`,'manual',`Methodology: check the ${field}`,`The exact shared ${field} is not repeated in this section. Check whether the wording is equivalent or contradicts the topic.`,'chapter3',id);}
+    if (type === 'report') {
+        for (const row of traceReport(form.chapters)) {
+            if (!row.missing.length && !row.newFigures.length) continue;
+            const status = row.target.empty || row.newFigures.length ? 'needs-attention' : 'manual';
+            add('report-trace-' + row.number, status, 'Trace objective ' + row.number,
+                row.objective + ' ' + row.message + ' Open “Trace findings by objective” to compare passages.',
+                row.target.section, row.target.component);
+        }
+    }
     const literature = studySection(form, 'chapter2').body || '';
     add('literature-coverage', literature ? 'manual' : 'needs-attention', 'Literature covers the objectives', literature ? 'Check objective-based headings, comparison of studies, synthesis and gaps. Topic-word overlap alone does not prove coverage.' : 'Literature review body is missing.', 'chapter2', 'body');
     return checks;
@@ -120,12 +156,26 @@ export function consistencyChecks(form: WritingForm, type: 'proposal' | 'report'
 export function readinessChecks(form: WritingForm, type: 'proposal' | 'report', studyYear = new Date().getFullYear()): StudyCheck[] {
     const structure = type === 'report' ? reportStructure : proposalStructure;
     const checks = consistencyChecks(form, type);
-    const references = normalize(studySection(form, 'references').content || '');
-    const sections = Object.entries(structure).filter(([key]) => /^chapter[1-5]$/.test(key)).flatMap(([key, chapter]) => Object.entries(chapter.sections || {}).filter(([id]) => id !== 'researchObjectives').map(([id, meta]) => ({ key, id, meta, html: studySection(form, key)[id] || '' })));
+    const referenceText = (studySection(form, 'references').content || '').replace(/<\/(?:p|li|div)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&');
+    const missing = new Map<string, { label: string; places: Set<string> }>();
+    const sections = Object.entries(structure).filter(([key]) => /^chapter[1-5]$/.test(key)).flatMap(([key, chapter]) => {
+        const data = studySection(form, key);
+        return Object.entries(chapter.sections || {}).filter(([id]) => id !== 'researchObjectives').map(([id, meta]) => ({
+            key, id, meta, html: [id, ...(legacySectionAliases[id] || []), ...(reportAliases[id] ? [reportAliases[id]] : [])].map(field => data[field]).find(v => typeof v === 'string' && v.trim()) || ''
+        }));
+    });
     for (const { key, id, meta, html } of sections) {
         const text = plainChapterText(html);
         const placeholder = /\[\[|\[(?:citation needed|verify|insert|add|provide|replace|enter)\b/i.test(text);
-        checks.push({ id: `section-${key}-${id}`, status: !text || placeholder ? 'needs-attention' : sectionReviewed(form, key, id) ? 'passed' : 'manual', title: meta.title, detail: !text ? 'This section is empty.' : placeholder ? 'Resolve the marked gaps.' : 'Check the wording, facts and sources before submission.', section: key, component: id });
+        const guide = sectionGuidance({projectTitle:form.title,projectType:type,sectionKey:key,componentId:id,componentLabel:meta.title,guidelines:meta});
+        checks.push({ id: `section-${key}-${id}`, status: !text || placeholder ? 'needs-attention' : sectionReviewed(form, key, id) ? 'passed' : 'manual', title: meta.title, detail: !text ? guide.purpose : placeholder ? 'Replace the marked gaps with information you can verify.' : guide.check, section: key, component: id });
+        const citations = extractResearchCitations(text.replace(/&amp;/gi,'&'));
+        for (const citation of citations) {
+            if (hasReadableResearchReference(referenceText,citation.author,citation.year)) continue;
+            const item = missing.get(citation.key) || {label: citation.author + ', ' + citation.year, places: new Set<string>()};
+            item.places.add('Chapter ' + key.slice(-1) + ' · ' + meta.title);
+            missing.set(citation.key,item);
+        }
         if (text && ['chapter1', 'chapter2', 'chapter3'].includes(key)) {
             const w = projectChapterWorkspace(form, type, key)!;
             try {
@@ -135,12 +185,17 @@ export function readinessChecks(form: WritingForm, type: 'proposal' | 'report', 
                 checks.push({ id: `validation-${key}-${id}`, status: 'needs-attention', title: `Sources / structure: ${meta.title}`, detail: (error as Error).message, section: key, component: id });
             }
             for (const source of citedWorkspaceSources(w, html))
-                if (!references.includes(normalize(source.apaReference)))
+                if (!extractResearchCitations(source.citationText || '').some(c => missing.has(c.key)) && !normalize(referenceText).includes(normalize(source.apaReference)))
                     checks.push({ id: `reference-${key}-${id}-${source.id}`, status: 'needs-attention', title: 'Cited source missing from reference page', detail: source.title, section: 'references', component: 'content' });
             const limit = getUhpabSectionContract(workspaceWritingContext(w, id)).maxWords;
             if (limit && text.split(/\s+/).length > limit)
                 checks.push({ id: `length-${key}-${id}`, status: 'needs-attention', title: `Length: ${meta.title}`, detail: `Keep within this section's ${limit}-word limit.`, section: key, component: id });
         }
+    }
+    for (const [key, item] of missing) {
+        checks.push({id:'reference-match-' + key, status:'needs-attention',title:'Check the reference for ' + item.label,
+            detail: 'Cited in ' + [...item.places].join(', ') + '. Check the author and year, then add the full entry from the source you read.',
+            section:'references',component:'content'});
     }
     const preliminary = studySection(form, 'preliminaryPages');
     const valueFor = (id: string) => [id, ...legacySectionAliases[id] || []].map(key => preliminary[key] || '').find(Boolean) || '';
@@ -192,6 +247,6 @@ export function workspaceForm(w: ChapterWorkspace): WritingForm {
     const form: WritingForm = { title: w.topic, progress: {}, chapters: { [w.chapterKey]: Object.fromEntries(Object.entries(w.sections).map(([id, s]) => [id, s.content])), appendices: { tools: context._toolsAppendix || '' }, _researchInstrument: instrument, _researchInstrumentPrevious: previousInstrument, _studyContext: context, _sourcesLibrary: w.sources, _objectiveCount: context.objectiveCount === '2' ? 2 : 3, _sectionReviews: {} } };
     for (const [id, section] of Object.entries(w.sections))
         if (section.status === 'reviewed')
-            form.chapters._sectionReviews[`${w.chapterKey}.${id}`] = reviewFingerprint(section.content, w.topic, form.chapters);
+            form.chapters._sectionReviews[`${w.chapterKey}.${id}`] = reviewFingerprint(section.content, w.topic, form.chapters, w.chapterKey, id);
     return form;
 }

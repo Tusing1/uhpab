@@ -1,0 +1,72 @@
+import { Download, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useEffect, useRef, useState } from 'react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { configureInstalledManuscriptFonts, configureManuscriptFonts, installedFontAccessAvailable, manuscriptFontsReady } from '@/lib/manuscriptPdfFonts';
+
+type ManuscriptDownloadProps = {
+  projectType: 'proposal' | 'report';
+  busy: boolean;
+  disabled?: boolean;
+  disabledReason?: string;
+  onDownload: () => void | Promise<void>;
+  onDownloadPdf: () => void | Promise<void>;
+  onReviewCorrections?: () => void;
+};
+
+export function ManuscriptDownload({ projectType, busy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
+  const [fontOpen, setFontOpen] = useState(false), [fontBusy, setFontBusy] = useState(false), [fontError, setFontError] = useState('');
+  const fontRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => { fontRequest.current?.abort(); fontRequest.current = null; }, []);
+  const changeFontOpen = (open: boolean) => {
+    fontRequest.current?.abort(); fontRequest.current = null;
+    setFontBusy(false); setFontError(''); setFontOpen(open);
+  };
+  const downloadPdf = () => { if (manuscriptFontsReady()) void onDownloadPdf(); else changeFontOpen(true); };
+  const fonts = async (files?: FileList) => {
+    fontRequest.current?.abort();
+    const request = new AbortController();
+    fontRequest.current = request;
+    setFontBusy(true); setFontError('');
+    try {
+      if (files) await configureManuscriptFonts(Array.from(files), request.signal); else await configureInstalledManuscriptFonts(request.signal);
+      if (fontRequest.current !== request || request.signal.aborted) return;
+      setFontOpen(false); await onDownloadPdf();
+    }
+    catch (error) { if (fontRequest.current === request && !request.signal.aborted) setFontError(error instanceof Error ? error.message : 'The fonts could not be read. Choose DOCX instead.'); }
+    finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
+  };
+  return <section aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
+    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent><DialogHeader><DialogTitle>Times New Roman for PDF</DialogTitle><DialogDescription>Font files stay in this tab and are not uploaded. Choose the installed family or its four TTF files. DOCX already uses Times New Roman and needs no font setup.</DialogDescription></DialogHeader>
+      {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
+      <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>
+      {fontError && <p role="alert" className="text-sm text-destructive">{fontError}</p>}
+      <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>
+    </DialogContent></Dialog>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className="text-base font-semibold">Download your {projectType}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Whole saved manuscript: preliminary pages, Chapters {projectType === 'proposal' ? '1-3' : '1-5'}, references and appendices. Unfinished sections remain draft placeholders.</p>
+      </div>
+      <div className="flex max-w-full flex-wrap gap-2">
+      <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>
+        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
+        {busy ? 'Preparing manuscript...' : `Download ${projectType} PDF`}
+      </Button>
+      <Button variant="outline" className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as DOCX'} onClick={onDownload}>
+        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
+        {busy ? 'Please wait...' : `Download ${projectType} DOCX`}
+      </Button>
+      </div>
+    </div>
+    {disabled && disabledReason && <p role="status" className="text-sm text-muted-foreground">{disabledReason}</p>}
+    {onReviewCorrections && <Button type="button" variant="outline" disabled={busy} onClick={onReviewCorrections}>Review manuscript corrections</Button>}
+    <details className="text-sm">
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">Before submitting</summary>
+      <div className="max-w-3xl space-y-2 pb-2 text-muted-foreground">
+        <p>Check the title-page details, tables, figures, references and unfinished sections in your downloaded manuscript. Both formats use Times New Roman. PDF requires the genuine font family on this device and calculates its own contents-page numbers; Word pagination may differ.</p>
+        <p>Keep the DOCX for future corrections. Exporting does not mark unfinished work as complete or verify references or approvals.</p>
+      </div>
+    </details>
+  </section>;
+}

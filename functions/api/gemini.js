@@ -39,7 +39,9 @@ export async function onRequestPost({ request, env }) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return json({error:'Invalid request.'},{status:400});
 
   const suppliedKey = typeof payload.apiKey === 'string' ? payload.apiKey.trim() : '';
-  const apiKey = suppliedKey || env.GEMINI_API_KEY || env.GOOGLE_AI_API_KEY || '';
+  // The general prompt proxy is personal-key only. Platform-funded requests must
+  // use the authenticated, owner-scoped task service and its durable allowance.
+  const apiKey = suppliedKey;
   if (!apiKey) return json({error:'Add your Gemini key in Settings before generating.',code:'missing_key'}, {status:401});
   if (suppliedKey && !/^(?:AIza[A-Za-z0-9_-]{35}|AQ\.[A-Za-z0-9._-]{20,509})$/.test(suppliedKey)) return json({error:'The Gemini key format is invalid. Check Settings.',code:'API_KEY_INVALID'}, {status:400});
 

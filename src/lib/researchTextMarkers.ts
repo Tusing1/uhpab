@@ -194,7 +194,7 @@ const splitLongPassage = (text: string, maxCharacters = 620) => {
 
 const sentenceChunks = (text: string) =>
   text
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<!\bet al\.)(?<=[.!?])\s+/)
     .map((chunk) => chunk.trim())
     .flatMap((chunk) => splitLongPassage(chunk))
     .filter((chunk) => chunk.length > 30)
@@ -232,7 +232,8 @@ export const buildMarkedPlagiarismReport = (text: string): PlagiarismReport => {
     const commonRatio = chunkWords.length
       ? chunkWords.filter((word) => commonResearchTerms.has(word)).length / chunkWords.length
       : 0;
-    const hasCitation = /\([A-Z][A-Za-z-]+,\s?\d{4}\)|\bet al\.\b|\d{4}/.test(chunk);
+    const hasCitation = /\([\p{L}][\p{L}\p{M} .&'\u2019-]*,\s*(?:(?:19|20)\d{2}[a-z]?\b|n\.d\.)/iu.test(chunk)
+      || /\b[\p{Lu}][\p{L}\p{M}'\u2019-]*(?:\s+(?:[\p{Lu}][\p{L}\p{M}'\u2019-]*|and|&|et al\.)){0,6}\s*\((?:(?:19|20)\d{2}[a-z]?|n\.d\.)\)/u.test(chunk);
     const repeated = suspiciousAcademicPatterns.find((phrase) => normalize(chunk).includes(phrase));
     const isCommonResearchPhrase = commonResearchPhrases.some((phrase) => normalize(chunk).includes(phrase));
     const longFormalSentence = chunk.length > 260 && !hasCitation && commonRatio < 0.1 && !isCommonResearchPhrase;
@@ -761,7 +762,7 @@ const drawMarkingCoverPage = (
 
   const awardedSections = result.rubricScore?.sections.filter((section) => section.awarded >= section.marks).length ?? 0;
   const sectionCount = result.rubricScore?.sections.length ?? 0;
-  let y = sectionTitle(doc, "Review Snapshot", 199, "Criterion marks are tallied against the report marking guide.");
+  const y = sectionTitle(doc, "Review Snapshot", 199, "Criterion marks are tallied against the report marking guide.");
 
   const snapshotLines = [
     result.rubricScore
