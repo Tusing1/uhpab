@@ -92,7 +92,18 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       if (block.kind === 'paragraph') {
         if (block.caption && model.blocks[index + 1]?.kind === 'table') continue;
         const next = model.blocks[index + 1];
-        if ((block.level || block.keepNext) && next?.kind === 'paragraph' && !next.level && !next.caption && !next.breakBefore && paragraphText(next).length <= 600) {
+        // Keep a chart heading inside the figure stack, avoiding a second orphan break.
+        if (block.level && next?.kind==='image' && !next.breakBefore && !block.breakBefore && paragraphText(block).length<120) continue;
+        const body = model.blocks[index + 2];
+        // Keep a section title, short subheading and its first paragraph together.
+        if (block.level && next?.kind === 'paragraph' && next.level && !next.breakBefore &&
+            body?.kind === 'paragraph' && !body.level && !body.caption && !body.breakBefore &&
+            paragraphText(block).length + paragraphText(next).length + paragraphText(body).length <= 790 &&
+            paragraphText(body).split('\n').length <= 8) {
+          value = { stack: [p(block), p(next), p(body)], unbreakable: true };
+          consumed.add(next.id);
+          consumed.add(body.id);
+        } else if ((block.level || block.keepNext) && next?.kind === 'paragraph' && !next.level && !next.caption && !next.breakBefore && paragraphText(next).length <= 600) {
           value = { stack: [p(block), p(next)], unbreakable: true };
           consumed.add(next.id);
         } else if (block.keepLines && paragraphText(block).length <= 600 && paragraphText(block).split('\n').length <= 14) {
@@ -128,7 +139,9 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
         const next = model.blocks[index + 1], caption = next?.kind === 'paragraph' && next.caption ? next : undefined;
         if (caption) consumed.add(caption.id);
         const scale = Math.min(1, width / block.width, 450 / block.height);
-        value = { stack: [{ id: block.id, image: block.data, width: block.width * scale, height: block.height * scale, alignment: 'center' }, ...(caption ? [{ ...p(caption), alignment: 'center' as const }] : [])], unbreakable: true, margin: [0, 8, 0, 8] };
+        const prior = model.blocks[index-1];
+        const label = prior?.kind==='paragraph' && prior.level && !block.breakBefore && !prior.breakBefore && paragraphText(prior).length<120 ? [p(prior)] : [];
+        value = { stack: [...label,{ id: block.id, image: block.data, width: block.width * scale, height: block.height * scale, alignment: 'center' }, ...(caption ? [{ ...p(caption), alignment: 'center' as const }] : [])], unbreakable: true, margin: [0, 8, 0, 8] };
       }
       // Keep forced breaks on a wrapper so the inner heading still participates
       // in orphan prevention and has its own named PDF destination.
@@ -137,10 +150,10 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
     const definition: TDocumentDefinitions = { pageSize: 'A4', pageMargins: [72, 72, 72, 72], defaultStyle: { font: 'Manuscript', fontSize: 12, color: '#000000', lineHeight: 1.7 },
       info: { title: model.title, creator: 'UHPAB Study', subject: `Complete saved manuscript; ${model.version}. References and approvals remain unverified.` }, content,
       footer: current => current === 1 ? null : { text: current < mainStart ? roman(current - 1) : String(current - mainStart + 1), font: 'Manuscript', lineHeight: 1, alignment: 'center', fontSize: 12, margin: [72, 20, 72, 0] },
-      pageBreakBefore: (node, queries) => {
+      pageBreakBefore: node => {
         if (node.pages > MANUSCRIPT_PDF_LIMITS.pages) throw new Error('The manuscript exceeds 500 PDF pages. Download its Word copy instead.');
-        const following = queries.getFollowingNodesOnPage();
-        if (node.headlineLevel && !following.some(item => !item.headlineLevel) && queries.getNodesOnNextPage().length > 0) return true;
+        // Headings are moved once, using actual destinations below. A second
+        // automatic break here can leave an empty sheet before a table.
         const shortParagraph = typeof node.text === 'string' ? node.text.length <= 600 : Array.isArray(node.text) && JSON.stringify(node.text).length <= 900;
         return !!node.id?.startsWith('manuscript-') && !!node.text && !node.headlineLevel && node.pageNumbers.length > 1 && (shortParagraph || PAGE.height - PAGE.margin - node.startPosition.top < 48);
       },

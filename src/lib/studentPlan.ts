@@ -67,9 +67,10 @@ export function studentPlan(form: Form, type: Kind) {
     const component = String(id);
     const value = getComponentContent(data.chapters, section, component);
     const text = stripHtmlWithBreaks(value).replace(/&nbsp;|\u00a0/g, ' ').trim();
-    const checked = Boolean(text && sectionReviewed(data, section, component, value));
+    const pending = section==='appendices' && /pending supervisor review:/i.test(text);
+    const checked = Boolean(!pending && text && sectionReviewed(data, section, component, value));
     const label = typeof meta === 'object' && meta && 'title' in meta ? String(meta.title) : component;
-    const status = !text ? 'Empty' : /\[\[/.test(text) ? 'Check placeholder' : checked ? 'Reviewed' :
+    const status = !text ? 'Empty' : pending ? 'Pending supervisor review' : /\[\[/.test(text) ? 'Check placeholder' : checked ? 'Reviewed' :
       data.chapters._sectionReviews?.[section + '.' + component] ? 'Review again' : 'Draft';
     return { section, component, label, text, checked, status };
   }));

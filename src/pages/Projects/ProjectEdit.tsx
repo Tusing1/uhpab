@@ -92,6 +92,8 @@ import { OperationProgress } from '@/components/ui/operation-progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { generateReport } from '@/lib/api';
 import { ManuscriptDownload, focusManuscriptDownloads } from '@/components/projects/ManuscriptDownload';
+import {AnnualSeries} from '@/components/projects/AnnualSeries';
+import {ProposalNotes} from '@/components/projects/ProposalNotes';
 import { ManuscriptCorrectionDialog } from '@/components/projects/ManuscriptCorrectionDialog';
 import { researchTitlePageHtml } from '@/lib/researchTitlePage';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
@@ -581,6 +583,7 @@ const ProjectEdit = () => {
   const [error, setError] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [reviewCopy,setReviewCopy] = useState(true);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadStatus, setDownloadStatus] = useState('');
   const [activeTab, setActiveTab] = useState('editor');
@@ -938,7 +941,7 @@ const ProjectEdit = () => {
       setDownloadStatus('Applying the UHPAB document structure...');
       const report = await generateReport(projectId, user.id, projectData.type, format, {
         ...saved,
-        student: user
+        student: user, reviewCopy
       }, message => { if (request === exportRequest.current) { setDownloadStatus(message); toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); } });
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
@@ -1981,7 +1984,7 @@ const ProjectEdit = () => {
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 className="min-h-40 sm:min-h-28"
               />
-              <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
+              <ManuscriptDownload plan={plan} chapters={formData.chapters} openStep={async step=>{ if (await selectComponent(step.section,step.component)) { if(titleTools.current) titleTools.current.open=false; changeEditorArea("write"); } }} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
                 disabled={planBusy || pendingChanges || isEditing}
                 disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
             </div>
@@ -2651,7 +2654,7 @@ const ProjectEdit = () => {
           <div ref={sectionBarRef} className="sticky z-30 flex items-center justify-between gap-2 border-y bg-background px-1 py-1 sm:gap-3 sm:px-3 sm:py-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
             <div className="min-w-0 flex-1 text-sm">
               <p className="truncate font-semibold" title={currentStep?.label}>{getSectionLabel(selectedSection)}</p>
-              <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {plan.percent}% reviewed</p>
+              <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {plan.drafted + plan.reviewed} filled · {plan.reviewed} reviewed</p>
             </div>
             <Button ref={roadmapTriggerRef} variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
               onClick={() => { setRoadmapSection(selectedSection); setRoadmapOpen(true); setRoadmapVisible(true); }}>
@@ -2716,6 +2719,20 @@ const ProjectEdit = () => {
 
           {/* Main Content Area */}
           <div className="study-tools-panel flex min-w-0 flex-wrap items-center gap-x-5 border-b [&>details]:my-0 [&>details]:border-none [&>details[open]]:w-full [&_summary]:min-h-11 [&_summary]:py-3">
+            {projectData?.type==='proposal' && !privateDraftFlow && <ProposalNotes key={projectId} title={formData.title} plan={plan}
+              refs={formData.chapters.references?.content||''} sources={formData.chapters._sourcesLibrary}
+              disabled={planBusy||isEditing} busy={setToolsBusy} apply={(section,items)=>{
+                setFormData(prev=>{
+                  let next=prev;
+                  for(const {id,html} of items){
+                    if(getComponentContent(next.chapters,section,id)?.trim())continue;
+                    next={...next,...mergeActiveWriting(next,'proposal',section,id,html,false,{section:selectedSection,component:selectedComponent})};
+                  }
+                  return next;
+                });
+                setReviewed(false);
+                toast.success('Draft inserted. Save the project before leaving.');
+              }}/>}
             {!toolsLoaded ? <button type="button" className="min-h-11 text-sm font-medium text-primary"
               onClick={()=>{setToolsLoaded(true);setToolsOpen(true);}}>Study tools</button> :
             <React.Suspense fallback={<p role="status" className="py-3 text-sm">Loading study tools...</p>}>
@@ -2871,7 +2888,7 @@ const ProjectEdit = () => {
                             ]
                     }
                     guidance={<>
-                      {projectData?.type==='report' && ['chapter3','chapter4','chapter5'].includes(selectedSection) && <>
+                      {!formData.chapters._publishedData && projectData?.type==='report' && ['chapter3','chapter4','chapter5'].includes(selectedSection) && <>
                         <ResultsJourney chapters={formData.chapters} title={formData.title} disabled={planBusy}
                           unsaved={isEditing||pendingChanges}
                           open={(section,component)=>void selectComponent(section,component)} />
@@ -2883,7 +2900,25 @@ const ProjectEdit = () => {
                             setReviewed(false);setIsEditing(true);
                           }} />
                       </>}
-                      {((selectedSection==='chapter3' && selectedComponent==='researchInstruments') ||
+                      {((selectedSection==='chapter3' && ['studyDesign','researchInstruments'].includes(selectedComponent)) || selectedSection==='appendices' || selectedSection==='chapter4') &&
+                        <div className="my-3 space-y-2 text-sm">
+                          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={planBusy} checked={formData.chapters._publishedData===true} onChange={event=>{
+                            const checked=event.target.checked;
+                            setFormData(prev=>({...prev,chapters:{...prev.chapters,_publishedData:checked}}));
+                          }}/>Secondary analysis of published records</label>
+                          {formData.chapters._publishedData && <p>Describe the records, years, eligibility and source. Include an extraction sheet instead of a questionnaire. For non-applicable appendices, record the reason and request supervisor review. Do not assume an ethics exemption.</p>}
+                          {selectedSection==='appendices' && ['maps','pictures','informationSheets','ethicalRequirements'].includes(selectedComponent) && !isEditing && !selectedContent &&
+                            <Button variant="outline" disabled={planBusy} onClick={()=>{
+                              const reason=window.prompt('Why does this appendix not apply? Your supervisor must confirm this.');
+                              if(!reason?.trim())return;
+                              setTemporaryContent('<p>Not applicable, pending supervisor review: '+escapeHtml(reason.trim())+'</p>');
+                              setReviewed(false);setIsEditing(true);
+                            }}>Explain non-applicability</Button>}
+                          {selectedSection==='chapter4' && selectedComponent==='objectiveFindings' && <AnnualSeries disabled={planBusy} saved={formData.chapters._annualSeries} onSave={value=>{
+                            setFormData(prev=>({...prev,chapters:{...prev.chapters,_annualSeries:value}}));setReviewed(false);
+                          }}/>}
+                        </div>}
+                      {!formData.chapters._publishedData && ((selectedSection==='chapter3' && selectedComponent==='researchInstruments') ||
                         (selectedSection==='appendices' && selectedComponent==='tools') ||
                         (selectedSection==='chapter4' && projectData?.type==='report')) && <StudyData
                         key={projectId+':data:'+selectedSection+':'+selectedComponent}

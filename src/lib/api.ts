@@ -252,6 +252,7 @@ function frameworkBlocks(project: any) {
 }
 
 import { chartPng, resultData } from './resultPresentation';
+import { annualComparison, annualChart } from './annualComparison';
 const tableFigureItems = (projectData: any) =>
   Array.isArray(projectData?.chapters?._tableFigureRegister)
     ? projectData.chapters._tableFigureRegister
@@ -269,6 +270,17 @@ const listOfTablesPicturesFigures = (projectData: any) => {
 const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').Table>, projectData: any) => {
   const items = tableFigureItems(projectData).filter((item: any) => item.managedBy !== 'objective-findings-v1');
   const escape = (s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const series=projectData.chapters?._annualSeries;
+  if(series){
+    const {names,rows}=annualComparison(series);
+    const label=names.join(' and ');
+    const caption=(text:string,next=false)=>new Paragraph({style:'ResearchCaption',keepNext:next,children:[textRun(text,{bold:true})]});
+    children.push(caption('Table 4A: Annual percentages for '+label,true),
+      ...chapterManuscriptBlocks('<table><tr><th>Year</th><th>'+escape(names[0])+' (%)</th><th>'+escape(names[1])+' (%)</th><th>Gap (points)</th></tr>'+rows.map(r=>'<tr><td>'+r.year+'</td><td>'+r.a+'</td><td>'+r.b+'</td><td>'+r.gap+'</td></tr>').join('')+'</table>','',{preserveTableHeaders:true}),
+      paragraph('Gap: first percentage minus second, in percentage points.'),
+      new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,children:[new ImageRun({type:'png',data:annualChart(series),transformation:{width:540,height:320},altText:{name:'Annual comparison',title:label,description:'Annual percentages in Table 4A'}})]}),
+      caption('Figure 4A: Annual trends in '+label));
+  }
   let previous = '';
   for(const item of items){
     const group = /^objective[1-9]$/.test(item.objectiveKey) ? 'Objective '+item.objectiveKey.slice(-1) : item.objectiveKey==='demographics'?'Demographic characteristics':'Additional results';
@@ -352,7 +364,12 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
   const name = student.name || '[[Candidate name]]';
   // Preserve validated saved edits, but never import raw cover formatting or legacy pages.
   // Native vertical justification spreads the blocks without fixed blank lines.
-  const coverBlocks = savedResearchTitlePageBlocks(projectType, getTemplateContent(projectData, ['preliminaryPages', 'titlePage']))
+  const coverBlocks = projectData.reviewCopy === true ? [
+    { lines: [title.toUpperCase()], bold: true },
+    { lines: ['RESEARCH '+projectType.toUpperCase()] },
+    { lines: ['REVIEW COPY', 'NOT SUBMITTED FOR AN AWARD'] },
+    { lines: [new Date().toLocaleString('en-GB',{month:'long',year:'numeric',timeZone:'Africa/Kampala'}).toUpperCase()] }
+  ] : savedResearchTitlePageBlocks(projectType, getTemplateContent(projectData, ['preliminaryPages', 'titlePage']))
     ?? researchTitlePageBlocks(projectType, title, student);
   const cover = coverBlocks.map(block => new Paragraph({
     alignment: AlignmentType.CENTER,
@@ -368,9 +385,12 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const section = structure.preliminaryPages.sections[key];
     prelim.push(heading(section.title.replace(/^[ivx]+\.\s*/i, '').toUpperCase(), HeadingLevel.HEADING_1, AlignmentType.CENTER, prelim.length > 0));
     const saved = getTemplateContent(projectData, ['preliminaryPages', key]);
-    if (key === 'tableOfContents') prelim.push(new TableOfContents('', { hyperlink: true, headingStyleRange: '1-3' }));
+    if(projectData.reviewCopy === true && (key==='declaration'||key==='approval')) {
+      prelim.push(paragraph(key==='declaration'?'This working manuscript is provided for review. No signed candidate declaration is included.':'No supervisor endorsement, institutional permission or ethical clearance is certified by this review copy.'));
+    }
+    else if (key === 'tableOfContents') prelim.push(new TableOfContents('', { hyperlink: true, headingStyleRange: '1-3' }));
     else if (key === 'listOfTables') {
-      const hasCaptions = readFramework(projectData.chapters?._conceptualFramework).enabled || tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
+      const hasCaptions = !!projectData.chapters?._annualSeries || readFramework(projectData.chapters?._conceptualFramework).enabled || tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
@@ -397,7 +417,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     main.push(heading(chapter.title, HeadingLevel.HEADING_1, AlignmentType.CENTER, main.length > 0));
     for (const [field, section] of Object.entries(chapter.sections || {})) {
       if (field === 'researchObjectives') main.push(heading(section.title, HeadingLevel.HEADING_2));
-      else addSection(main, projectData, section.title, [key, field], section.description, options.structuredSections);
+      else addSection(main, projectData, field==='demographicCharacteristics' && projectData.chapters?._publishedData ? '4.1 Characteristics of the records' : section.title, [key, field], section.description, options.structuredSections);
     }
     if (key === 'chapter2') main.push(...frameworkBlocks(projectData));
     if (key === 'chapter4') addRegisteredChapter4Assets(main, projectData);
@@ -419,7 +439,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const cleaned = cleanManuscriptSection(saved, section.title, 'appendices', key);
     if (cleaned.problems.length) throw new Error(`${section.title}: ${cleaned.problems[0].message}`);
     saved = cleaned.html;
-    main.push(heading(section.title, HeadingLevel.HEADING_2), ...(options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true }) : contentOrPlaceholder(saved, section.description)));
+    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools' }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
       const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;
       main.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240,before:160,after:120},children:[new ImageRun({type:ref.mimeType==='image/png'?'png':'jpg',data:image.bytes,transformation:{width:ref.width*scale,height:ref.height*scale},altText:{name:ref.id,title:caption,description:caption}})]}),new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:480,after:160},children:[textRun(caption)]}));
@@ -432,7 +452,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     features: { updateFields: true },
     styles: {
       default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 480, after: 0 } } } },
-      paragraphStyles: ['ResearchCaption', 'TOC1', 'TOC2', 'TOC3'].map(id => ({ id, name: id, basedOn: 'Normal', run: { font: 'Times New Roman', size: 24, color: '000000' }, paragraph: { spacing: { line: id.startsWith('TOC') ? 240 : 480, after: 0 } } })),
+      paragraphStyles: ['ResearchCaption', 'TOC1', 'TOC2', 'TOC3'].map(id => ({ id, name: id.replace(/^TOC/, 'toc '), basedOn: 'Normal', run: { font: 'Times New Roman', size: 24, color: '000000' }, paragraph: { spacing: { line: id.startsWith('TOC') ? 240 : 480, after: 0 } } })),
     },
     sections: [
       { properties: { page, verticalAlign: VerticalAlignSection.BOTH }, children: cover },

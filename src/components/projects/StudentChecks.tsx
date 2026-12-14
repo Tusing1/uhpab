@@ -9,10 +9,10 @@ export function NextTask({plan, open, disabled, current}: Props) {
   const here = step && current === step.section + '.' + step.component;
   return <div className="min-w-0 space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
     <div className="flex flex-wrap items-baseline justify-between gap-1">
-      <strong>{plan.reviewed} of {plan.steps.length} self-reviewed</strong>
-      <span className="text-muted-foreground">{plan.drafted} in draft</span>
+      <strong>{plan.drafted + plan.reviewed} of {plan.steps.length} sections filled</strong>
+      <span className="text-muted-foreground">{plan.reviewed} of {plan.steps.length} self-reviewed</span>
     </div>
-    <Progress value={plan.percent} aria-label="Self-reviewed sections" className="h-1.5" />
+    <Progress value={100*(plan.drafted+plan.reviewed)/Math.max(plan.steps.length,1)} aria-label="Filled sections" className="h-1.5" />
     {step ? <button type="button" disabled={disabled}
       className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left font-medium text-primary hover:underline disabled:opacity-60"
       onClick={() => open(step)}>

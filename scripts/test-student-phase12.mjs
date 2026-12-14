@@ -87,7 +87,7 @@ check('Legacy manuscript field names are visible in the plan',()=>{
 check('Submission checks include human decisions, matching issues and action labels',()=>{
   const next=renderToStaticMarkup(React.createElement(api.NextTask,{plan,open(){}}));
   assert.match(next,/0 of 42 self-reviewed/);
-  assert.match(next,/2 in draft/);
+  assert.match(next,/2 of 42 sections filled/);
   const html=renderToStaticMarkup(React.createElement(api.StudentChecks,{plan,open(){}}));
   for(const term of ['No complete matching reference','WHO, 2022','participant identifiers','supervisor','Open references'])assert(html.includes(term));
 });

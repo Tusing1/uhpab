@@ -40,8 +40,8 @@ export function extractResearchCitations(text: string): ResearchCitation[] {
       for (const extra of rest.matchAll(new RegExp(`,\\s*(${yearPattern})(?=\\b|,|$)`, 'gi'))) add(match[1], extra[1], group[0]);
     }
   }
-  const narrative = new RegExp(`\\b([A-Z][A-Za-z'\u2019-]*(?:\\s+(?:et\\s+al\\.?|and|&|of|the|for|on|[A-Z][A-Za-z'\u2019-]*)){0,10})(?:\\s*\\[[A-Z]+\\])?\\s*\\((${yearPattern})\\)`, 'g');
-  for (const match of text.matchAll(narrative)) add(match[1].replace(/^(?:According to|As reported by|As|The)\s+/i, ''), match[2], match[0]);
+  const narrative = new RegExp(`\\b([\\p{Lu}][\\p{L}'\u2019-]*(?:\\s+(?:et\\s+al\\.?|and|&|of|the|for|on|[\\p{Lu}][\\p{L}'\u2019-]*)){0,10})(?:\\s*\\[[A-Z]+\\])?\\s*\\((${yearPattern})\\)`, 'gu');
+  for (const match of text.matchAll(narrative)) add(match[1].replace(/^(?:According to|As reported by|As|The|Although|While|Whereas|Unlike|However|Both|Similarly|Conversely|Because|Since|In contrast to)\s+(?:the\s+)?/i, '').replace(/['’]s$/i, ''), match[2], match[0]);
   return [...found.values()];
 }
 

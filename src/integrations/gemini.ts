@@ -77,7 +77,7 @@ export function groundingCitations(data: unknown): GroundedResponse['citations']
   return [...found.values()];
 }
 
-export const generateResearchResponse = async (prompt: string, tools: ResearchTool[] = [], options: { signal?: AbortSignal } = {}): Promise<GroundedResponse> => {
+export const generateResearchResponse = async (prompt: string, tools: ResearchTool[] = [], options: { signal?: AbortSignal; model?: 'gemini-3.1-flash-lite' } = {}): Promise<GroundedResponse> => {
     const keys = getResearchKeys();
     const revision = getKeyRevision();
     if (!keys.length) throw new ResearchServiceError('Add your Gemini key in Settings before generating.', 401, 'missing_key');
@@ -88,11 +88,11 @@ export const generateResearchResponse = async (prompt: string, tools: ResearchTo
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         apiKey,
-        model: runtimeConfig.googleAiModel,
+        model: options.model || runtimeConfig.googleAiModel,
         prompt,
         tools,
       }),
-      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
+      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(100000)]) : AbortSignal.timeout(100000),
     });
 
     const data: GeminiResponse = await response.json().catch(() => {

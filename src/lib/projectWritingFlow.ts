@@ -81,7 +81,10 @@ function scopedReviewFingerprint(content: string, title: string, chapters: Chapt
   }
   const sources = (chapters._sourcesLibrary || []).filter(source => source.citationText && text.includes(source.citationText.toLowerCase().replace(/[^a-z0-9]/g, '')))
     .map(source => JSON.stringify([source.id, source.title, source.authors, source.year, source.citationText, source.apaReference, source.url, source.notes, !!source.acceptedOld])).sort();
-  return JSON.stringify(['section-review-v2', section, id, content, title, facts, sources]);
+  const stamp = ['section-review-v2', section, id, content, title, facts, sources];
+  if (chapters._publishedData && ['chapter3','chapter4','appendices'].includes(section)) stamp.push('published-data');
+  if (typeof chapters._annualSeries==='string' && chapters._annualSeries && ['chapter4','chapter5'].includes(section)) stamp.push(chapters._annualSeries);
+  return JSON.stringify(stamp);
 }
 
 // Keep the three-argument legacy encoder available for existing callers and saved history.
@@ -91,7 +94,7 @@ export const reviewFingerprint = (content: string, title: string, chapters: Chap
 
 export function sectionReviewed(data: WritingForm, section: string, id: string, content = sectionData(data.chapters, section)[id] || ''): boolean {
   const stamp = data.chapters._sectionReviews?.[`${section}.${id}`];
-  if (!stamp || !plainChapterText(content) || /\[\[/.test(content)) return false;
+  if (!stamp || !plainChapterText(content) || /\[\[/.test(content) || section==='appendices' && /pending supervisor review:/i.test(content)) return false;
   const current = reviewFingerprint(content, data.title, data.chapters, section, id);
   if (stamp === current) return true;
   // Compare the historical inputs, never re-stamp or mutate an old saved review.

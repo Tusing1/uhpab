@@ -91,6 +91,7 @@ const ProjectStudyJourneyDevelopment = import.meta.env.DEV ? React.lazy(() => im
 const ProjectView = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const [isDownloading, setIsDownloading] = useState(false);
+  const [reviewCopy,setReviewCopy] = useState(true);
   const [lastDownload, setLastDownload] = useState<{ url: string; fileName: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openDeleteAlert, setOpenDeleteAlert] = useState(false);
@@ -160,7 +161,7 @@ const ProjectView = () => {
       if (!saved || saved.updatedAt !== projectData.updatedAt) throw new Error('This manuscript changed elsewhere. Reopen its saved version before exporting. Nothing has been replaced.');
       const report = await generateReport(projectId, user.id, projectData.type, format, {
         ...saved,
-        student: user
+        student: user, reviewCopy
       }, message => { if (request === exportRequest.current) toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); });
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
@@ -405,7 +406,7 @@ const ProjectView = () => {
           </Card>
         </section>
 
-        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
+        <ManuscriptDownload plan={plan} chapters={projectData.chapters || {}} openStep={openStep} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
       </WorkspacePage>
     </DashboardLayout>
   );

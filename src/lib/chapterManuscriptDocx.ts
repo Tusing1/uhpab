@@ -16,7 +16,7 @@ function inline(nodes: DOMNode[], bold = false, italics = false, underline = fal
 }
 const inlineText = (nodes: DOMNode[]): string => nodes.map(node => node instanceof Text ? node.data
   : node instanceof Element && !['script', 'style', 'iframe', 'object'].includes(node.name) ? inlineText(node.children as DOMNode[]) : '').join('');
-function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold = false, references: ManuscriptReferenceLink[] = [], bibliography = false, tableCell = false, linkRow = false) {
+function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold = false, references: ManuscriptReferenceLink[] = [], bibliography = false, tableCell = false, linkRow = false, startSheet = false) {
   const style = element?.attribs.style || '';
   const alignment = style.match(/text-align:\s*(left|center|right|justify)/i)?.[1];
   const length = (property: string) => {
@@ -53,6 +53,7 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
   });
   return new Paragraph({
     heading: isHeading ? HeadingLevel.HEADING_3 : undefined,
+    pageBreakBefore: startSheet || undefined,
     style: isCaption ? 'ResearchCaption' : undefined,
     keepNext: isHeading || isCaption || linkRow || /break-after:\s*avoid/i.test(style) ? true : undefined,
     keepLines: isHeading || isCaption || bibliography || /break-inside:\s*avoid/i.test(style) ? true : undefined,
@@ -67,7 +68,7 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
 function tableRows(node: Element): Element[] {
   return node.children.flatMap(child => child instanceof Element ? child.name === 'tr' ? [child] : tableRows(child) : []);
 }
-export function chapterManuscriptBlocks(html: string, placeholder: string, options: { preserveTableHeaders?: boolean; references?: ManuscriptReferenceLink[]; bibliography?: boolean } = {}): Array<Paragraph | Table> {
+export function chapterManuscriptBlocks(html: string, placeholder: string, options: { preserveTableHeaders?: boolean; references?: ManuscriptReferenceLink[]; bibliography?: boolean; instrument?:boolean } = {}): Array<Paragraph | Table> {
   if (!html.trim()) return [new Paragraph({ spacing: { line: 480 }, children: [text(`[[${placeholder}]]`, false, true)] })];
   const nodes = htmlToDOM(html);
   const inspect = (items: DOMNode[], inTable = false) => {
@@ -81,7 +82,11 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
   };
   inspect(nodes);
   const blocks = (nodes: DOMNode[], forceBold = false, tableCell = false): Array<Paragraph | Table> => {
-    const makeParagraph = (nodes: DOMNode[], element?: Element, prefix = '', forceBold = false) => paragraph(nodes, element, prefix, forceBold, options.references, options.bibliography, tableCell);
+    const makeParagraph = (children: DOMNode[], element?: Element, prefix = '', forceBold = false) => {
+      const startSheet = !!options.instrument && !tableCell && element?.name==='h3' &&
+        nodes.slice(0,nodes.indexOf(element)).some(n=>n instanceof Element && n.name==='table');
+      return paragraph(children, element, prefix, forceBold, options.references, options.bibliography, tableCell, false, startSheet);
+    };
     return nodes.flatMap((node): Array<Paragraph | Table> => {
     if (node instanceof Text) return node.data.trim() ? node.data.split(/\n{2,}/).filter(value => value.trim()).map(value => makeParagraph([new Text(value)], undefined, '', forceBold)) : [];
     if (!(node instanceof Element) || ['script', 'style', 'iframe', 'object'].includes(node.name)) return [];

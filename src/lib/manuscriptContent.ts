@@ -33,7 +33,12 @@ function pipeTables(content: string) {
 }
 
 export function cleanManuscriptSection(content: string, title: string, section = '', component = '') {
-  const prepared = pipeTables(content), nodes = htmlToDOM(prepared);
+  // Chrome can carry the selection's heading across pasted block content.
+  // Unwrap the invalid container without flattening its tables into heading text.
+  const prepared = pipeTables(content), nodes = htmlToDOM(prepared).flatMap(node =>
+    node instanceof Element && /^h[1-6]$/.test(node.name) &&
+    elements(node.children as DOMNode[]).some(child=>/^(p|table|ul|ol|div)$/.test(child.name))
+      ? node.children as DOMNode[] : [node]);
   const labels = [title, sectionBodyTitle(title, section, component), ...(component === 'body' ? ['Literature review (body)', 'Literature review'] : []), ...(component === 'sampleSize' ? ['Sample size determination'] : []), ...(component === 'generalObjective' ? ['General objective', 'Purpose of the study'] : [])].map(canonicalTitle).filter(Boolean).sort((a, b) => b.length - a.length);
   const problems: ContentProblem[] = [];
   const removePrefix = (node: Element | Text) => {

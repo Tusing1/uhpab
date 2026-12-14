@@ -1,0 +1,126 @@
+import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
+import { inspectManuscript } from './manuscriptCorrection';
+import { getComponentContent } from './studentContent';
+import type { StudentPlan, PlanStep } from './studentPlan';
+
+type Finding = { rule: string; message: string; pending: boolean; targets: PlanStep[] };
+type Chapters = Record<string, unknown>;
+
+function rows(html: string) {
+  const result: string[][] = [];
+  function content(node: DOMNode): string {
+    if (node instanceof Text) return node.data;
+    return node instanceof Element ? (node.children as DOMNode[]).map(content).join('') : '';
+  }
+  function visit(nodes: DOMNode[]) {
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      if (node.name === 'tr') {
+        result.push((node.children as DOMNode[]).filter(n => n instanceof Element && /^(td|th)$/.test(n.name)).map(n => content(n).trim()));
+      } else visit(node.children as DOMNode[]);
+    }
+  }
+  if (/<table\b/i.test(html)) visit(htmlToDOM(html));
+  return result;
+}
+
+function checkBudget(table: string[][]) {
+  const header = table.findIndex(r => /quantity|qty/i.test(r[1]) && /rate|unit/i.test(r[2]) && /cost|total|amount/i.test(r[3]));
+  const end = table.findIndex((r,i) => i > header && /^(grand )?total:?$/i.test(r[0]));
+  if (header < 0 || end <= header+1) return;
+  const amount = (s = '') => /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s) ? Number(s.replace(/,/g,'')) : NaN;
+  let sum = 0;
+  for (const row of table.slice(header+1,end)) {
+    if (row.length !== 4) return;
+    const quantity = amount(row[1].replace(/\s+[a-z]+$/i,''));
+    const cost = amount(row[3]);
+    const expected = quantity * amount(row[2]);
+    if (!Number.isFinite(cost+expected)) return;
+    if (Math.abs(expected-cost) > .005) return 'Check '+row[0]+': quantity times rate gives '+Number(expected.toFixed(2))+', not '+cost+'.';
+    sum += cost;
+  }
+  const total = amount(table[end][3]);
+  if (!Number.isFinite(total)) return;
+  return Math.abs(total-sum) > .005 ? 'Budget rows add up to '+Number(sum.toFixed(2))+', not '+total+'.' : '';
+}
+
+// Only compare like quantities. A recruitment target is not the achieved sample.
+export function academicConsistency(plan: StudentPlan, chapters: Chapters, type: 'proposal'|'report') {
+  const findings: Finding[] = [];
+  const find = (section:string, component:string) => plan.steps.find(s=>s.section===section && s.component===component);
+  const method = (id:string) => find('chapter3',id);
+  const tools = find('appendices','tools'), budget = find('appendices','budget');
+  const raw = (s:PlanStep) => String(getComponentContent(chapters,s.section,s.component) || '');
+  function add(rule:string,message:string,pending:boolean,...steps:(PlanStep|undefined)[]) {
+    const targets = [...new Set(steps.filter((s):s is PlanStep=>!!s))];
+    if (targets.length) findings.push({rule,message,pending,targets});
+  }
+  for (const issue of inspectManuscript({chapters,type}).filter(i=>i.blocking)) {
+    add('structure',issue.reason,false,find(issue.section,issue.component),
+      issue.component==='researchQuestions'?find('chapter1','specificObjectives'):undefined);
+  }
+  const variables = method('studyVariables'), analysis = method('dataPresentation');
+  if (/\bblanks?\s*(?:\(0\)|(?:are |as )?(?:zero|0)\b)/i.test(variables?.text||'')) {
+    const other = [tools,analysis].find(s=>/\bblanks? (?:are |will be )?excluded\b/i.test(s?.text||''));
+    if (other) add('missing-values','Blank answers score zero in the variables section but are excluded elsewhere. Specify one missing-answer rule for the same measure.',false,variables,other,analysis);
+  }
+  const participants = find('appendices','informationSheets');
+  const eligibility = method('inclusionExclusion');
+  const period = /\b(?:last|past|preceding|previous|within the|in the)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(days?|weeks?|months?)\b/i;
+  const windowOf = (s?:PlanStep) => {
+    const match = s?.text.toLowerCase().match(period);
+    if (!match) return;
+    return {count:Number(match[1]) || 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(match[1]),unit:match[2].replace(/s$/,''), phrase:match[0]};
+  };
+  const recall = windowOf(tools);
+  for (const step of [eligibility,participants]) {
+    const expected = windowOf(step);
+    if (!expected || !recall) continue;
+    if (/\b(?:before|preceding) the (?:last|past|previous)\b/i.test(tools!.text) && !/before the last|preceding the last/i.test(step!.text)) {
+      add('recall','The questionnaire asks about events before the recall period. Confirm whether they should fall within it instead.',false,tools,step,participants);
+      break;
+    }
+    if (expected.unit===recall.unit && expected.count!==recall.count)
+      add('window','Compare the time windows: "'+recall.phrase+'" and "'+expected.phrase+'". Confirm any intentional difference.',true,tools,step);
+  }
+  const size = method('sampleSize');
+  const target = size?.text.match(/\b(\d+)\s+invitations\b/i)?.[1];
+  for (const step of [method('samplingMethod'),method('dataCollection')]) {
+    const cap = step?.text.match(/\b(?:up to|maximum of)\s+(\d+)\s+invitations\b/i)?.[1];
+    if (target && cap && target!==cap) add('recruitment','The plan mentions '+target+' invitations but this procedure allows '+cap+'. Reconcile the recruitment limits.',true,size,step);
+  }
+  if (tools?.text) {
+    const codes = rows(raw(tools)).map(r=>r[0]?.toUpperCase()).filter(Boolean);
+    for (const m of variables?.text.toUpperCase().matchAll(/\b([A-Z]{1,4})(\d{1,3})\s*[-–]\s*\1(\d{1,3})\b/g) || []) {
+      const start=Number(m[2]), end=Number(m[3]);
+      if (end<start || end-start>199) continue;
+      const expected=Array.from({length:end-start+1},(_,i)=>m[1]+(start+i));
+      const missing=expected.filter(c=>!codes.includes(c));
+      const repeated=expected.filter(c=>codes.indexOf(c)!==codes.lastIndexOf(c));
+      if (missing.length || repeated.length) add('instrument','Check questionnaire row labels for '+m[0]+'. '+(missing.length?'Not located: '+missing.join(', ')+'. ':'')+(repeated.length?'Repeated: '+repeated.join(', ')+'.':''),true,tools,variables);
+      const key=Array.from(tools.text.toUpperCase().matchAll(/\b([A-Z]{1,4}\d{1,3})\s*:\s*[A-Z]\b/g),x=>x[1]);
+      if (key.some(c=>expected.includes(c)) && expected.some(c=>key.filter(k=>k===c).length!==1))
+        add('key','Check the scoring key for '+m[0]+': each coded question needs one answer.',true,tools);
+    }
+  }
+  if (budget?.text) {
+    const result=checkBudget(rows(raw(budget)));
+    if (result===undefined) add('budget-format','Check the budget manually. A complete quantity, rate, cost and total table could not be read.',true,budget);
+    else if (result) add('budget',result,false,budget);
+  }
+  if (/descriptive|cross.sectional/i.test(method('studyDesign')?.text||'')) {
+    for (const s of plan.chapters.filter(s=>['chapter4','chapter5'].includes(s.section)||s.component==='specificObjectives')) {
+      const phrase=s.text.match(/\b(?:to (?:prove|establish) (?:the )?(?:causal|effect)|(?:results|findings) (?:prove|establish) (?:that|causation))\b/i);
+      if (phrase) add('causality','Review "'+phrase[0]+'" against the study design. A descriptive association alone cannot establish cause.',true,s,method('studyDesign'));
+    }
+  }
+  for (const step of plan.steps) {
+    if (/\[[^\]]{0,65}\b(?:placeholder|TBD|insert)\b[^\]]{0,65}\]/i.test(step.text) || step.status==='Check placeholder')
+      add('placeholder','Replace the unfinished field in '+step.label+' before submission.',false,step);
+    if (step.status==='Pending supervisor review' || /must not be distributed until/i.test(step.text))
+      add('approval',/must not be distributed until/i.test(step.text) ? step.text.match(/[^.!?]*must not be distributed until[^.!?]*[.!?]?/i)![0].trim() : 'Ask your supervisor whether '+step.label+' is required.',true,step);
+  }
+  if (plan.missing.length) add('citation','No matching reference found for '+plan.missing.map(m=>m.citation.text).join('; ')+'. Check the bibliography.',true,plan.refs,...plan.missing.map(m=>m.step));
+  if (plan.audit.repeated.length || plan.audit.incomplete.length) add('references','Review duplicate or incomplete entries in the reference list.',true,plan.refs);
+  return { findings, empty:plan.steps.filter(s=>!s.text).length, total:plan.steps.length };
+}

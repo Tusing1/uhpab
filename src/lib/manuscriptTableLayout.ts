@@ -37,6 +37,17 @@ export function manuscriptColumnWidths(rows: string[][], total = 9026): number[]
   const columns = rows[0]?.length || 1;
   const data = rows.slice(1);
   const labelLength = Math.max(0,...data.map(row=>(row[0] || '').length));
+  if(columns>=4 && columns<=8 && data.length && labelLength<=7 &&
+      data.some(row=>row[1].length>=18) && rows.every(row=>row.slice(2).every(v=>v.trim().length<=2))){
+    const code=Math.round(total*0.12),choice=Math.round(total*0.083);
+    return [code,total-code-choice*(columns-2),...Array<number>(columns-2).fill(choice)];
+  }
+  // A questionnaire needs room for the stem, not three equally wide cells.
+  if(columns===3 && data.length && labelLength<=8 && rows[0][0].length<=10 &&
+      data.every(row=>row[2].length<=22) && data.some(row=>row[1].length>=24)){
+    const code=Math.round(total*0.15), choices=Math.round(total*0.25);
+    return [code,total-code-choices,choices];
+  }
   const shortValues = data.every(row=>row.slice(1).every(cell=>cell.trim().length<=20));
   const first = columns>=4 && labelLength>=20 && shortValues ? Math.round(total*0.45) : Math.floor(total/columns);
   const rest = Math.floor((total-first)/Math.max(1,columns-1));

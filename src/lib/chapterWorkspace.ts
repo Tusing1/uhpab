@@ -130,6 +130,9 @@ export function validateChapterWorkspace(w: ChapterWorkspace) {
 // Only manuscript formatting is accepted, including when a draft is imported from a project.
 export function sanitizeChapterHtml(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
+  for(const heading of doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6')){
+    if(heading.querySelector('p,table,ul,ol,div')) heading.replaceWith(...heading.childNodes);
+  }
   const allowed = new Set(['P', 'BR', 'DIV', 'B', 'STRONG', 'I', 'EM', 'U', 'H1', 'H2', 'H3', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'SPAN']);
   for (const el of Array.from(doc.body.querySelectorAll('*'))) {
     if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'SVG', 'MATH', 'TEMPLATE'].includes(el.tagName)) { el.remove(); continue; }

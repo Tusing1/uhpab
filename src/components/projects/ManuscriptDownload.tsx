@@ -1,13 +1,20 @@
 import { configureBundledFonts } from '@/lib/manuscriptPdfFonts';
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEffect, useRef, useState } from 'react';
+import { academicConsistency } from '@/lib/academicConsistency';
+import type { StudentPlan, PlanStep } from '@/lib/studentPlan';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { configureInstalledManuscriptFonts, configureManuscriptFonts, installedFontAccessAvailable, manuscriptFontsReady } from '@/lib/manuscriptPdfFonts';
 
 type ManuscriptDownloadProps = {
+  plan: StudentPlan | null;
+  chapters: Record<string, unknown>;
+  openStep: (step:PlanStep)=>void;
   projectType: 'proposal' | 'report';
   busy: boolean;
+  reviewCopy: boolean;
+  setReviewCopy: (value:boolean)=>void;
   disabled?: boolean;
   disabledReason?: string;
   onDownload: () => void | Promise<void>;
@@ -23,7 +30,8 @@ export function focusManuscriptDownloads() {
   panel?.scrollIntoView({block:'center'});
 }
 
-export function ManuscriptDownload({ projectType, busy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
+export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
+  const review = useMemo(()=>plan && academicConsistency(plan,chapters,projectType),[plan,chapters,projectType]);
   const [fontOpen, setFontOpen] = useState(false), [fontBusy, setFontBusy] = useState(false), [fontError, setFontError] = useState('');
   const fontRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { fontRequest.current?.abort(); fontRequest.current = null; }, []);
@@ -48,6 +56,20 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
   };
   return <section id="manuscript-downloads" tabIndex={-1} aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
+    {review && <details className="min-w-0 border-b pb-2 text-sm">
+      <summary className="cursor-pointer py-3 font-semibold">
+        Academic consistency <span className="ml-1 font-normal text-muted-foreground">{review.findings.length} to review · {review.total-review.empty}/{review.total} sections with text</span>
+      </summary>
+      <p className="pb-2 text-muted-foreground">Checks readable text and labelled tables. Empty sections are not assessed. This is not a grade or verification of sources or approvals.</p>
+      <ul className="divide-y">
+        {review.findings.map(({rule,message,pending,targets},i)=><li key={rule+i} className="py-3 [overflow-wrap:anywhere]">
+          <strong className={pending?'text-muted-foreground':'text-amber-800'}>{pending?'Confirm':'Check'}: </strong>{message}
+          <div className="flex flex-wrap gap-x-4">
+            {targets.map(s=><button key={s.section+'.'+s.component} type="button" disabled={busy || disabled} className="min-h-11 text-left font-medium text-primary underline underline-offset-4 disabled:opacity-60" onClick={()=>openStep(s)}>{s.label}</button>)}
+          </div>
+        </li>)}
+      </ul>
+    </details>}
     <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>
       Tinos needs no setup. If your school requires Times New Roman, use that family or download Word. Local fonts stay on this device.
     </DialogDescription></DialogHeader>
@@ -62,7 +84,13 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-base font-semibold">Download your {projectType}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Whole saved manuscript: preliminary pages, Chapters {projectType === 'proposal' ? '1-3' : '1-5'}, references and appendices. Unfinished sections remain draft placeholders.</p>
+        <label className="mt-2 block text-sm">Cover and declaration
+          <select disabled={busy} className="mt-1 block w-full rounded-md border bg-background p-2" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
+            <option value="review">Review copy (not submitted)</option>
+            <option value="award">Academic award submission</option>
+          </select>
+        </label>
+        <p className="mt-1 text-sm text-muted-foreground">Review copies replace the cover, declaration and approval text only. Other sections may still identify you. Unfinished sections retain placeholders.</p>
       </div>
       <div className="flex max-w-full flex-wrap gap-2">
       <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>

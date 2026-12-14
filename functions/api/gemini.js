@@ -67,10 +67,10 @@ export async function onRequestPost({ request, env }) {
       ...(tools.length ? { tools } : {}),
       generation_config: {
         max_output_tokens: 4096,
-        thinking_level: "medium",
+        thinking_level: model === 'gemini-3.6-flash' && !tools.length ? 'low' : 'medium',
       },
     }),
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(90000),
   }); } catch {
     return json({error:'The server could not reach Google before the connection timed out. Your writing is unchanged.',code:'upstream_connection_failed'}, {status:502});
   }

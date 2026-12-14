@@ -7,6 +7,7 @@ import { defaultProjectProgress, projectToDatabase } from './projectPersistence'
 
 export function sharedReportChapters(source: Project) {
   const chapters: Project['chapters'] = { preliminaryPages: {}, chapter4: {}, chapter5: {}, _sectionReviews: {}, _tableFigureRegister: [] };
+  if(source.chapters._publishedData === true) chapters._publishedData=true;
   for (const key of ['chapter1', 'chapter2', 'chapter3', 'references', '_sourcesLibrary']) if (source.chapters[key] !== undefined) chapters[key] = structuredClone(source.chapters[key]);
   if (Array.isArray(source.chapters._dataQuestions)) chapters._dataQuestions = structuredClone(source.chapters._dataQuestions);
   const instrument=instrumentFromProject(source);
