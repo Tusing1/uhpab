@@ -7,7 +7,7 @@ import JSZip from 'jszip';
 
 mkdirSync('tmp/phase13-tests',{recursive:true});
 const outfile=resolve('tmp/phase13-tests/checks.mjs');
-await build({stdin:{contents:['reportDraft','sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
+await build({stdin:{contents:['resultPresentation','reportDraft','sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
   .map(name=>'export * from "@/lib/'+name+'"').join('\n'),resolveDir:process.cwd()},
   outfile,bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',
   alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
@@ -24,6 +24,13 @@ const project={title,type:'proposal',chapters:{
   _literatureNotes:[{objective:objectives[0],findings:[],gap:'',comparison:''}],
 }};
 const review=p=>app.researchQuality(p,app.studentPlan(p,p.type));
+await check('Report results reject ambiguous counts and identify planned language',()=>{
+  for(const value of ['A,-3','A,2.4','A,4%','A,','B,4','A,2,4','A,1\nBad'])assert.deepEqual(app.parseCounts(value+'\nB,9'),[]);
+  assert.deepEqual(app.parseCounts('A,15\nB,9\nTotal,24'),[]);
+  const data=app.resultData(app.parseCounts('A,15\nB,9\nC,0'));
+  assert.deepEqual(data.map(r=>r.percentage),[62.5,37.5,0]);
+  assert.deepEqual(app.plannedPhrases('We will recruit trainees. We interviewed tutors.'),['We will recruit trainees.']);
+});
 const original=JSON.stringify(project);
 await check('Conversion uses a stable separate ID, preserves sources and starts fresh results',()=>{
   const saved={...structuredClone(project),id:'fiction',userId:'student',updatedAt:'v1',schoolId:'school'};

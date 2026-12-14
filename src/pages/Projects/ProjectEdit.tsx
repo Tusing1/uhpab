@@ -91,6 +91,7 @@ import { assistedChapterDraft } from '@/lib/assistedChapterDraft';
 import ResearchProjectTools from '@/components/research/ResearchProjectTools';
 import { sectionGuidance } from '@/lib/sectionGuidance';
 import LiteratureNotes from '@/components/research/LiteratureNotes';
+import { resultData, parseCounts, plannedPhrases } from '@/lib/resultPresentation';
 import { reviewObjectives, type ReviewGroup } from '@/lib/literatureNotes';
 import SectionExplanation from '@/components/research/SectionExplanation';
 import DraftComparison from '@/components/research/DraftComparison';
@@ -466,19 +467,7 @@ const buildTablesFiguresListHtml = (items: any[] = []) => {
 
 const chartColors = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2'];
 
-const normalizeResultRows = (rows: Array<{ label: string; frequency: string | number }>) => {
-  const cleanRows = rows
-    .map((row) => ({
-      label: String(row.label || '').trim(),
-      frequency: Number(row.frequency || 0)
-    }))
-    .filter((row) => row.label && Number.isFinite(row.frequency) && row.frequency >= 0);
-  const total = cleanRows.reduce((sum, row) => sum + row.frequency, 0);
-  return cleanRows.map((row) => ({
-    ...row,
-    percentage: total > 0 ? Number(((row.frequency / total) * 100).toFixed(1)) : 0
-  }));
-};
+
 
 const getResultInterpretation = (rows: Array<{ label: string; frequency: number; percentage: number }>, title: string) => {
   const total = rows.reduce((sum, row) => sum + row.frequency, 0);
@@ -1747,13 +1736,9 @@ const ProjectEdit = () => {
   };
 
   const handleApplyResultPaste = () => {
-    const rows = resultPaste
-      .split(/\n+/)
-      .map((line) => line.split(/\t|,|;/).map((cell) => cell.trim()))
-      .filter((cells) => cells[0] && cells[1])
-      .map((cells) => ({ label: cells[0], frequency: cells[1].replace(/[^\d.]/g, '') }));
+    const rows = parseCounts(resultPaste);
     if (rows.length < 2) {
-      toast.info('Paste at least two rows like: Yes, 24');
+      toast.error('Use two columns: unique category and a whole count. Omit the header and totals. No rows were changed.');
       return;
     }
     setResultDraft(prev => ({ ...prev, rows }));
@@ -1761,7 +1746,10 @@ const ProjectEdit = () => {
     toast.success('Pasted result rows applied.');
   };
 
-  const resultRows = normalizeResultRows(resultDraft.rows);
+  const resultRows = resultData(resultDraft.rows);
+  const planned = projectData?.type==='report' && ['chapter1','chapter3'].includes(selectedSection)
+    ? plannedPhrases((isEditing ? temporaryContent : selectedContent) || '') : [];
+  const objectiveTexts = reviewObjectives(formData.chapters);
   const resultTotal = resultRows.reduce((sum, row) => sum + row.frequency, 0);
 
   const handleAddResultItem = () => {
@@ -1771,12 +1759,17 @@ const ProjectEdit = () => {
       return;
     }
     if (resultRows.length < 2 || resultTotal <= 0) {
-      toast.info('Add at least two categories with frequencies greater than zero.');
+      toast.error('Enter at least two distinct categories, whole counts and a positive total.');
+      return;
+    }
+    if (resultDraft.chartType!=='table' && (resultRows.length>10 || resultRows.some(r=>r.label.length>38))) {
+      toast.error('Choose Table only for more than 10 categories or labels longer than 38 characters.');
       return;
     }
 
     const nextItems = [...tableFigureItems];
-    const tableNumber = `Table 4.${nextItems.filter((item: any) => item.type === 'Table').length + 1}`;
+    const nextNumber = (type:string) => type+' 4.'+(1+Math.max(0,...nextItems.map((i:any)=>i.type===type ? Number(String(i.number).split('.').pop())||0 : 0)));
+    const tableNumber = nextNumber('Table');
     const interpretation = getResultInterpretation(resultRows, title);
     const tableItem = {
       id: crypto.randomUUID?.() || `${Date.now()}-table`,
@@ -1790,10 +1783,10 @@ const ProjectEdit = () => {
       rows: resultRows,
       total: resultTotal
     };
-    nextItems.push(tableItem);
+    if(resultDraft.chartType.startsWith('table')) nextItems.push(tableItem);
 
     if (shouldCreateChartFigure(resultDraft.chartType)) {
-      const figureNumber = `Figure 4.${nextItems.filter((item: any) => item.type === 'Figure').length + 1}`;
+      const figureNumber = nextNumber('Figure');
       nextItems.push({
         id: crypto.randomUUID?.() || `${Date.now()}-figure`,
         type: 'Figure',
@@ -1801,7 +1794,8 @@ const ProjectEdit = () => {
         title: `${resultDraft.chartType.includes('pie') ? 'Pie chart' : 'Bar graph'} showing ${title.toLowerCase()}`,
         objectiveKey: resultDraft.objectiveKey,
         note: interpretation,
-        imageName: '[[Chart will be inserted after final review]]',
+        imageName: '',
+        tableId: resultDraft.chartType.startsWith('table') ? tableItem.id : null,
         chartType: resultDraft.chartType.includes('pie') ? 'pie' : 'bar',
         rows: resultRows,
         total: resultTotal
@@ -2378,7 +2372,9 @@ const ProjectEdit = () => {
               </span>
             </AccordionTrigger>
             <AccordionContent>
-              <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+              <p className="mb-3 text-sm">Single response per participant. Enter category counts only, without a total row. Save the project to include results in Word and PDF.</p>
+              {resultDraft.objectiveKey.startsWith('objective') && <p className="mb-3 text-sm font-medium">{objectiveTexts[Number(resultDraft.objectiveKey.slice(-1))-1] || 'Add the matching specific objective in Chapter One.'}</p>}
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
                 <div className="space-y-3">
                   <div className="grid gap-2 lg:grid-cols-[1fr_190px_190px]">
                     <Input
@@ -2444,7 +2440,7 @@ const ProjectEdit = () => {
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm text-muted-foreground">Total respondents: <strong>{resultTotal}</strong></span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button variant="outline" size="sm" onClick={addResultRow}>
                           <Plus className="mr-1 h-3 w-3" />
                           Add row
@@ -2468,10 +2464,12 @@ const ProjectEdit = () => {
                   <div className="h-64 rounded-md border bg-white p-2">
                     {resultRows.length === 0 ? (
                       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">No chart data yet</div>
+                    ) : resultDraft.chartType==='table' ? (
+                      <div className="h-full overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Category</th><th>Count</th><th>%</th></tr></thead><tbody>{resultRows.map(r=><tr key={r.label} className="border-b"><td className="break-all py-2">{r.label}</td><td>{r.frequency}</td><td>{r.percentage}%</td></tr>)}</tbody><tfoot><tr><th>Total</th><td>{resultTotal}</td><td>100%</td></tr></tfoot></table></div>
                     ) : resultDraft.chartType.includes('pie') ? (
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
-                          <Pie data={resultRows} dataKey="frequency" nameKey="label" outerRadius={82} label={(entry) => `${entry.label} ${entry.percentage}%`}>
+                          <Pie data={resultRows} dataKey="frequency" nameKey="label" outerRadius="78%">
                             {resultRows.map((_, index) => <Cell key={index} fill={chartColors[index % chartColors.length]} />)}
                           </Pie>
                           <RechartsTooltip />
@@ -2489,6 +2487,9 @@ const ProjectEdit = () => {
                       </ResponsiveContainer>
                     )}
                   </div>
+                  {resultDraft.chartType.includes('pie') && <ul className="flex flex-wrap gap-3 text-sm">
+                    {resultRows.map((row,i)=><li className="break-all" key={row.label}><span aria-hidden className="mr-2 inline-block h-3 w-3 rounded-sm" style={{backgroundColor:chartColors[i%chartColors.length]}}/>{row.label}: {row.frequency} ({row.percentage}%)</li>)}
+                  </ul>}
                 </div>
               </div>
             </AccordionContent>
@@ -2567,9 +2568,9 @@ const ProjectEdit = () => {
                             {item.note && <p className="mt-1 text-xs">{item.note}</p>}
                           </div>
                           <div className="flex shrink-0 gap-1">
-                            <Button size="sm" variant="outline" onClick={() => handleInsertAssetCaption(item)}>
+                            {!item.rows?.length && <Button size="sm" variant="outline" onClick={() => handleInsertAssetCaption(item)}>
                               Insert caption
-                            </Button>
+                            </Button>}
                             <Button size="icon" variant="ghost" onClick={() => handleRemoveTableFigure(item.id)} title="Remove">
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -2639,6 +2640,11 @@ const ProjectEdit = () => {
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
           <div ref={editorPanelRef} className="project-editor-scroll-target min-w-0">
+            {planned.length>0 && <details className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <summary className="cursor-pointer font-semibold">Review planned wording ({planned.length})</summary>
+              <p className="mt-2">Compare these statements with your study records. Report completed steps in the past tense, explain changes and leave future actions as plans.</p>
+              <ul className="ml-5 list-disc space-y-2 pt-2">{planned.map((sentence,i)=><li key={i}>{sentence}</li>)}</ul>
+            </details>}
             <section aria-label="Current section" className="min-w-0">
               <div className="relative min-h-[400px] py-2">
                 {privateDraftFlow && writingWorkspace && !fixedSection && <div className="mb-4 space-y-2 border-l-2 border-primary pl-3 text-sm">

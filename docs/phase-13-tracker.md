@@ -85,6 +85,12 @@ Release candidate: project overview > Start report > Create report. Snapshot of 
 
 Student suite, typecheck and synthetic production build passed. Local browser: cancelled first, confirmed second, reloaded and switched four times after correcting duplicate component keys. Same report, one return link. Includes acceptance corrections above. Verify live build label uhpab-2026.12.14-phase13.1 and cloud insert after publishing.
 
+## December 14 release follow-up
+
+- 13.1 (363b4c4): linked proposal and report, checked both directions and Word download with the synthetic student account.
+- 13.2: Chapter 4 accepts pasted category counts for mutually exclusive groups. Table, pie, bar and combined outputs use the same counts. Review planned wording against actual methods before submission. Word tables are editable; charts are embedded images generated from saved rows at export. No database migration.
+- Regression case: save 15/9 attendance and 14/10 shifts, reload, export both formats, check total 24, 62.5% attendance and each figure's caption on its own graph page.
+
 ## Older resources: reference only
 
 Keep the reviewed UHPAB scoring decisions and deferrals, writing-length guidance, synthetic proposals and export proofs as comparison material. Selectively port relevant tests for questionnaire quality, Word/PDF layout, originality annotations and saved-review preservation only after checking compatibility. Review earlier database safeguards separately if a future phase requires them; do not apply them now. Do not import old UI, navigation, pilots, rollout settings or roadmap.

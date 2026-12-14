@@ -235,6 +235,7 @@ const conceptualFrameworkPlaceholder = (text: string) => {
   return 'Conceptual framework: [[Insert the approved conceptual framework figure here, showing independent variables, intervening variables, and the dependent variable. Explain the diagram in the paragraph below.]]';
 };
 
+import { chartPng, resultData } from './resultPresentation';
 const tableFigureItems = (projectData: any) =>
   Array.isArray(projectData?.chapters?._tableFigureRegister)
     ? projectData.chapters._tableFigureRegister
@@ -251,26 +252,32 @@ const listOfTablesPicturesFigures = (projectData: any) => {
 
 const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').Table>, projectData: any) => {
   const items = tableFigureItems(projectData).filter((item: any) => item.managedBy !== 'objective-findings-v1');
-  if (!items.length) return;
-
-  children.push(heading('Registered Tables, Figures and Pictures', HeadingLevel.HEADING_2));
-  items.forEach((item: any) => {
-    children.push(paragraph(`${item.number}: ${item.title}`, { bold: true, alignment: AlignmentType.CENTER }));
-    if (Array.isArray(item.rows) && item.rows.length) {
-      children.push(paragraph('Category    Frequency    Percentage', { bold: true }));
-      item.rows.forEach((row: any) => {
-        children.push(paragraph(`${row.label}    ${row.frequency}    ${row.percentage}%`));
-      });
-      children.push(paragraph(`Total    ${item.total ?? item.rows.reduce((sum: number, row: any) => sum + Number(row.frequency || 0), 0)}    100%`, { bold: true }));
-    }
-    if (item.chartType === 'bar' || item.chartType === 'pie') {
-      children.push(paragraph(`[[Insert ${item.chartType === 'pie' ? 'pie chart' : 'bar graph'} based on the table above.]]`, { italics: true, alignment: AlignmentType.CENTER }));
-    }
-    if (item.imageName) {
-      children.push(paragraph(`[[Insert uploaded image/result: ${item.imageName}]]`, { italics: true, alignment: AlignmentType.CENTER }));
-    }
-    children.push(paragraph(item.note || '[[Briefly interpret what this result shows.]]', { italics: !item.note }));
-  });
+  const escape = (s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  let previous = '';
+  for(const item of items){
+    const group = /^objective[1-9]$/.test(item.objectiveKey) ? 'Objective '+item.objectiveKey.slice(-1) : item.objectiveKey==='demographics'?'Demographic characteristics':'Additional results';
+    if(group!==previous) children.push(heading(group,HeadingLevel.HEADING_3));
+    previous=group;
+    const caption = item.number+': '+item.title;
+    const chart = item.type==='Figure' && ['pie','bar'].includes(item.chartType) && Array.isArray(item.rows) && item.rows.length>0;
+    const label = new Paragraph({style:'ResearchCaption',keepNext:!chart,keepLines:true,alignment:AlignmentType.CENTER,children:[textRun(caption,{bold:true})]});
+    if(!chart) children.push(label);
+    if(Array.isArray(item.rows)&&item.rows.length){
+      const rows=resultData(item.rows);
+      if(!rows.length) throw Error('Check category labels and counts for '+item.number+' before export.');
+      if(chart){
+        children.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240},children:[new ImageRun({
+          type:'png',data:chartPng(rows,item.chartType==='pie'),transformation:{width:540,height:324},
+          altText:{name:item.number,title:caption,description:rows.map(r=>r.label+': '+r.frequency+' ('+r.percentage+'%)').join('; ')}
+        })]}), label);
+      } else {
+        const total=rows.reduce((n,r)=>n+r.frequency,0);
+        const body=rows.map(r=>'<tr><td>'+escape(r.label)+'</td><td>'+r.frequency+'</td><td>'+r.percentage+'%</td></tr>').join('');
+        children.push(...chapterManuscriptBlocks('<table><tr><th>Category</th><th>Frequency</th><th>Percentage</th></tr>'+body+'<tr><td>Total</td><td>'+total+'</td><td>100%</td></tr></table>', '', {preserveTableHeaders:true}));
+      }
+    } else if(item.imageName) children.push(paragraph('[[Insert uploaded image/result: '+item.imageName+']]',{italics:true}));
+    if(item.note && !(item.tableId && items.some((t:any)=>t.id===item.tableId)))children.push(paragraph(item.note));
+  }
 };
 
 const cleanTitle = (title?: string) => (title || 'RESEARCH TITLE').trim().toUpperCase();
@@ -338,7 +345,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const saved = getTemplateContent(projectData, ['preliminaryPages', key]);
     if (key === 'tableOfContents') prelim.push(new TableOfContents('', { headingStyleRange: '1-3' }));
     else if (key === 'listOfTables') {
-      const hasCaptions = appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
+      const hasCaptions = tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
