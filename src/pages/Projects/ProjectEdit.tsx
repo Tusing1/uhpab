@@ -1,3 +1,5 @@
+import StudyData from '@/components/research/StudyData';
+import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
 import { ResearchReview } from '@/components/projects/ResearchReview';
@@ -1757,7 +1759,7 @@ const ProjectEdit = () => {
   const objectiveTexts = reviewObjectives(formData.chapters);
   const resultTotal = resultRows.reduce((sum, row) => sum + row.frequency, 0);
 
-  const handleAddResultItem = () => {
+  const registerResult = (resultDraft:{title:string;objectiveKey:string;chartType:string}, resultRows:ReturnType<typeof resultData>, resultTotal:number, note?:string, linkedObjective?:string) => {
     const title = resultDraft.title.trim();
     if (!title) {
       toast.info('Add a short result title first.');
@@ -1775,13 +1777,14 @@ const ProjectEdit = () => {
     const nextItems = [...tableFigureItems];
     const nextNumber = (type:string) => type+' 4.'+(1+Math.max(0,...nextItems.map((i:any)=>i.type===type ? Number(String(i.number).split('.').pop())||0 : 0)));
     const tableNumber = nextNumber('Table');
-    const interpretation = getResultInterpretation(resultRows, title);
+    const interpretation = note || getResultInterpretation(resultRows, title);
     const tableItem = {
       id: crypto.randomUUID?.() || `${Date.now()}-table`,
       type: 'Table',
       number: tableNumber,
       title,
       objectiveKey: resultDraft.objectiveKey,
+      ...(linkedObjective ? {linkedObjective} : {}),
       note: interpretation,
       imageName: '',
       chartType: resultDraft.chartType,
@@ -1798,6 +1801,7 @@ const ProjectEdit = () => {
         number: figureNumber,
         title: `${resultDraft.chartType.includes('pie') ? 'Pie chart' : 'Bar graph'} showing ${title.toLowerCase()}`,
         objectiveKey: resultDraft.objectiveKey,
+      ...(linkedObjective ? {linkedObjective} : {}),
         note: interpretation,
         imageName: '',
         tableId: resultDraft.chartType.startsWith('table') ? tableItem.id : null,
@@ -1814,6 +1818,10 @@ const ProjectEdit = () => {
         _tableFigureRegister: nextItems
       }
     }));
+    return true;
+  };
+  const handleAddResultItem = () => {
+    if(!registerResult(resultDraft,resultRows,resultTotal))return;
     setResultDraft({
       title: '',
       objectiveKey: resultDraft.objectiveKey,
@@ -2781,6 +2789,19 @@ const ProjectEdit = () => {
                             ]
                     }
                     guidance={<>
+                      {((selectedSection==='chapter3' && selectedComponent==='researchInstruments') ||
+                        (selectedSection==='appendices' && selectedComponent==='tools') ||
+                        (selectedSection==='chapter4' && projectData?.type==='report')) && <StudyData
+                        key={projectId+':data:'+selectedSection+':'+selectedComponent}
+                        section={selectedSection} component={selectedComponent} chapters={formData.chapters} disabled={planBusy}
+                        save={items=>setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_dataQuestions:items}}))}
+                        append={text=>{
+                          const original=isEditing?temporaryContent:selectedContent;
+                          setTemporaryContent((original||'')+text.split('\n').map(line=>'<p>'+escapeHtml(line)+'</p>').join(''));
+                          setReviewed(false);setIsEditing(true);
+                        }}
+                        register={(title,objectiveKey,chartType,summary,objective)=>registerResult({title,objectiveKey,chartType},summary.rows,summary.valid,describeResponses(summary),objective)}
+                      />}
                       {/^chapter[1-5]$/.test(selectedSection) && <WritingCoach
                         key={projectId + ':' + selectedSection + ':' + selectedComponent}
                         draft={{title:formData.title,type:projectData?.type || 'proposal',

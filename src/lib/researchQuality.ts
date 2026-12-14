@@ -166,6 +166,7 @@ export function researchQuality(project:Project, plan:StudentPlan) {
       const label=String(item.number||'Result');
       const issue=(reason:string)=>add(6,'chapter4','objectiveFindings',label+' presentation',reason,
         'Compare the Chapter 4 register with the original data before downloading.',true);
+      if(item.linkedObjective && objectiveKey(String(item.linkedObjective))!==objectiveKey(objectives[Number(String(item.objectiveKey).replace('objective',''))-1]||'')) issue('The linked objective has changed. Check the original question and recreate this result under the correct objective.');
       if(seen.has(label)) issue('This caption number occurs more than once.');
       seen.add(label);
       if(!Array.isArray(item.rows)||!item.rows.length){

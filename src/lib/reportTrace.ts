@@ -57,12 +57,13 @@ export function traceReport(chapters: Chapters) {
     const [finding,discussion,conclusion,recommendation]=steps;
     const register=Array.isArray(chapters._tableFigureRegister)?chapters._tableFigureRegister:[];
     const results=register.flatMap(item=>{
+      if(item?.linkedObjective && objectiveKey(item.linkedObjective)!==objectiveKey(objective)) return [];
       if(item?.objectiveKey!=='objective'+number || !Array.isArray(item.rows) ||
         !item.rows.every((r:any)=>typeof r?.label==='string')) return [];
       const rows=resultData(item.rows);
       if(!rows.length) return [];
       const total=rows.reduce((sum,r)=>sum+r.frequency,0);
-      return [{label:String(item.number), total, rows}];
+      return [{label:String(item.number), total, rows, title:String(item.title||''),note:String(item.note||'')}];
     });
     const figures=[...percentages(finding.text),...results.flatMap(r=>r.rows.map(row=>row.percentage))];
     const ownDiscussion=discussion.text.split(/\n|(?<=[.!?])\s+/)

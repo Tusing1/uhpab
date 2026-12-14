@@ -1,0 +1,163 @@
+import { useState, useMemo } from 'react';
+import { clean, csv, interpretation, optionText, parseSurvey, questionIndex, summarise, validateQuestion, type Question, type Dataset, type Summary } from '@/lib/studyData';
+import { reviewObjectives } from '@/lib/literatureNotes';
+
+type Props={
+  chapters:Record<string,any>; disabled:boolean; section:string; component:string;
+  save:(items:Question[])=>void; append:(text:string)=>void;
+  register:(title:string,key:string,chart:string,summary:Summary,objective:string)=>void;
+};
+const field='block w-full min-h-11 min-w-0 rounded-md border bg-background p-2 text-base';
+const btn='min-h-11 rounded-md border px-3 py-2 font-medium text-primary disabled:opacity-50';
+const primary=btn+' bg-primary text-primary-foreground';
+function download(name:string,rows:(string|number)[][]){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\uFEFF',csv(rows)],{type:'text/csv;charset=utf-8'}));
+  a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+function Workspace({chapters,disabled,section,component,save,append,register}:Props){
+  const questions:Question[]=Array.isArray(chapters._dataQuestions)?chapters._dataQuestions:[];
+  const objectives=reviewObjectives(chapters);
+  const [editing,edit]=useState('');
+  function resetQuestion(){edit('');setPrompt('');setOptions('');setCode('');setKind('category')}
+  const [idx,pick]=useState(0);
+  const [code,setCode]=useState(''),[prompt,setPrompt]=useState(''),[options,setOptions]=useState('');
+  const [kind,setKind]=useState('category'),[column,choose]=useState(0),[missing,setMissing]=useState('');
+  const [text,write]=useState(''),[data,set]=useState<Dataset>(),[title,name]=useState('');
+  const [chart,display]=useState('table'),[message,tell]=useState(''),[busy,wait]=useState(false);
+  const [approved,approve]=useState(false);
+
+  const analysing=section==='chapter4';
+  const objective=objectives[idx]||'';
+  const question=questions.find(q=>clean(q.code)===clean(data?.headers[column]||''));
+  const numeric=kind==='number';
+  const summary=useMemo(()=>data?summarise(data,column,numeric,missing,question?.options):null,[data,column,numeric,missing,question]);
+  const stale=questions.some(q=>questionIndex(q,objectives)<0);
+  function select(d:Dataset,n:number){
+    const q=questions.find(x=>clean(x.code)===clean(d.headers[n]));
+    choose(n);setKind(q&&!q.options.length?'number':'category');pick(q?questionIndex(q,objectives):0);
+    name(q?.prompt||d.headers[n]);setMissing('');display('table');approve(false);tell('');
+  }
+  function load(d:Dataset){
+    const n=d.headers.findIndex(h=>clean(h)!=='record_id');
+    if(n<0)throw Error('Add an answer column alongside record_id.');
+    set(d);select(d,n);write('');
+  }
+  async function importFile(f:File){
+    set(undefined);tell('');wait(true);write('');
+    try{
+      if(f.size>2000000)throw Error('Use a file below 2 MB.');
+      if(/\.xlsx$/i.test(f.name))load((await import('@/lib/surveyWorkbook')).workbook(new Uint8Array(await f.arrayBuffer())));
+      else if(/\.(csv|tsv)$/i.test(f.name))load(parseSurvey(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())));
+      else throw Error('Use UTF-8 CSV, TSV or .xlsx.');
+    }catch(e){tell(e instanceof Error?e.message:'Check your file.')}finally{wait(false)}
+  }
+  const validTitle=title.trim()&&!/[<>]/.test(title);
+  const note=summary?interpretation(summary):'';
+  const categories=summary?.rows||[];
+  const unsafe=categories.some(r=>r.label.length>100||/[<>]/.test(r.label));
+  const canChart=categories.length<=10 && categories.every(r=>r.label.length<=38);
+  const conflict=!!missing.trim() && question?.options.some((label,i)=>clean(label)===clean(missing)||String(i+1)===clean(missing));
+  const ready=(!question||questionIndex(question,objectives)===idx) && !conflict && approved && !!objective && !!validTitle && !!note && !unsafe && categories.length<=30;
+  const objectiveField=<label className="block">Study objective
+    <select className={field} value={idx} disabled={!!question} onChange={e=>pick(+e.target.value)}>
+      {idx<0 && <option value={-1}>Objective changed</option>}
+      {objectives.map((o,i)=><option key={i} value={i}>Objective {i+1}</option>)}
+    </select><span>{objective||'Check your Chapter One objectives and question links.'}</span>
+  </label>;
+  return <fieldset disabled={disabled||busy} className="min-w-0 space-y-3 rounded-xl border p-3 leading-6" onChange={e=>{if((e.target as HTMLInputElement).type!=='checkbox'){approve(false);tell('')}}}>
+    {!analysing && <>
+      <p>Write one neutral question per measure. Include a time period or unit where needed. Pilot the wording before collection.</p>
+      {objectiveField}
+      <label className="block">Column code<input id="study-column-code" className={field} value={code} placeholder="Q1" maxLength={30} onChange={e=>setCode(e.target.value)}/></label>
+      <label className="block">Question<textarea value={prompt} className={field} maxLength={240} onChange={e=>setPrompt(e.target.value)}/></label>
+      <label className="block">Answer type<select className={field} value={kind} onChange={e=>setKind(e.target.value)}><option value="category">Single choice</option><option value="number">Numeric measurement</option></select></label>
+      {!numeric && <label className="block">Answer labels, one per line<textarea value={options} className={field} maxLength={600} placeholder={'Yes\nNo'} onChange={e=>setOptions(e.target.value)}/></label>}
+      <button className={primary} type="button" onClick={()=>{
+        const q={code:code.trim(),objective,prompt:prompt.trim(),options:numeric?[]:options.split('\n').map(s=>s.trim()).filter(Boolean)};
+        const error=validateQuestion(q,questions.filter(x=>x.code!==editing),objectives);
+        if(error||(!editing && questions.length>=79)){tell(error||'Use up to 79 questions.');return}
+        if(editing && !window.confirm('Update this question? Check existing response codes and appendix wording before reusing them.'))return;
+        save(editing?questions.map(x=>x.code===editing?q:x):[...questions,q]);resetQuestion();tell('Question saved in this draft. Save the project to keep it.');
+      }}>{editing?'Update question':'Add question'}</button>
+      {editing && <button type="button" className={btn} onClick={resetQuestion}>Cancel edit</button>}
+      <p>{objectives.filter((_,i)=>questions.some(q=>questionIndex(q,objectives)===i)).length} of {objectives.length} objectives covered</p>
+      {questions.map((q,i)=><div className="rounded-md bg-muted p-2" key={q.code}>
+        <strong>{q.code} · {questionIndex(q,objectives)<0?'Review link':'Objective '+(questionIndex(q,objectives)+1)}</strong>
+        <p>{q.prompt}</p><p>{optionText(q)}</p>
+        <button type="button" className={btn} disabled={!!editing} onClick={()=>{
+          edit(q.code);pick(questionIndex(q,objectives));setCode(q.code);setPrompt(q.prompt);setOptions(q.options.join('\n'));setKind(q.options.length?'category':'number');
+          tell('Edit the question above.');document.getElementById('study-column-code')?.focus();
+        }}>Edit {q.code}</button>
+        <button type="button" className={btn} disabled={!!editing} onClick={()=>{if(window.confirm('Remove this question from the codebook? Existing documents will stay unchanged.'))save(questions.filter((_,n)=>n!==i))}}>Remove {q.code}</button>
+      </div>)}
+      {component==='tools' && !!questions.length && <button type="button" disabled={stale||!!editing} className={btn} onClick={()=>{append(questions.map(q=>q.code+'. '+q.prompt+' — '+optionText(q)).join('\n'));tell('Appended to the draft. Review before saving.')}}>Append questionnaire to tools</button>}
+    </>}
+    {!!questions.length && <details><summary className="cursor-pointer font-medium">Collection files ({questions.length} questions)</summary>
+      <p>Use one anonymous record_id per response. Enter the listed codes, leave missing answers blank and keep these headers.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn} disabled={stale} onClick={()=>download('responses',[['record_id',...questions.map(q=>q.code)]])}>Blank CSV</button>
+        <button type="button" className={btn} onClick={()=>download('codebook',[['Code','Objective','Question','Coding'],...questions.map(q=>[q.code,q.objective,q.prompt,optionText(q)])])}>Codebook</button>
+      </div>
+    </details>}
+    {analysing && <>
+      <p>Use anonymous responses only. Remove names, contact details and identifying text first. Rows stay in this tab until cleared or you leave this section. Only summaries you add go into the project.</p>
+      {!data && <>
+        <label className="block">CSV, TSV or single-sheet Excel (.xlsx)
+          <input className={field+' text-sm'} type="file" accept=".csv,.tsv,.xlsx" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importFile(f)}}/>
+        </label>
+        <label className="block">Or enter responses with a header row
+          <textarea className={field+' font-mono'} rows={4} maxLength={2000000} placeholder={'record_id,Q1,Q2\nA01,1,24\nA02,2,32'} value={text} onChange={e=>write(e.target.value)}/>
+        </label>
+        <button type="button" disabled={!text.trim()} className={btn} onClick={()=>{try{load(parseSurvey(text))}catch(e){tell((e as Error).message)}}}>Check responses</button>
+      </>}
+      {data && summary && <>
+        <div className="flex flex-wrap items-center justify-between gap-2"><strong>{data.rows.length} records · {data.headers.length} columns</strong>
+          <button type="button" className={btn} onClick={()=>{set(undefined);name('');setMissing('');approve(false);tell('')}}>Clear data</button></div>
+        <p>{data.trimmed} cells trimmed. {data.headers.map(clean).includes('record_id')?'Record codes are unique.':'No record_id column. Check for duplicate responses manually.'}</p>
+        <label className="block">Answer column<select className={field} value={column} onChange={e=>select(data,+e.target.value)}>
+          {data.headers.map((h,i)=>clean(h)!=='record_id'&&<option key={i} value={i}>{h}</option>)}
+        </select></label>
+        {question && <p>{optionText(question)}</p>}
+        {question && idx<0 && <p role="alert">Edit this question in Chapter Three to reconnect it to the correct objective.</p>}
+        {objectiveField}
+        <label className="block">Analysis<select className={field} value={kind} disabled={!!question} onChange={e=>setKind(e.target.value)}>
+          <option value="category">Categories · counts and percentages</option><option value="number">Measurement · mean, median and spread</option>
+        </select></label>
+        <label className="block">Additional missing code (optional)<input className={field} value={missing} onChange={e=>setMissing(e.target.value)}/></label>
+        {conflict && <p role="alert">That missing code is a defined answer. Choose a different code.</p>}
+        <p>Blank cells and the missing code are excluded. Labels differing only in case are grouped. Use measurement mode only for quantities.</p>
+        <div className="rounded-lg bg-muted p-3" role="status">
+          <strong>{summary.valid} valid · {summary.missing} missing · {summary.invalid.length} invalid</strong>
+          {!!summary.invalid.length?<p>Check data rows {summary.invalid.slice(0,10).join(', ')}. Correct the original and reimport.</p>:
+            !summary.valid?<p>No valid responses.</p>:unsafe||categories.length>30?<p>Use short, non-identifying categories (up to 30), or choose measurement mode.</p>:
+            <><p>{note||'Check labels for totals or duplicates.'}</p>
+              {categories.map(r=><div key={r.label} className="my-2"><p>{r.label} · {r.frequency} ({r.percentage}%)</p>
+                <div className="h-2 rounded bg-background"><div className="h-2 rounded bg-teal-600" style={{width:r.percentage+'%'}}/></div></div>)}</>}
+        </div>
+        {note && !unsafe && categories.length<=30 && <>
+          <label className="block">Result title and units<input className={field} maxLength={240} value={title} onChange={e=>name(e.target.value)}/></label>
+          {categories.length>1 && <label className="block">Presentation<select className={field} value={canChart?chart:'table'} onChange={e=>display(e.target.value)}>
+            <option value="table">Table</option>{canChart&&<><option value="table-bar">Table and bar graph</option><option value="table-pie">Table and pie chart</option></>}
+          </select></label>}
+          <label className="block"><input type="checkbox" checked={approved} onChange={e=>{e.stopPropagation();approve(e.target.checked)}}/> I checked the coding, denominator and objective. The summary contains no identifying details.</label>
+          <button type="button" className={btn} disabled={!ready} onClick={()=>download('summary',[
+            ['Objective',objective],['Measure',title],['Valid',summary.valid],['Missing',summary.missing],
+            ...(summary.stats?[['Mean',summary.stats.mean],['Median',summary.stats.median],['Minimum',summary.stats.min],['Maximum',summary.stats.max],['Sample SD',summary.stats.sd??'Unavailable']]:
+            [['Category','Count','Percent of valid responses'],...categories.map(r=>[r.label,r.frequency,r.percentage])])
+          ])}>Download summary CSV</button>
+          {categories.length>1 && <button type="button" className={btn} disabled={!ready} onClick={()=>{register(title.trim(),'objective'+(idx+1),canChart?chart:'table',summary,objective);approve(false);tell('Added to the results register. Save the project to keep it.')}}>Add to results register</button>}
+          <button type="button" className={primary} disabled={!ready} onClick={()=>{append('Objective '+(idx+1)+' — '+title.trim()+'. '+note);approve(false);tell('Summary appended to this draft. Review before saving.')}}>Append summary to this section</button>
+        </>}
+      </>}
+    </>}
+    <p role="status">{busy?'Reading file…':message}</p>
+  </fieldset>;
+}
+export default function StudyData(props:Props){
+  const [opened,show]=useState(false);
+  return <details className="max-w-full text-sm [overflow-wrap:anywhere]" onToggle={e=>{if(e.currentTarget.open)show(true)}}>
+    <summary className="cursor-pointer font-medium text-primary">{props.section==='chapter4'?'Analyse responses':'Build questionnaire'}</summary>
+    {opened&&<Workspace {...props}/>}
+  </details>;
+}
