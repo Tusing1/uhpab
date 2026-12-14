@@ -95,6 +95,43 @@ await check('Manuscript wording and missing notes remain independent',()=>{
   assert.equal(review(p).rows[0].studies,0);
   assert(!has(/Develop notes/,review(p)));
 });
+await check('Census, qualitative and invitation planning remain distinct',()=>{
+  assert.equal(app.invitationCount(385,'10'),428);
+  assert.equal(app.invitationCount(90,'10'),100);
+  for(const rate of ['100','-1','abc','']) assert.equal(app.invitationCount(100,rate),null);
+  const p=structuredClone(project);
+  p.chapters.chapter3.sampleSize='Census of all eligible trainees';
+  assert.equal(review(p).samplingRoute,'Census');
+  assert(has(/census coverage/,review(p)));
+  p.chapters.chapter3.sampleSize='Qualitative interviews';
+  assert(has(/stopping criteria/,review(p)));
+});
+await check('Results, discussion and conclusion compare objective-specific counts without importing comparison studies',()=>{
+  const p=structuredClone(project);p.type='report';
+  const item={number:'Table 4.1',objectiveKey:'objective1',total:24,rows:[{label:'Yes',frequency:15},{label:'No',frequency:9}]};
+  p.chapters._tableFigureRegister=[item];
+  p.chapters.chapter4={objectiveFindings:'Objective 1: Transport was reported.'};
+  p.chapters.chapter5={conclusions:'Objective 1: Transport was reported by 62.5%.',discussionOfFindings:'Objective 1: Our study found 62.5%. Kato (2021) found 90%.',recommendations:'Objective 1: Review transport.'};
+  const trace=()=>review(p).advice.find(a=>a.title==='Trace objective 1');
+  assert(!trace());
+  item.objectiveKey='objective2';
+  assert.equal(trace().target.component,'conclusions');
+  item.objectiveKey='objective1';
+  p.chapters.chapter5.discussionOfFindings='Objective 1: We found 45%.';
+  assert.equal(trace().target.component,'discussionOfFindings');
+  item.total=25;
+  assert(has(/Table 4.1 presentation/,review(p)));
+  const plan=app.studentPlan(p,'report');
+  const checklist=app.reviewChecklist(review(p).advice,plan);
+  assert.match(checklist,/Unreviewed sections/);
+  assert.doesNotMatch(checklist,/We found|Example Health Centre|Kato/);
+});
+await check('Report exports use a reader-facing heading and exclude private planning notes',async()=>{
+  const file=await app.buildTemplateDocx('report',{title,chapters:{chapter4:{objectiveFindings:'Attendance was 62.5%.'},_literatureNotes:[{gap:'PrivateGap'}]}});
+  const xml=await (await JSZip.loadAsync(await file.arrayBuffer())).file('word/document.xml').async('string');
+  assert.match(xml,/4\.2 Findings by research objective/);
+  assert.doesNotMatch(xml,/4\.x|PrivateGap/i);
+});
 await check('Sample calculations round up and reject malformed percentages',()=>{
   assert.equal(app.sampleArithmetic('50','5','95').n,385);
   assert.equal(app.sampleArithmetic('50','4','95').n,601);

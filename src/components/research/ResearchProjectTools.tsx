@@ -78,7 +78,8 @@ export function CheckList({ items, onNavigate, disabled, onOpenTool, navigable=t
     </div>;
     return compact?<details className="border-y py-3"><summary className="cursor-pointer text-sm font-medium">Tool checks · {items.filter(item=>item.status==='needs-attention').length} need attention</summary><div className="mt-3">{content}</div></details>:content;
 }
-export default function ResearchProjectTools({ form, type, disabled, onChange, onNavigate: navigateToSection, onBusy, onOpenChange, initialTab = 'profile', chapterScope, selectedIds }: {
+export default function ResearchProjectTools({ form, type, disabled, onChange, onNavigate: navigateToSection, onBusy, onOpenChange, expanded, initialTab = 'profile', chapterScope, selectedIds }: {
+    expanded?: boolean;
     form: WritingForm;
     type: 'proposal' | 'report';
     disabled: boolean;
@@ -146,7 +147,7 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
         instrumentChecksWithAppendix.push({ id: 'appendix-outdated', status: 'manual', title: 'Builder and appendix differ', detail: 'The saved appendix differs from this builder. Review the appendix before replacing it; manual edits may be intentional.', section: 'appendices', component: 'tools' });
     const questionEdit = (id: string, patch: Partial<NonNullable<typeof instrument>['questions'][number]>) => { if (instrument)
         store({ ...instrument, questions: instrument.questions.map(q => q.id === id ? { ...q, ...patch } : q) }); };
-    return <details ref={detailsRef} onToggle={e => { setOpen(e.currentTarget.open); onOpenChange?.(e.currentTarget.open); }} className="my-4 border-y py-3"><summary className="cursor-pointer text-sm font-semibold">Study tools</summary><div className="mt-4 min-w-0 space-y-4">
+    return <details open={expanded} ref={detailsRef} onToggle={e => { setOpen(e.currentTarget.open); onOpenChange?.(e.currentTarget.open); }} className="my-4 border-y py-3"><summary className="cursor-pointer text-sm font-semibold">Study tools</summary><div className="mt-4 min-w-0 space-y-4">
     <Tabs value={tab} onValueChange={setTab}><TabsList className="grid h-auto w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal md:grid-cols-4"><TabsTrigger value="profile">Study profile</TabsTrigger><TabsTrigger value="alignment">Consistency</TabsTrigger><TabsTrigger value="instrument">Questionnaire / guide</TabsTrigger><TabsTrigger value="readiness">Readiness</TabsTrigger></TabsList>
       <TabsContent value="profile" className="space-y-4"><p className="break-words text-sm font-medium">{form.title}</p>
         <label className="block space-y-2 text-sm">Number of specific objectives<select disabled={locked} className="min-h-11 w-full rounded-md border bg-background px-3" value={form.chapters._objectiveCount===2?'2':'3'} onChange={e=>onChange(updateStudyProfile(form,type,{},Number(e.target.value) as 2|3))}><option value="3">3 objectives</option><option value="2">2 objectives</option></select></label>

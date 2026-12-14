@@ -284,7 +284,9 @@ const cleanTitle = (title?: string) => (title || 'RESEARCH TITLE').trim().toUppe
 
 
 const addSection = (children: Array<Paragraph | import('docx').Table>, projectData: any, title: string, path: string[], placeholderText: string, structuredSections: readonly string[] = []) => {
-  children.push(heading(sectionBodyTitle(title, path[0], path[1]), HeadingLevel.HEADING_2));
+  const displayTitle = path[0]==='chapter4' && path[1]==='objectiveFindings' && /4\.x/i.test(title)
+    ? '4.2 Findings by research objective' : sectionBodyTitle(title, path[0], path[1]);
+  children.push(heading(displayTitle, HeadingLevel.HEADING_2));
   const cleaned = cleanManuscriptSection(getTemplateContent(projectData, path), title, path[0], path[1]);
   if (cleaned.problems.length) throw new Error(`${title}: ${cleaned.problems[0].message}`);
   const rawContent = cleaned.html;

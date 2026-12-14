@@ -32,6 +32,11 @@ export default function ReportTrace({chapters,section,component,disabled,onNavig
         <div role="status" className="space-y-2">
           <p className="font-medium">{row.objective}</p>
           <p>{row.message}</p>
+          {row.results.map((result,i)=><details key={i}>
+            <summary className="cursor-pointer py-2">{result.label} · Total {result.total}</summary>
+            {result.rows.map(r=><p key={r.label}>{r.label}: {r.frequency}/{result.total} ({r.percentage}%)</p>)}
+          </details>)}
+          {!!row.results.length && <p>Check category labels and denominators. Matching percentages alone do not confirm a claim.</p>}
         </div>
         <ol className="divide-y">{row.steps.map(step=>{
           const current=step.section===section && step.component===component;

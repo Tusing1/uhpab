@@ -1,3 +1,4 @@
+import { resultData } from './resultPresentation';
 import type { StudentPlan, PlanStep } from './studentPlan';
 import { parseResearchTopic } from './researchFormulation';
 import { compareStudySteps, objectiveTerms } from './studyComparison';
@@ -30,6 +31,11 @@ export function statedCount(value:string) {
   for (const match of value.replace(/(\d),(?=\d{3}\b)/g,'$1').matchAll(/\b(?:sample size(?:\s+of|\s+(?:is|was|will be))?\s*[:=]?|n\s*=|(?:enrolled|recruited|included|surveyed|interviewed))\s*(\d{1,7})\b(?!\.\d|\s*%)/gi))
     if (!match[0].startsWith('N')) counts.add(Number(match[1]));
   return counts.size === 1 ? [...counts][0] : undefined;
+}
+
+export function invitationCount(base:number,rate:string) {
+  if (!Number.isSafeInteger(base*1000000) || base<1 || !/^\d+(?:\.\d{1,4})?$/.test(rate.trim()) || Number(rate)>=100) return null;
+  return Math.ceil(base*1000000/(1000000-Math.round(Number(rate)*10000)));
 }
 
 export function researchQuality(project:Project, plan:StudentPlan) {
@@ -127,6 +133,14 @@ export function researchQuality(project:Project, plan:StudentPlan) {
   if (!sample) add(4,'chapter3','sampleSize','Justify the sample','The sample-size section is empty.','Document the method, assumptions and sources, or explain the qualitative recruitment rationale.',true);
   else if(!/\b(?:saturation|census|information power|all eligible|purposive|qualitative)\b/i.test(sample+' '+design) && (!/\d/.test(sample) || !/formula|calculation|confidence|precision|power|margin|proportion|prevalence|equation|sample size table/i.test(sample)))
     add(4,'chapter3','sampleSize','Show how the sample was determined','A calculation or justification was not clear.','Give the method and source for each input, any adjustments and the final target.');
+  const approach=design+' '+sample+' '+text('chapter3','samplingMethod');
+  const samplingRoute=/\bmixed[- ]methods?\b/i.test(approach)?'Mixed methods':
+    /\b(?:census|(?:invite|include|recruit)(?:d|ed)? all eligible)\b/i.test(approach)?'Census':
+    /\b(?:qualitative|saturation|information power)\b/i.test(approach)?'Qualitative':'';
+  if(sample && samplingRoute==='Census' && !/\d/.test(sample))
+    add(4,'chapter3','sampleSize','Explain census coverage','No eligible population count detected.','Give the register date and eligible total if known. Distinguish invitations, responses and exclusions.');
+  if(sample && samplingRoute==='Qualitative' && !/saturation|information power|stopping|adequacy|sufficien/i.test(sample))
+    add(4,'chapter3','sampleSize','Explain recruitment stopping criteria','The basis for ending recruitment is unclear.','Describe how you assess whether the interviews provide enough information for your objectives.');
   const target=statedCount(sample);
   if(target===0) add(4,'chapter3','sampleSize','Check the zero sample','The stated sample size is zero.','Check your inputs, eligibility and sample calculation.',true);
   if(target!==undefined) for(const [s,c] of [['chapter3','samplingMethod'],['chapter3','dataCollection'],...(type==='report'?[['chapter4','demographicCharacteristics'],['preliminaryPages','abstract']]:[])]){
@@ -145,9 +159,39 @@ export function researchQuality(project:Project, plan:StudentPlan) {
     add(3,'references','content','Reconcile the bibliography',plan.audit.incomplete.length+' incomplete, '+plan.audit.repeated.length+' repeated author–year keys, '+plan.audit.unused.length+' without a detected citation.',
       'Open Submission checks for each entry. Distinguish same-year works with the correct suffixes.',!!plan.audit.incomplete.length);
   if(body && !/\([^)]*(?:(?:19|20)\d\d|n\.d\.)[^)]*\)/i.test(body)) add(3,'chapter2','body','Check the literature evidence','I found no author–year markers in the review body.','Cite each publication where you discuss it and record the full reference.');
+  if(type==='report' && Array.isArray(chapters._tableFigureRegister)){
+    const seen=new Set<string>();
+    for(const item of chapters._tableFigureRegister){
+      if(!item || item.managedBy==='objective-findings-v1') continue;
+      const label=String(item.number||'Result');
+      const issue=(reason:string)=>add(6,'chapter4','objectiveFindings',label+' presentation',reason,
+        'Compare the Chapter 4 register with the original data before downloading.',true);
+      if(seen.has(label)) issue('This caption number occurs more than once.');
+      seen.add(label);
+      if(!Array.isArray(item.rows)||!item.rows.length){
+        if(item.imageName) issue('Only an image name is registered. The export will contain an insertion reminder.');
+        continue;
+      }
+      const rows=item.rows.every((r:any)=>typeof r?.label==='string') ? resultData(item.rows) : [];
+      if(!rows.length) issue('Check for missing, repeated or invalid categories and counts.');
+      else if((item.total!=null && Number(item.total)!==rows.reduce((n,r)=>n+r.frequency,0)) ||
+        rows.some((r,i)=>item.rows[i].percentage!=null && Math.abs(Number(item.rows[i].percentage)-r.percentage)>0.051))
+        issue('Saved totals or percentages differ from the counts used for export.');
+      if(item.type==='Figure' && (rows.length>10 || rows.some(r=>r.label.length>38)))
+        issue('Use a table for more than ten categories or labels over 38 characters.');
+    }
+  }
   const format=inspectManuscript(project);
   for(const item of format) add(6,item.section,item.component,item.title,item.reason,'Review this section or open manuscript corrections before downloading.',item.blocking);
   for(const step of plan.steps.filter(s=>s.status==='Check placeholder')) add(6,step.section,step.component,step.label,'Bracketed draft reminders remain.','Replace them with confirmed details or remove inapplicable text before submission.',true);
-  return {topic,rows,advice:advice.sort((a,b)=>Number(b.priority==='Fix')-Number(a.priority==='Fix')),target,
+  return {topic,rows,advice:advice.sort((a,b)=>Number(b.priority==='Fix')-Number(a.priority==='Fix')),target,samplingRoute,
     blockers:format.filter(f=>f.blocking).length};
+}
+
+export function reviewChecklist(advice:Advice[],plan:StudentPlan) {
+  return ['Research review checklist',plan.reviewed+' of '+plan.steps.length+' sections reviewed',
+    'Draft checks only. Confirm evidence and formatting with your supervisor.', '',
+    ...advice.map(a=>'[ ] '+a.priority+' | '+a.group+' | '+(a.editTitle?'Project title':a.target.label)+' | '+a.action),
+    '', 'Unreviewed sections', ...plan.remaining.map(s=>'[ ] '+s.label+' ('+s.status+')'),
+    '', '[ ] Inspect the exported document, page numbers, figures and references.'].join('\n');
 }

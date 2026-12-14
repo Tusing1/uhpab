@@ -1,3 +1,4 @@
+import { resultData } from './resultPresentation';
 import { reviewObjectives, objectiveKey } from './literatureNotes';
 import { objectiveTerms } from './studyComparison';
 
@@ -54,16 +55,29 @@ export function traceReport(chapters: Chapters) {
       return {...stage,text,numbered:!!numbered.length,empty:!lines.length};
     });
     const [finding,discussion,conclusion,recommendation]=steps;
-    const figures=percentages(finding.text);
-    const newFigures=percentages(conclusion.text).filter(n=>!figures.includes(n));
+    const register=Array.isArray(chapters._tableFigureRegister)?chapters._tableFigureRegister:[];
+    const results=register.flatMap(item=>{
+      if(item?.objectiveKey!=='objective'+number || !Array.isArray(item.rows) ||
+        !item.rows.every((r:any)=>typeof r?.label==='string')) return [];
+      const rows=resultData(item.rows);
+      if(!rows.length) return [];
+      const total=rows.reduce((sum,r)=>sum+r.frequency,0);
+      return [{label:String(item.number), total, rows}];
+    });
+    const figures=[...percentages(finding.text),...results.flatMap(r=>r.rows.map(row=>row.percentage))];
+    const ownDiscussion=discussion.text.split(/\n|(?<=[.!?])\s+/)
+      .filter(line=>/\b(?:our (?:study|sample|results|respondents)|this study|we found)\b/i.test(line)
+        && !/\b(?:19|20)\d\d\b|compared|whereas|et al/i.test(line)).join(' ');
+    const conclusionIssues=percentages(conclusion.text).filter(n=>!figures.includes(n));
+    const newFigures=conclusionIssues.length ? conclusionIssues : percentages(ownDiscussion).filter(n=>!figures.includes(n));
     const missing=steps.filter(step=>!step.text);
-    const unsupported=!finding.text && !!(discussion.text || conclusion.text || recommendation.text);
+    const unsupported=!finding.text && !results.length && !!(discussion.text || conclusion.text || recommendation.text);
     let message='';
     if (unsupported) message='I found Chapter Five text but could not locate the finding. Check Chapter Four before relying on this claim.';
     else if (newFigures.length) message='Check '+newFigures.map(n=>n+'%').join(', ')+'. I could not find the same percentage in the matched findings. Compare the denominator and rounding.';
     else if (missing.length) message='Check for a matching passage in '+missing.map(s=>s.label).join(', ')+'.';
     else message='Read the passages together. Does the conclusion stay within the findings, and does the recommendation follow from them?';
-    return {number,objective,steps,message,unsupported,newFigures,missing,
-      target:unsupported ? finding : newFigures.length ? conclusion : missing[0] || finding};
+    return {number,objective,steps,message,unsupported,newFigures,results,missing,
+      target:unsupported ? finding : conclusionIssues.length ? conclusion : newFigures.length ? discussion : missing[0] || finding};
   });
 }

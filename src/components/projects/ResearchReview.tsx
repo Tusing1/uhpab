@@ -1,3 +1,4 @@
+import { invitationCount, reviewChecklist } from '@/lib/researchQuality';
 import { useMemo, useState } from 'react';
 import { ArrowRight, ClipboardCheck } from 'lucide-react';
 import { categories, researchQuality, sampleArithmetic, type Advice } from '@/lib/researchQuality';
@@ -17,6 +18,8 @@ function SampleCheck({target}: {target?:number}) {
   const [margin,setMargin] = useState('');
   const [confidence,setConfidence] = useState('95');
   const result = sampleArithmetic(percent,margin,confidence);
+  const [rate,setRate]=useState('');
+  const invitations=result && invitationCount(result.n,rate);
   const field = 'mt-1 block min-h-11 w-full rounded-md border bg-background px-2 text-base';
   return <details className="rounded-lg border bg-card px-3 open:pb-3">
     <summary className="min-h-11 cursor-pointer py-3 font-medium">Check sample-size arithmetic</summary>
@@ -36,7 +39,9 @@ function SampleCheck({target}: {target?:number}) {
           {target !== undefined && <p>Chapter Three states {target}. {target===result.n ? 'The counts match. Confirm your assumptions.' : 'Explain differences such as adjustments or a different method.'}</p>}
         </> : 'Enter both values as percentages greater than 0 and below 100.'}
       </div>
-      <p>Excludes clustering, finite population and nonresponse adjustments. Use a design-specific method for comparisons, regression or qualitative studies. These inputs stay in this panel.</p>
+      <label className="block">Expected nonresponse (%, optional)<input className={field} inputMode="decimal" value={rate} onChange={e=>setRate(e.target.value)} /></label>
+      {rate && result && <p role="status">{invitations ? 'Plan '+invitations+' invitations for '+result.n+' completed responses. Divide the base by the expected response fraction and round up. This is not actual enrolment.' : 'Enter a rate from 0 to below 100, up to four decimal places.'}</p>}
+      <p>Excludes clustering and finite population adjustments. Use a design-specific method for comparisons or regression. These inputs stay in this panel.</p>
       <a className="text-primary underline" href="https://online.stat.psu.edu/stat200/Lesson08" target="_blank" rel="noopener noreferrer">Penn State STAT 200 · Section 8.1.2</a>
     </div>
   </details>;
@@ -51,7 +56,7 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
   if(!result) return <p role="alert">This draft could not be checked. Review the sections manually and keep a copy before editing.</p>;
   const {advice,topic,rows,target,blockers}=result;
   const fix=advice.filter(a=>a.priority==='Fix').length;
-  const subset=filter==='First steps'?advice.slice(0,3):advice.filter(a=>a.group===filter);
+  const subset=filter==='First steps'?advice.slice(0,3):advice.filter(a=>filter==='fix'?a.priority==='Fix':a.group===filter);
   const action=(a:Advice)=>a.editTitle?editTitle():open(a.target);
   return <div className="min-w-0 space-y-3 pb-4 leading-6 [overflow-wrap:anywhere]">
     <p>These prompts use your draft and saved notes. They cannot establish feasibility, verify claims or replace supervisor approval.</p>
@@ -61,6 +66,8 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
     <label className="block text-sm font-medium">Review area
       <select value={filter} onChange={e=>setFilter(e.target.value)} className="mt-1 min-h-11 w-full min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-base sm:text-sm">
         <option>First steps</option>
+        <option value="fix">All fixes ({fix})</option>
+        <option value="handoff">Submission checklist</option>
         {categories.map(group=><option key={group} value={group}>{group} ({advice.filter(a=>a.group===group).length})</option>)}
       </select>
     </label>
@@ -70,7 +77,24 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
       <p>Confirm access to the site, eligible participants, resources, time and permission with your supervisor.</p>
       {topic && <button type="button" disabled={disabled} className="min-h-11 text-primary underline" onClick={editTitle}>Review project title</button>}
     </>}
-    {filter===categories[4] && <SampleCheck target={target}/>}
+    {filter===categories[4] && <>
+      {result.samplingRoute && <p><strong>{result.samplingRoute} wording detected. </strong>
+        {result.samplingRoute==='Census' ? 'List the eligible population, invitations, exclusions and actual responses separately.' :
+          result.samplingRoute==='Qualitative' ? 'Explain participant selection and when recruitment should stop. A proportion calculation is not required.' :
+          'Explain each strand separately. Apply the calculator only to a suitable quantitative strand.'}</p>}
+      {result.samplingRoute!=='Census' && result.samplingRoute!=='Qualitative' && <SampleCheck target={target}/>}
+    </>}
+    {filter==='handoff' && <div className="space-y-2">
+      <p>{plan.reviewed} of {plan.steps.length} sections reviewed. Inspect the exported pages before submission.</p>
+      <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-primary-foreground" onClick={()=>{
+        const url=URL.createObjectURL(new Blob([reviewChecklist(advice,plan)],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url; link.download='research-review-checklist.txt'; link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+      }}>Download checklist</button>
+      {plan.remaining.map(step=><button key={step.section+'.'+step.component} type="button" disabled={disabled}
+        className="block min-h-11 w-full border-b py-2 text-left text-primary" onClick={()=>open(step)}>{step.label} · {step.status}</button>)}
+    </div>}
     {(filter===categories[1] || filter===categories[2]) && rows.length>0 &&
       <details className="rounded-lg border px-3">
         <summary className="min-h-11 cursor-pointer py-3 font-medium">Compare each objective</summary>
@@ -84,7 +108,7 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
       </details>}
     {filter===categories[3] && <p>Use Sources → References manager to compare a publication with its DOI record. Read the original before relying on a claim.</p>}
     {filter===categories[6] && <p>Use Review manuscript corrections to preview formatting changes. Check page breaks, signatures and table layout in the final file.</p>}
-    {subset.length===0 && <p>No further issues detected here. Check your original evidence and school requirements.</p>}
+    {subset.length===0 && filter!=='handoff' && <p>No further issues detected here. Check your original evidence and school requirements.</p>}
     <ol className="divide-y">{subset.map((item,i)=><li className="space-y-1 py-3" key={item.group+i}>
       <p className="text-xs font-medium text-muted-foreground">{item.priority} · {item.group}</p>
       <h4 className="font-semibold">{item.title}</h4>

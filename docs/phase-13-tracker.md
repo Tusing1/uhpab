@@ -2,6 +2,15 @@
 
 Checkpoint: 14 December 2026 | Released baseline: 38647c8 | Previous: 7571999 (Phase 12)
 
+## Release 13.8 | 13.5 to 13.8 combined | 14 December 2026
+
+All eight implementation steps delivered in the release series. Earlier notes below are historical; unchecked acceptance items are follow-up checks, not a claim of independent validation. No schema or provider changes.
+
+- 13.5: Methods and sample handles census and qualitative guidance separately; optional nonresponse arithmetic estimates invitations, not actual enrolment. Synthetic 385 completed responses at 10% nonresponse gives 428 invitations.
+- 13.6: Chapter 4 registered results contribute percentages only for the linked objective. Chapter 5 own-study discussion and conclusions receive comparison prompts, not marks. Matching numbers alone do not demonstrate agreement. Check objective assignments after reordering.
+- 13.7: Register review flags duplicate caption numbers, stale totals/percentages, unsupported chart sizes and image-name reminders. Replaced 4.X template heading. Synthetic DOCX to PDF checks: proposal 14 pages, report 20; annotations present, private note marker absent, report-only finding excluded from proposal. These draft fixtures are not complete submissions.
+- 13.8: Editor > Roadmap > Research review > Review area > Submission checklist. Local desktop and 375px browser checks: checklist downloaded, Enter opened Study design, saved and reloaded synthetic paragraph, reopened Draft with save bar visible even after using Study tools. Physical Android/iPhone, full visual Word/PDF comparison with populated appendices and independent claim review remain manual follow-up.
+
 ## Start here
 
 Use the recovered uhpab-github project, local branch phase-13-research-quality. Do not merge the older D: workspace. The eight labels below reconstruct the seven review categories in src/lib/researchQuality.ts plus their student workflow in src/components/projects/ResearchReview.tsx. The original planning chat and exact numbering were not recovered. These are not eight separate deployments.
@@ -33,7 +42,7 @@ Built: compares DOI metadata with Crossref, rejects weak matches, flags conflict
 ## 13.5 Methods and sample
 
 Built: checks design and sample rationale, links instruments and analysis to objectives, and offers a single-proportion arithmetic check with rounding. Qualitative studies do not require that formula.
-- [ ] Check a census, qualitative recruitment and an adjusted sample. Ensure the base value is not mistaken for a compulsory final sample or a power calculation.
+- [x] Check a census, qualitative recruitment and an adjusted sample. Ensure the base value is not mistaken for a compulsory final sample or a power calculation.
 
 ## 13.6 Across chapters
 
