@@ -64,7 +64,7 @@ export function companion(chapters:Chapters, plan:StudentPlan, report:boolean) {
     if(!results.length && !stale && questions.length && !findings?.text)
       add(findings,'Analyse the responses','Open Analyse responses with the anonymous file, or enter verified manual findings.');
     if(results.length){
-      const pending=synthesisPreviews(chapters,'chapter4','objectiveFindings').filter(p=>!p.blocked);
+      const pending=synthesisPreviews(chapters,'chapter4','objectiveFindings').filter(p=>!p.supported);
       if(pending.length) add(findings,'Compare Chapter Four with the reviewed data','Current summaries not found verbatim: '+pending.map(p=>p.code).join(', ')+'. Compare any paraphrases before appending text.');
       const target=step('chapter3','sampleSize');
       const planned=target?.text.match(/\bsample size\s*(?:of|was|is|=|:)?\s*(\d+)\b/i);
@@ -81,7 +81,7 @@ export function companion(chapters:Chapters, plan:StudentPlan, report:boolean) {
     const discussion=step('chapter5','discussionOfFindings');
     if(discussion?.text && !extractResearchCitations(discussion.text).length)
       add(discussion,'Compare with earlier evidence','No author-year citation detected. Compare a finding with a study you read in Chapter Two and explain differences.');
-    if(findings?.text) for(const [id,title] of [['discussionOfFindings','Discuss each finding'],['conclusions','Answer each objective'],['recommendations','Name a practical action']]){
+    if(findings?.text) for(const [id,title] of [['discussionOfFindings','Discuss each finding'],['conclusions','Answer each objective'],['recommendations','Name a practical action'],['implicationsToNursingPractice','Explain the implications for nursing practice']]){
       const s=step('chapter5',id);
       if(!s?.text) add(s,title,'Use only evidence from Chapter Four. Distinguish your interpretation from the measured results.',true);
     }

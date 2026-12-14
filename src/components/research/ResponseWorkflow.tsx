@@ -92,8 +92,9 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
           ['chapter3','researchInstruments','Questions'],
           ['chapter4','objectiveFindings','Findings'],
           ['chapter5','discussionOfFindings','Discussion'],
-          ['chapter5','conclusions','Conclusions'],
           ['chapter5','recommendations','Recommendations'],
+          ['chapter5','conclusions','Conclusions'],
+          ['chapter5','implicationsToNursingPractice','Nursing implications'],
         ].map(([s,id,label])=><Button key={id} type="button" disabled={disabled||busy} variant="outline" onClick={()=>open(s,id)}>{label}</Button>)}
       </div>
       {!results.length ? <p>In Chapter Four, open Analyse responses and apply a reviewed batch to prepare slides.</p> : <>

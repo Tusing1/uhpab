@@ -65,6 +65,27 @@ assert.deepEqual(subset.errors,[]);
 follow.chapters=a.publishAnalysis(follow.chapters,subset.findings,'bar');
 const analyses=[a.analyse('Practice',qs.slice(0,2),answers,''),a.analyse('Multiple responses',qs.slice(2),answers,''),a.analyse('Cross-tabulation',qs.slice(0,2),answers,'',true)];
 follow.chapters.chapter4.objectiveFindings=analyses.map(v=>'<p>'+v.summary+'</p>').join('');
+const draftHtml=text=>text.split('\n').map(s=>'<p>'+s+'</p>').join('');
+const guided=(section,id)=>a.synthesisPreviews(follow.chapters,section,id);
+follow.chapters.chapter4.objectiveFindings+=guided('chapter4','objectiveFindings').map(p=>draftHtml(a.guidedDraft(p))).join('');
+const reference='Ali, A. (2022). Attendance in a fictional teaching block. Fictional Press.';
+follow.chapters.chapter2.body+=' Ali (2022) described differences in attendance between blocks.';
+follow.chapters._sourcesLibrary=[{id:'ali',title:'Attendance in a fictional teaching block',apaReference:reference}];
+follow.chapters.references={content:reference};
+follow.chapters._literatureNotes=[{objective:objectives[0],findings:[{sourceId:'ali',finding:'Attendance differed between teaching blocks.',location:'Table 2'}]}];
+for(const [id,inputs] of Object.entries({
+  discussionOfFindings:{source:0,comparison:'This survey covered one block rather than several.',interpretation:'It cannot establish a trend.'},
+  recommendations:{actor:'Tutors',action:'review attendance',method:'checking registers',timing:'before the next block'},
+  conclusions:{interpretation:'Attendance was not universal in this group.'},
+  implicationsToNursingPractice:{application:'review placement schedules',limit:'Patient outcomes were not measured.'},
+})){
+  const preview=guided('chapter5',id)[0];
+  assert.equal(preview.blocked,'');
+  const draft=a.guidedDraft(preview,inputs);
+  assert.ok(draft,id);
+  follow.chapters.chapter5[id]=draftHtml(draft);
+}
+assert.equal(Object.values(follow.chapters.chapter5).filter(text=>String(text).includes('most frequent response')).length,1);
 const restored=roundTrip(follow);
 assert.equal(a.currentAnalysis(restored.chapters).length,4);
 assert.doesNotMatch(JSON.stringify(restored),/PRIVATE_/);
@@ -74,6 +95,11 @@ const studioModel=await a.manuscriptPdfModel(studioDoc,title);
 const rendered=JSON.stringify(studioModel);
 assert.match(rendered,/Fisher exact/);
 assert.match(rendered,/Multiple responses/);
+for(const passage of ['Patient outcomes were not measured','Tutors should review attendance','Attendance was not universal','It cannot establish a trend']){
+  assert.ok(rendered.includes(passage),passage);
+  assert.ok(strFromU8(unzipSync(new Uint8Array(await studioDoc.arrayBuffer()))['word/document.xml']).includes(passage));
+}
+assert.match(rendered,/Ali, 2022/);
 assert.match(rendered,/Only if Q2/);
 assert.doesNotMatch(rendered,/PRIVATE_|"points":|Practice points/);
 assert.equal(studioModel.blocks.filter(b=>b.kind==='image').length,4);

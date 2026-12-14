@@ -11,7 +11,7 @@ const { outputFiles } = await build({ ...config, stdin: { resolveDir: src, conte
   'export { publishAnalysis } from "./lib/responseAnalysis";',
   'export { interpretation } from "./lib/studyData";',
 ].join('\n') } });
-const { publishAnalysis, interpretation, synthesisPreviews, synthesisText, alreadyAppended } =
+const { publishAnalysis, interpretation, synthesisPreviews, synthesisText, alreadyAppended, guidedDraft, existingPassage } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const objective = 'Describe clinic access';
@@ -113,4 +113,41 @@ test('only current, located notes appear as reading aids, never automatic claims
   assert.deepEqual(five(c, 'recommendations')[0].notes, []);
   c._sourcesLibrary = [];
   assert.deepEqual(five(c)[0].notes, []);
+});
+
+test('narrative results support all four stages without changing a saved result',()=>{
+  const c=project();
+  const narrative=guidedDraft(four(c)[0]);
+  assert.match(narrative,/3 of 4 respondents with valid answers \(75%\)\. Exclusions: 1 missing/);
+  c.chapter4={objectiveFindings:html(narrative)};
+  const actions={actor:'Tutors',action:'review access',method:'checking registers',timing:'each term'};
+  const preview=five(c,'recommendations')[0];
+  assert.equal(guidedDraft(preview,{...actions,timing:''}),'');
+  const draft=guidedDraft(preview,actions);
+  assert.match(draft,/Tutors should review access by checking registers each term\./);
+  assert.doesNotMatch(draft,/75%/);
+  c.chapter5={recommendations:html(draft)};
+  assert.equal(existingPassage(five(c,'recommendations')[0]),'present');
+  const practice=five(c,'implicationsToNursingPractice')[0];
+  assert.equal(guidedDraft(practice,{application:'monitor access'}),'');
+  assert.match(guidedDraft(practice,{application:'monitor access',limit:'Outcomes were not measured'}),/could monitor access/);
+  c.chapter4.objectiveFindings=html(narrative.replace('75%','50%'));
+  assert.equal(guidedDraft(four(c)[0]),'');
+  assert.equal(guidedDraft(five(c,'conclusions')[0]),'');
+  assert.equal(c.chapter5.recommendations,html(draft));
+});
+
+test('a comparison needs a located note, matching Chapter Two citation and student judgement',()=>{
+  const c=supported();
+  c._sourcesLibrary=[{id:'s',title:'Synthetic study of access',apaReference:'Ali, A. (2022). Synthetic study of access.'}];
+  c._literatureNotes=[{objective,findings:[{sourceId:'s',location:'Table 1',finding:'Access varied.'}]}];
+  const input={source:0,comparison:'The measures differ.',interpretation:'Direct comparison is limited.'};
+  const compose=()=>guidedDraft(five(c)[0],input);
+  c.chapter2={body:'Ali (2021) described access.'};
+  assert.equal(compose(),'');
+  c.chapter2.body='Ali (2022) described access.';
+  assert.match(compose(),/Access varied \(Ali, 2022\)\. The measures differ\. Direct comparison is limited\./);
+  assert.equal(guidedDraft(five(c)[0],{...input,comparison:''}),'');
+  c._literatureNotes[0].findings[0].location='';
+  assert.equal(compose(),'');
 });
