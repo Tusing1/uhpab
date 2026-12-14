@@ -74,7 +74,7 @@ export function Assessment({guide,ratings,setRatings,issues,open,disabled,propos
         <button type="button" className={button} disabled={!item&&!group} onClick={()=>{if(item)choose(item-1);else{choose(guide.groups[group-1].criteria.length-1);pick(group-1)}}}>Previous</button>
         <button type="button" className={button} disabled={item===section.criteria.length-1&&group===guide.groups.length-1} onClick={()=>{if(item<section.criteria.length-1)choose(item+1);else{pick(group+1);choose(0)}}}>Next criterion</button>
       </div>
-      <p className="text-muted-foreground">Ratings last while this review is open. Download the submission checklist before leaving to keep a copy.</p>
+      <p className="text-muted-foreground">Download the checklist to keep this assessment before changing the manuscript.</p>
     </>:<>
       {area==='Wording' && <p>Checks repeated sentences of ten or more words in this draft and possible missing quotation details. External publications are not searched.</p>}
       {area==='Sources' && <p>Author-year matches can miss unusual styles. Check every claim against the publication.</p>}

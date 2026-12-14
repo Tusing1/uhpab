@@ -212,7 +212,13 @@ export default function DefenceSlides() {
     const incoming = (location.state as { defenceSource?: { text?: string; name?: string } } | null)?.defenceSource;
     const routeKey = `${user.id}:${location.key}`;
     if (handledRoute.current === routeKey) return;
-    if (routeProject) {
+    const routeReport = new URLSearchParams(location.search).get('report');
+    if (routeReport) {
+      const selected = reports.find(p=>p.id===routeReport);
+      setReportId(selected?.id || '');
+      setStep('source');
+      setError(selected ? '' : 'This report is unavailable. Choose one of your saved reports.');
+    } else if (routeProject) {
       const project = proposals.find(p => p.id === routeProject);
       if (!project) { setError('This proposal is unavailable. Choose one of your saved proposals below.'); return; }
       try { openStudy(extractProjectDefenceFacts(project, user), { name: project.title, projectId: project.id, version: project.updatedAt }, 'project'); setProjectId(project.id); setStep('facts'); setError(''); }
@@ -222,7 +228,7 @@ export default function DefenceSlides() {
       catch (error) { setError(error instanceof Error ? error.message : 'The proposal could not be opened.'); }
     }
     handledRoute.current = routeKey;
-  }, [isLoading, proposals, user, location.key, location.search, location.state, openStudy]);
+  }, [isLoading, proposals, reports, user, location.key, location.search, location.state, openStudy]);
 
   useEffect(() => {
     if (!deck || !user?.id || workspaceOwner !== user.id) return;

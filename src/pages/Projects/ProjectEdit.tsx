@@ -15,7 +15,8 @@ import { bibliographyRows, checkDraftSources, citationByline, doiIn, referenceMa
 import { legacySectionAliases } from '@/data/researchGuidelineRules';
 import { replaceReferenceEntry, referenceParagraph } from '@/lib/projectReferences';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
-import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
+import { NextTask } from '@/components/projects/StudentChecks';
+import { revisionKey } from '@/lib/submissionWorkspace';
 import ReportTrace from '@/components/research/ReportTrace';
 import { appendManualCitation, validCitationYear } from '@/lib/manualCitation';
 import React, { useState, useEffect } from 'react';
@@ -90,7 +91,7 @@ import { Progress } from '@/components/ui/progress';
 import { OperationProgress } from '@/components/ui/operation-progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { generateReport } from '@/lib/api';
-import { ManuscriptDownload } from '@/components/projects/ManuscriptDownload';
+import { ManuscriptDownload, focusManuscriptDownloads } from '@/components/projects/ManuscriptDownload';
 import { ManuscriptCorrectionDialog } from '@/components/projects/ManuscriptCorrectionDialog';
 import { researchTitlePageHtml } from '@/lib/researchTitlePage';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
@@ -598,6 +599,7 @@ const ProjectEdit = () => {
   const [editingReferenceText, setEditingReferenceText] = useState('');
   const titleTools = React.useRef<HTMLDetailsElement>(null);
   const focusTitleAfterClose = React.useRef(false);
+  const focusFilesAfterClose = React.useRef(false);
   const focusTitle = () => {
     if (!titleTools.current) return;
     titleTools.current.open = true;
@@ -2652,6 +2654,11 @@ const ProjectEdit = () => {
           <Sheet open={roadmapVisible} onOpenChange={setRoadmapVisible}>
             <SheetContent className="flex h-[100dvh] w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
               event.preventDefault();
+              if (focusFilesAfterClose.current) {
+                focusFilesAfterClose.current = false;
+                requestAnimationFrame(focusManuscriptDownloads);
+                return;
+              }
               if (focusTitleAfterClose.current) {
                 focusTitleAfterClose.current = false;
                 requestAnimationFrame(focusTitle);
@@ -2674,13 +2681,12 @@ const ProjectEdit = () => {
                   <ResearchCompanion chapters={formData.chapters} plan={plan} report={projectData.type==='report'} open={openPlanStep} disabled={planBusy}/>}
                 <div className="mt-3">
                   <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={{type:projectData.type, title:formData.title, chapters:formData.chapters}}
-                    plan={plan} disabled={planBusy} pending={pendingChanges || pendingEvidence} open={openPlanStep}
+                    plan={plan} disabled={planBusy} pending={pendingChanges || pendingEvidence || isEditing} open={openPlanStep}
+                    revision={revisionKey(projectData)}
+                    files={()=>{focusFilesAfterClose.current=true; setRoadmapVisible(false);}}
+                    defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}
                     editTitle={() => { focusTitleAfterClose.current = true; setRoadmapVisible(false); }}/>
                 </div>
-                <details className="my-2 border-b open:pb-4">
-                  <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold">Submission checks</summary>
-                  <StudentChecks plan={plan} open={openPlanStep} disabled={planBusy} />
-                </details>
                 {getWorkflowOrder(projectData?.type || 'proposal')
                   .filter(section => structure[section as keyof typeof structure])
                   .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}

@@ -15,6 +15,14 @@ type ManuscriptDownloadProps = {
   onReviewCorrections?: () => void;
 };
 
+export function focusManuscriptDownloads() {
+  const panel=document.getElementById('manuscript-downloads');
+  const parent=panel?.closest('details');
+  if(parent) parent.open=true;
+  panel?.focus({preventScroll:true});
+  panel?.scrollIntoView({block:'center'});
+}
+
 export function ManuscriptDownload({ projectType, busy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
   const [fontOpen, setFontOpen] = useState(false), [fontBusy, setFontBusy] = useState(false), [fontError, setFontError] = useState('');
   const fontRequest = useRef<AbortController | null>(null);
@@ -39,7 +47,7 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     catch (error) { if (fontRequest.current === request && !request.signal.aborted) setFontError(error instanceof Error ? error.message : 'The fonts could not be read. Choose DOCX instead.'); }
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
   };
-  return <section aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
+  return <section id="manuscript-downloads" tabIndex={-1} aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
     <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>
       Tinos needs no setup. If your school requires Times New Roman, use that family or download Word. Local fonts stay on this device.
     </DialogDescription></DialogHeader>
@@ -72,7 +80,7 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     <details className="text-sm">
       <summary className="min-h-11 cursor-pointer py-3 font-medium">Before submitting</summary>
       <div className="max-w-3xl space-y-2 pb-2 text-muted-foreground">
-        <p>Check the title-page details, tables, figures, references and unfinished sections in your downloaded manuscript. Both formats use Times New Roman. PDF requires the genuine font family on this device and calculates its own contents-page numbers; Word pagination may differ.</p>
+        <p>Check the cover, tables, figures, references and unfinished sections. Word uses Times New Roman. PDF uses the font you choose, including the portable Tinos option. Page numbers may differ between formats.</p>
         <p>Keep the DOCX for future corrections. Exporting does not mark unfinished work as complete or verify references or approvals.</p>
       </div>
     </details>

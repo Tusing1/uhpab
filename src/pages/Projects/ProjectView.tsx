@@ -4,7 +4,8 @@ import { FilePlus2 } from 'lucide-react';
 import { ResearchCompanion } from '@/components/projects/ResearchCompanion';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
-import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
+import { NextTask } from '@/components/projects/StudentChecks';
+import { revisionKey } from '@/lib/submissionWorkspace';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -38,7 +39,7 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { toast } from "sonner";
 import { generateReport } from '@/lib/api';
-import { ManuscriptDownload } from '@/components/projects/ManuscriptDownload';
+import { ManuscriptDownload, focusManuscriptDownloads } from '@/components/projects/ManuscriptDownload';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
 import { Progress } from '@/components/ui/progress';
 import type { Project } from '@/types';
@@ -299,12 +300,9 @@ const ProjectView = () => {
           <ResearchCompanion chapters={projectData.chapters} plan={plan} report={projectData.type==='report'} disabled={isDeleting} open={openStep}/>
           <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
           <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
+            revision={revisionKey(projectData)} files={focusManuscriptDownloads}
+            defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}
             editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
-
-          <details className="rounded-xl border bg-card px-4 open:pb-4">
-            <summary className="min-h-12 cursor-pointer py-3 font-semibold">Submission checks</summary>
-            <StudentChecks plan={plan} open={openStep} disabled={isDeleting} />
-          </details>
         </section>}
 
         {error && (

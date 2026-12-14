@@ -40,7 +40,7 @@ export function ResearchCompanion({chapters,plan,report,open,disabled}:Props) {
         </div>)}
       </div>)}
       <ul className="divide-y">{actions.slice(1).map(row)}</ul>
-      <p className="text-muted-foreground">Open Research review for source, wording and submission checks. These prompts do not certify your evidence.</p>
+      <p className="text-muted-foreground">Open Prepare for submission for source, wording and file checks. These prompts do not certify your evidence.</p>
     </details>
   </section>;
 }

@@ -176,7 +176,10 @@ export function researchQuality(project:Project, plan:StudentPlan) {
       const rows=item.rows.every((r:any)=>typeof r?.label==='string') ? resultData(item.rows) : [];
       if(!rows.length) issue('Check for missing, repeated or invalid categories and counts.');
       else if((item.total!=null && Number(item.total)!==rows.reduce((n,r)=>n+r.frequency,0)) ||
-        rows.some((r,i)=>item.rows[i].percentage!=null && Math.abs(Number(item.rows[i].percentage)-r.percentage)>0.051))
+        rows.some((r,i)=>{
+          const pct=item.rows[i].percentage;
+          return pct!=null && (!/^\d+(?:\.\d+)?$/.test(String(pct).trim()) || Number(pct)>100 || Math.abs(Number(pct)-r.percentage)>0.051);
+        }))
         issue('Saved totals or percentages differ from the counts used for export.');
       if(item.type==='Figure' && (rows.length>10 || rows.some(r=>r.label.length>38)))
         issue('Use a table for more than ten categories or labels over 38 characters.');
