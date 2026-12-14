@@ -9,6 +9,7 @@ import { WorkspacePage } from '@/components/workspace/WorkspacePage';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProjects } from '@/contexts/ProjectContext';
 import { listAnalysisRecords, type StoredAnalysisRecord } from '@/lib/documentAnalysisStore';
+import { availableCopies } from '@/lib/sectionRecovery';
 import { savedWritingSection } from '@/lib/projectSectionNavigation';
 import type { Project } from '@/types';
 import { savedMarkingSummary } from '@/lib/markingPresentation';
@@ -26,6 +27,11 @@ const Dashboard = () => {
   const { user } = useAuth();
   const { projects, isLoading } = useProjects();
 
+  const [checksOpen,setChecksOpen] = useState(false);
+  const copies = useMemo(() => {
+    try { return user?.id ? availableCopies(sessionStorage,user.id) : []; }
+    catch { return []; }
+  }, [user?.id]);
   const [checks, setChecks] = useState<StoredAnalysisRecord[]>([]);
   const [checksLoading, setChecksLoading] = useState(true);
   const [checksError, setChecksError] = useState(false);
@@ -41,7 +47,7 @@ const Dashboard = () => {
     setChecks([]);
     setChecksLoading(true);
     setChecksError(false);
-    if (!user?.id) {
+    if (!checksOpen || !user?.id) {
       setChecksLoading(false);
       return;
     }
@@ -50,7 +56,7 @@ const Dashboard = () => {
       .catch(() => { if (!cancelled) setChecksError(true); })
       .finally(() => { if (!cancelled) setChecksLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.id, historyAttempt]);
+  }, [user?.id, historyAttempt, checksOpen]);
 
   const nextAction = activeProject
     ? { label: completed ? 'Open my project' : 'Continue writing', route: `/projects/${activeProject.id}${completed ? '' : '/edit'}` }
@@ -59,6 +65,14 @@ const Dashboard = () => {
       : { label: 'Find my research topic', route: '/research-topic-generator' };
 
   const otherProjects = sortedProjects.filter(project => project.id !== activeProject?.id);
+  const recoveryLinks = copies.flatMap(copy => {
+    const project = sortedProjects.find(item => item.id === copy.project && item.userId === user?.id);
+    const label = project && savedWritingSection(project.type,copy);
+    if (!project || !label) return [];
+    const query = new URLSearchParams({section:copy.section,component:copy.component});
+    const to = '/projects/' + project.id + '/edit?' + query;
+    return [<li key={to}><Link className="block py-3 underline break-words" to={to}>{project.title} / {label}</Link></li>];
+  });
   const resumeLabel = activeProject && !completed
     ? savedWritingSection(activeProject.type, activeProject.chapters?._activeWritingStep)
     : null;
@@ -72,6 +86,10 @@ const Dashboard = () => {
             <Link to="/getting-started"><HelpCircle size={16} />Start here</Link>
           </Button>
         </header>
+        {recoveryLinks.length > 0 && <details className="rounded-lg border p-3 text-sm">
+          <summary className="cursor-pointer py-2 font-semibold">Review unsaved sections in this tab ({recoveryLinks.length})</summary>
+          <ul>{recoveryLinks}</ul>
+        </details>}
 
         <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="research-next-step research-arrive research-arrive-later relative border-y px-4 py-6 sm:px-6 sm:py-7">
           {isLoading ? (
@@ -135,7 +153,7 @@ const Dashboard = () => {
         <div className="research-arrive research-arrive-last grid min-w-0 gap-8 lg:grid-cols-2 lg:gap-10">
         <section aria-labelledby="projects-heading" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="projects-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-teal-600" aria-hidden="true" />{activeProject ? 'Other projects' : 'Projects'}</h2>
+            <h2 id="projects-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-teal-600" aria-hidden="true" />{activeProject && otherProjects.length ? 'Other projects' : 'Projects'}</h2>
             <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects">All projects<ArrowRight size={15} /></Link></Button>
           </div>
           {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : otherProjects.length ? (
@@ -150,13 +168,13 @@ const Dashboard = () => {
                 </li>
               ))}
             </ul>
-          ) : <p className="border-t pt-3 text-sm text-muted-foreground">{activeProject ? "Your only project is shown above." : "Your first project will appear here."}</p>}
+          ) : null}
           {sortedProjects.length > 0 && <Button variant="outline" size="sm" asChild className="mt-4 gap-2"><Link to="/projects/new"><Plus size={15} />New project</Link></Button>}
         </section>
 
-        <section aria-labelledby="checks-heading" className="min-w-0">
+        <details onToggle={event=>setChecksOpen(event.currentTarget.open)} className="min-w-0">
+          <summary className="min-h-11 cursor-pointer font-semibold">Saved document checks</summary>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="checks-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-amber-500" aria-hidden="true" />Saved document checks</h2>
             <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects?view=archive"><Archive size={15} />All saved reviews</Link></Button>
           </div>
           {checksLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading saved checks...</p> : checksError ? (
@@ -172,7 +190,7 @@ const Dashboard = () => {
               ))}
             </ul>
           ) : <p className="border-t pt-3 text-sm text-muted-foreground">Completed document checks will appear here.</p>}
-        </section>
+        </details>
         </div>
       </WorkspacePage>
     </DashboardLayout>

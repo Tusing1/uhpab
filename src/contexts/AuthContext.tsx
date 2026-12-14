@@ -1,3 +1,4 @@
+import { clearSessionCopies } from '@/lib/sectionRecovery';
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
@@ -479,6 +480,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    try {clearSessionCopies(window.sessionStorage)} catch { /* Tab storage unavailable. */ }
     ++authAction.current;
     signingOut.current = true;
     setIsLoading(true);

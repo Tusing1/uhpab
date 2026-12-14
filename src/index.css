@@ -308,3 +308,16 @@
 @media (max-width: 1023px) { .chapter-work-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
 @media (max-width: 639px) { .chapter-manuscript { padding: 20px 12px; min-height: 540px; } }
 @media (prefers-reduced-motion: reduce) { .chapter-section-link { transition: none; } }
+
+.workspace-shell:has([data-writing-focus="true"]) > #workspace-navigation,
+.workspace-shell:has([data-writing-focus="true"]) > div:has(> #workspace-main) > header,
+.writing-page:has([data-writing-focus="true"]) > :is(header,nav),
+.project-writing-shell:has([data-writing-focus="true"]) > :is(:first-child,.study-tools-panel),
+[data-writing-focus="true"] > [hidden] {
+  display: none !important;
+}
+.project-writing-shell:has([data-writing-focus="true"]) {
+  --workspace-header-height: 0px !important;
+  --project-section-bar-height: 0px !important;
+  max-width: 52rem;
+}

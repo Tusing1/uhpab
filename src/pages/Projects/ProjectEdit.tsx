@@ -1,3 +1,5 @@
+import { useSectionRecovery } from '@/hooks/useSectionRecovery';
+import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
 import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
 import { interpretation as describeResponses } from '@/lib/studyData';
@@ -674,6 +676,10 @@ const ProjectEdit = () => {
     progress: buildDefaultProgress('proposal')
   });
   const plan = React.useMemo(() => studentPlan(formData, projectData?.type || 'proposal'), [formData, projectData?.type]);
+  const draftKey=projectData?.id===projectId && user?.id && projectData?.userId===user.id
+    ? recoveryKey(user.id,projectId!,selectedSection,selectedComponent):'';
+  const revision=String(projectData?.updatedAt||'');
+  const recovery=useSectionRecovery(draftKey,revision,getComponentContent(formData.chapters,selectedSection,selectedComponent)||'',isEditing,temporaryContent);
   const titleRequested = new URLSearchParams(location.search).has('focusTitle');
   useEffect(() => {
     if (!projectData?.id || !titleRequested) return;
@@ -687,7 +693,8 @@ const ProjectEdit = () => {
   const hasUnaddedReference = Boolean(manualReference.trim() || (editingReferenceId && editingReferenceText !== originalReference));
   const pendingEvidence = hasUnaddedSource || hasUnaddedReference;
   const latestWritingForm = React.useRef(formData); latestWritingForm.current = formData;
-  useWritingNavigationGuard(pendingChanges || pendingEvidence || isGenerating || toolsBusy || appendixBusy || !!pendingDraft);
+  const leavingWithCopy = React.useRef(false);
+  useWritingNavigationGuard(pendingChanges || pendingEvidence || isGenerating || toolsBusy || appendixBusy || !!pendingDraft, leavingWithCopy);
 
   // Track recently edited sections
   const [recentSections, setRecentSections] = useState<Array<{
@@ -834,6 +841,7 @@ const ProjectEdit = () => {
       const next = mergeActiveWriting(baseData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, effectiveReviewed, reviewNotice ? { section: selectedSection, component: selectedComponent } : resume);
       const saved = await persistProjectFormData(next);
       if (!saved) throw new Error('Project is unavailable. Your text has been kept.');
+      if(isEditing && !recovery.pending)recovery.discard();
       setFormData(next); setIsEditing(false); setTemporaryContent(''); setReviewed(sectionReviewed(next, selectedSection, selectedComponent));
       if (reviewNotice) { setError(reviewNotice); toast.warning('Draft saved. Check the section before continuing.'); return baseData !== formData; }
       toast.success(projectSaveLabel(user?.id || '', isSupabaseConfigured)); return true;
@@ -1036,6 +1044,8 @@ const ProjectEdit = () => {
   };
 
   const handleCancelEditing = () => {
+    if(temporaryContent!==selectedContent && !window.confirm('Discard your edits to this section? Your saved project will stay unchanged.'))return;
+    if(!recovery.pending)recovery.discard();
     setIsEditing(false);
     setTemporaryContent('');
     setReviewed(sectionReviewed(formData, selectedSection, selectedComponent, selectedContent));
@@ -1941,7 +1951,7 @@ const ProjectEdit = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="space-y-3">
+      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="writing-page space-y-3">
         <ProjectWorkspaceNav project={{ id: projectId!, title: formData.title, type: projectData.type }} active={sourcesView ? 'sources' : 'write'}
           busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
           onEditorArea={changeEditorArea}/>
@@ -2675,11 +2685,46 @@ const ProjectEdit = () => {
           </Sheet>
 
           {/* Main Content Area */}
-          <ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
+          <div className="study-tools-panel"><ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
             expanded={toolsOpen}
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
+          </div>
           <div ref={editorPanelRef} className="project-editor-scroll-target min-w-0">
+            {isEditing && !reviewed && !planBusy && !recovery.pending && draftKey &&
+              savedSnapshot.current===JSON.stringify(formData) &&
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 text-sm [.project-writing-shell:has([data-writing-focus=true])_&]:hidden">
+                <Button type="button" variant="outline" disabled={recovery.status!=='Section backed up in this tab'} onClick={()=>{
+                  try {
+                    const copy=getCopy(sessionStorage,draftKey);
+                    if(!copy || copy.revision!==revision || copy.html!==temporaryContent) {
+                      toast.info('Wait for the latest backup or save the project first.');
+                      return;
+                    }
+                    leavingWithCopy.current=true;
+                    navigate('/dashboard');
+                  } catch { toast.error('Cannot confirm a backup. Save the project first.'); }
+                  finally { leavingWithCopy.current=false; }
+                }}>Pause and return to dashboard</Button>
+                <span>Text only, for up to 12 hours in this tab. Save the project before closing.</span>
+              </div>}
+            {recovery.pending && <section aria-label="Unsaved section" className="mb-3 space-y-2 rounded-lg border border-teal-600 bg-card p-3 text-sm [overflow-wrap:anywhere]">
+              <strong>Unsaved copy of {selectedComponentMeta?.label}</strong>
+              <p>From this tab · {new Date(recovery.pending.time).toLocaleString()}. Only section text is backed up.</p>
+              <details><summary className="min-h-11 cursor-pointer py-3 font-medium">Preview recovered text</summary>
+                <div className="max-h-52 overflow-auto whitespace-pre-wrap select-text">{stripHtmlWithBreaks(recovery.pending.html)||'Empty section'}</div>
+              </details>
+              {recovery.pending.revision!==revision && <p>The saved project has changed. Copy any wording you need from the preview. Automatic restoration is disabled.</p>}
+              {isEditing && <p>Save or cancel your current edits before restoring. A new backup will wait until you resolve this copy.</p>}
+              <div className="flex flex-wrap gap-2">
+                {recovery.pending.revision===revision && <Button type="button" disabled={planBusy||isEditing} onClick={()=>{
+                  if(!recovery.pending)return;
+                  const restored=sanitizeChapterHtml(recovery.pending.html);
+                  setTemporaryContent(restored);setReviewed(false);setIsEditing(true);recovery.accept();
+                }}>Restore for editing</Button>}
+                <Button type="button" variant="outline" disabled={planBusy} onClick={()=>{if(window.confirm('Discard this tab copy? Your project will stay unchanged.'))recovery.discard()}}>Discard tab copy</Button>
+              </div>
+            </section>}
             {planned.length>0 && <details className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               <summary className="cursor-pointer font-semibold">Review planned wording ({planned.length})</summary>
               <p className="mt-2">Compare these statements with your study records. Report completed steps in the past tense, explain changes and leave future actions as plans.</p>
@@ -2725,7 +2770,7 @@ const ProjectEdit = () => {
                     onSaveProject={handleSave}
                     canSaveProject={pendingChanges || pendingEvidence}
                     saving={isSaving}
-                    saveStatus={isSaving ? 'Saving...' : pendingChanges || pendingEvidence ? 'Unsaved changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}
+                    saveStatus={isSaving ? 'Saving...' : isEditing && recovery.status ? recovery.status+' · Unsaved changes' : pendingChanges || pendingEvidence ? 'Unsaved changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}
                     temporaryContent={temporaryContent}
                     setTemporaryContent={value => { if (value !== temporaryContent) { setTemporaryContent(value); setReviewed(false); } }}
                     busy={isSaving || readingSupport || toolsBusy || appendixBusy || !!pendingDraft}
