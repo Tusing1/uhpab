@@ -5,6 +5,7 @@ import InstrumentBridge from './InstrumentBridge';
 import { BatchReview, type Publish } from './ResponseWorkflow';
 
 type Props={
+  openInstrument?:()=>void;
   title:string; type:'proposal'|'report'; publish:Publish;
   chapters:Record<string,any>; disabled:boolean; section:string; component:string;
   save:(items:Question[])=>void; append:(text:string)=>void;
@@ -123,6 +124,8 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
         {!!questions.length && <BatchReview data={data} chapters={chapters} publish={(findings,format)=>{
           publish(findings,format);set(undefined);approve(false);setMissing('');tell('Reviewed results added. Save your project, then use these findings in Chapter Four.');
         }}/>}
+        <details className="space-y-3 border-t pt-2" open={!questions.length}>
+        <summary className="min-h-11 cursor-pointer py-2 font-medium text-primary">Analyse one column separately</summary>
         <label className="block">Answer column<select className={field} value={column} onChange={e=>select(data,+e.target.value)}>
           {data.headers.map((h,i)=>clean(h)!=='record_id'&&<option key={i} value={i}>{h}</option>)}
         </select></label>
@@ -157,6 +160,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
           {categories.length>1 && <button type="button" className={btn} disabled={!ready} onClick={()=>{register(title.trim(),'objective'+(idx+1),canChart?chart:'table',summary,objective);approve(false);tell('Added to the results register. Save the project to keep it.')}}>Add to results register</button>}
           <button type="button" className={primary} disabled={!ready} onClick={()=>{append('Objective '+(idx+1)+' — '+title.trim()+'. '+note);approve(false);tell('Summary appended to this draft. Review before saving.')}}>Append summary to this section</button>
         </>}
+        </details>
       </>}
     </>}
     <p role="status">{busy?'Reading file…':message}</p>
@@ -166,6 +170,11 @@ export default function StudyData(props:Props){
   const [opened,show]=useState(false);
   return <details className="max-w-full text-sm [overflow-wrap:anywhere]" onToggle={e=>{if(e.currentTarget.open)show(true)}}>
     <summary className="cursor-pointer font-medium text-primary">{props.section==='chapter4'?'Analyse responses':'Build questionnaire'}</summary>
+    {opened && props.section==='chapter4' && props.openInstrument && !props.chapters._dataQuestions?.length &&
+      <div className="my-2 border-l-2 border-primary pl-3">
+        <p>For a response file, link its columns to questions first. For manual totals, use Enter category counts manually.</p>
+        <button type="button" className={btn} disabled={props.disabled} onClick={props.openInstrument}>Set up questions in Chapter Three</button>
+      </div>}
     {opened&&<Workspace {...props}/>}
   </details>;
 }

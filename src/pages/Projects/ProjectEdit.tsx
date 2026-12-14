@@ -8,6 +8,7 @@ import { managed, publishAnalysis } from '@/lib/responseAnalysis';
 import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
+import { ResearchCompanion } from '@/components/projects/ResearchCompanion';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { CheckSavedDoi, SourceLookup } from '@/components/projects/SourceLookup';
 import { bibliographyRows, checkDraftSources, citationByline, doiIn, referenceMap } from '@/lib/sourceReview';
@@ -2416,7 +2417,7 @@ const ProjectEdit = () => {
             <AccordionTrigger>
               <span className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4" />
-                Chapter 4 results/data helper
+                Enter category counts manually
               </span>
             </AccordionTrigger>
             <AccordionContent>
@@ -2669,6 +2670,8 @@ const ProjectEdit = () => {
               </SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
                 <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
+                {!pendingChanges && !pendingEvidence && !isEditing &&
+                  <ResearchCompanion chapters={formData.chapters} plan={plan} report={projectData.type==='report'} open={openPlanStep} disabled={planBusy}/>}
                 <div className="mt-3">
                   <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={{type:projectData.type, title:formData.title, chapters:formData.chapters}}
                     plan={plan} disabled={planBusy} pending={pendingChanges || pendingEvidence} open={openPlanStep}
@@ -2853,6 +2856,7 @@ const ProjectEdit = () => {
                         (selectedSection==='appendices' && selectedComponent==='tools') ||
                         (selectedSection==='chapter4' && projectData?.type==='report')) && <StudyData
                         key={projectId+':data:'+selectedSection+':'+selectedComponent}
+                        openInstrument={()=>void selectComponent('chapter3','researchInstruments')}
                         type={projectData?.type || 'proposal'} title={formData.title}
                         publish={(findings,format)=>{
                           const chapters=publishAnalysis(formData.chapters,findings,format);

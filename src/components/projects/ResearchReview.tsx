@@ -1,3 +1,4 @@
+import { companion } from '@/lib/researchCompanion';
 import { Assessment, FinalChecks } from './SubmissionReview';
 import { practiceGuide, reviewRecord, submissionIssues, type Ratings } from '@/lib/submissionReview';
 import type { Project } from '@/types';
@@ -59,6 +60,11 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled}:Props) 
   const [filter,setFilter]=useState('First steps');
   const [ratings,setRatings]=useState<Ratings>({});
   const [checks,setChecks]=useState<number[]>([]);
+  const followUp=useMemo(()=>{
+    if(filter!=='handoff')return [];
+    try {return companion(project.chapters,plan,project.type==='report').actions;}
+    catch {return null;}
+  },[filter,project.chapters,plan,project.type]);
   const guide=useMemo(()=>practiceGuide(project.type,plan,ratings),[project.type,plan,ratings]);
   const hasSource=!!proposal?.chapters?.chapter1;
   const issues=useMemo(()=>filter==='assessment'||filter==='handoff'?submissionIssues(plan,project.title,proposal):[],[filter,plan,project.title,proposal]);
@@ -67,7 +73,8 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled}:Props) 
   const fix=advice.filter(a=>a.priority==='Fix').length;
   const download=(
       <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-primary-foreground" onClick={()=>{
-        const url=URL.createObjectURL(new Blob([reviewChecklist(advice,plan),'\n\n',reviewRecord(guide,issues,checks)],{type:'text/plain;charset=utf-8'}));
+        const tasks=followUp?.map(item=>'[ ] '+item.target.label+' | '+item.title+' | '+item.detail).join('\n') ?? 'Automatic checks unavailable. Review manually.';
+        const url=URL.createObjectURL(new Blob([reviewChecklist(advice,plan),'\n\nResearch companion\n',tasks,'\n\n',reviewRecord(guide,issues,checks)],{type:'text/plain;charset=utf-8'}));
         const link=document.createElement('a');
         link.href=url; link.download='research-review-checklist.txt'; link.click();
         window.setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -105,7 +112,11 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled}:Props) 
       {result.samplingRoute!=='Census' && result.samplingRoute!=='Qualitative' && <SampleCheck target={target}/>}
     </>}
     {filter==='handoff' && <div className="space-y-2">
-      <p role="status">{blockers?'Resolve export blockers first.':fix?'Review the flagged fixes before submission.':plan.remaining.length?'Complete the section review below.':'Complete the final checks with your supervisor.'}</p>
+      <p role="status">{blockers?'Resolve export blockers first.':!followUp?'Automatic checks unavailable. Review manually.':fix||followUp.some(i=>i.fix)?'Review the flagged fixes before submission.':plan.remaining.length?'Complete the section review below.':issues.length||followUp.length?'Resolve outstanding review prompts.':'Complete the final checks with your supervisor.'}</p>
+      {followUp?.map((item,i)=><div key={i} className="border-l-2 border-primary/40 pl-3">
+        <strong>{item.title}</strong><p>{item.detail}</p>
+        <button type="button" disabled={disabled} className="min-h-11 text-left font-medium text-primary underline" onClick={()=>open(item.target)}>{item.target.label}</button>
+      </div>)}
       <button type="button" className="min-h-11 text-left font-medium text-primary underline" onClick={()=>setFilter('assessment')}>Academic review · {issues.length} follow-up flags · {guide.remaining} unrated criteria</button>
       <FinalChecks checks={checks} setChecks={setChecks}/>
       <p>{plan.reviewed} of {plan.steps.length} sections reviewed. Inspect the exported pages before submission.</p>

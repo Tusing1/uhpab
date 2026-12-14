@@ -1,4 +1,4 @@
-import { readResearchList, questionsFromSpecificObjectives } from './researchFormulation';
+import { readResearchList, questionsFromSpecificObjectives, questionFocus } from './researchFormulation';
 import { plainChapterText } from './chapterWorkspace';
 
 type Section = Record<string, string>;
@@ -19,7 +19,7 @@ export function compareStudySteps(one: Section, methods: Section) {
   const analysis = textOf(methods.dataPresentation);
   const measureWords = new Set(objectiveTerms(measures)), analysisWords = new Set(objectiveTerms(analysis));
   const expected = objectives.map(objective => {
-    try { return clean(questionsFromSpecificObjectives([objective])[0]); }
+    try { return clean(questionFocus(questionsFromSpecificObjectives([objective])[0])); }
     catch { return ''; }
   });
   const rows = Array.from({length: Math.max(objectives.length, questions.length)}, (_, index) => {
@@ -27,9 +27,9 @@ export function compareStudySteps(one: Section, methods: Section) {
     // Ignore the population and setting shared across objectives. Word matches are prompts only.
     const distinct = [...(vocabulary[index] || [])].filter(term =>
       vocabulary.length > 1 && !vocabulary.some((other, i) => i !== index && other.has(term)));
-    const key = clean(question);
+    const key = clean(questionFocus(question));
     const matched = key ? expected.indexOf(key) : -1;
-    const duplicate = key && questions.slice(0,index).some(q => clean(q) === key);
+    const duplicate = key && questions.slice(0,index).some(q => clean(questionFocus(q)) === key);
     let advice = '';
     if (!objective) advice = 'There is no objective in this position. Check the order and remove any extra question.';
     else if (!question) advice = 'Write a question for this objective. Put each question on its own line.';

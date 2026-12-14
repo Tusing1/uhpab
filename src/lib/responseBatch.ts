@@ -104,7 +104,7 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
     }
     const index = questionIndex(q, objectives);
     const { valid, missing: excluded, total, rows } = result;
-    if (excluded) warnings.push(q.code + ': ' + excluded + ' missing responses excluded.');
+    if (excluded) warnings.push(q.code + ': ' + excluded + ' missing response' + (excluded===1?'':'s') + ' excluded.');
     findings.push({
       code: q.code, objective: objectives[index], number: index + 1, measure: q.prompt.trim(),
       summary, valid, missing: excluded, total, rows,

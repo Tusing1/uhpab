@@ -9,11 +9,19 @@ import {unzipSync,strFromU8} from 'fflate';
 
 const out=resolve('tmp/phase20');
 const modules=['api','researchInstrument','instrumentBridge','studyData','reportDraft','responseBatch','responseAnalysis','researchSynthesis','reportDefence','projectWritingFlow','projectPersistence','academicProfile','manuscriptPdfModel','manuscriptPdfRuntime'];
+modules.push('researchCompanion','studentPlan','manuscriptCorrection');
 await build({stdin:{contents:modules.map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile:out+'/study.mjs',bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
 const a=await import(pathToFileURL(out+'/study.mjs'));
 globalThis.DOMParser=DOMParser;
 globalThis.document={createElement(tag){assert.equal(tag,'canvas');return createCanvas(1,1)}};
 const title='Session attendance and scheduling barriers among trainees at fictional Luma College';
+const liveQuestions=['What was practical attendance among Kito nursing trainees in July 2026?', 'Which scheduling barriers did Kito nursing trainees report in July 2026?'];
+const alignment=questions=>a.inspectManuscript({type:'report',chapters:{chapter1:{
+  specificObjectives:'1. To determine practical attendance among Kito nursing trainees in July 2026.\n2. To describe scheduling barriers among Kito nursing trainees in July 2026.',
+  researchQuestions:questions.map((q,i)=>(i+1)+'. '+q).join('\n'),
+}}}).some(i=>i.component==='researchQuestions'&&i.blocking);
+assert.equal(alignment(liveQuestions),false);
+for(const pair of [[...liveQuestions].reverse(),[liveQuestions[0]],[liveQuestions[0],liveQuestions[0]],...['July','Kito','trainees'].map(x=>[liveQuestions[0],liveQuestions[1].replace(x,'different')])])assert.equal(alignment(pair),true);
 const objectives=['To describe session attendance among trainees at Luma College.','To identify scheduling barriers among trainees at Luma College.'];
 const clock='2026-12-14T10:00:00Z';
 const project={title,id:'synthetic-only',userId:'student-test',schoolId:'school-test',type:'proposal',createdAt:clock,updatedAt:clock,progress:a.defaultProjectProgress('proposal'),chapters:{
@@ -76,9 +84,28 @@ c.chapter3.studyDesign='A descriptive cross-sectional survey was used to summari
 assert.match(c.chapter5.conclusions.replaceAll('</p><p>','\n'),/How many sessions[^\n]+\nParticipation varied/);
 assert.match(c.chapter5.conclusions.replaceAll('</p><p>','\n'),/Which scheduling barrier[^\n]+\nPlacement overlap/);
 const saved=roundTrip({...report,chapters:c});
+const check=chapters=>a.companion(chapters,a.studentPlan({...saved,chapters},'report'),true);
+const before=structuredClone(c);
+const review=check(c);
+assert.deepEqual(review.coverage.map(row=>row.results.length).sort(),[1,2]);
+assert.ok(!review.actions.some(r=>r.title.startsWith('Compare Chapter Four')||r.title.startsWith('Recalculate')));
+assert.deepEqual(c,before);
+assert.deepEqual(a.percentageChecks('12 of 29 (41.4%); 15/24 = 62.5%; 1 out of 3 (33%).'),[]);
+assert.match(a.percentageChecks('15 of 24 (18.75%)')[0],/62.5%/);
+assert.match(a.percentageChecks('15 of 0 (18%)')[0],/denominator/);
+const inconsistent=structuredClone(c);
+inconsistent.chapter5.discussionOfFindings='This demonstrated a causal link. 15 of 24 (18.75%). Kado (2025) disagreed.';
+inconsistent.chapter1.researchQuestions+='\nWhat else happened?';
+inconsistent.chapter3.sampleSize='Sample size was 40.';
+for(const title of ['Trace Kado','Limit the claim','Recalculate','Check the question count','Explain the response count'])
+ assert.ok(check(inconsistent).actions.some(a=>a.title.startsWith(title)),title);
+inconsistent.chapter5.discussionOfFindings='These findings cannot establish causation.';
+assert.ok(!check(inconsistent).actions.some(a=>a.title.startsWith('Limit the claim')));
+console.log('PASS companion coverage, arithmetic, causality, sources and cross-chapter review');
 const changed=structuredClone(c);
 changed.chapter1.specificObjectives='To assess satisfaction.\n'+objectives[1];
 assert.equal(a.analysisState(changed),'stale');
+assert.equal(check(changed).actions[0].title,'Recheck the response file');
 assert.deepEqual(a.synthesisPreviews(changed,'chapter4','objectiveFindings'),[]);
 await assert.rejects(a.buildReportDefence(title,changed),/analysis/i);
 await assert.rejects(a.buildTemplateDocx('report',{...saved,chapters:changed}),/out of date/);

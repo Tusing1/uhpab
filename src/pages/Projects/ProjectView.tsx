@@ -1,6 +1,7 @@
 import { linkedProposal } from '@/lib/submissionReview';
 import { originId } from '@/lib/reportDraft';
 import { FilePlus2 } from 'lucide-react';
+import { ResearchCompanion } from '@/components/projects/ResearchCompanion';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
 import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
@@ -60,7 +61,7 @@ function ReportLink({source}: {source: Project}) {
     setBusy(true);
     try {
       const report = await startReport(source);
-      toast.success('Report ready. Your proposal is unchanged.');
+      toast.success('Report draft created. Your proposal is unchanged.');
       navigate('/projects/'+report.id);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Reload your projects and try again.');
@@ -74,6 +75,7 @@ function ReportLink({source}: {source: Project}) {
         <AlertDialogDescription>
           Your proposal stays unchanged. The report copies saved Chapters 1–3, references, sources and shared appendix text once. Later edits stay separate.
           Update the methods to reflect what you actually did. Front matter, findings, discussion and review progress start fresh.
+          {(!Array.isArray(source.chapters?._dataQuestions) || !source.chapters._dataQuestions.length) && ' No response columns are linked yet. To analyse a survey file, build the questionnaire in Chapter Three first or add it separately in the report.'}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
@@ -294,6 +296,7 @@ const ProjectView = () => {
         />
 
         {plan && projectData && <section aria-label="Writing plan" className="space-y-3">
+          <ResearchCompanion chapters={projectData.chapters} plan={plan} report={projectData.type==='report'} disabled={isDeleting} open={openStep}/>
           <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
           <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
             editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />

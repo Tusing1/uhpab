@@ -1,7 +1,7 @@
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
 import { cleanManuscriptSection, manuscriptPlainText, manuscriptProseMetrics } from './manuscriptContent';
 import { sectionDraftBudget } from './sectionDraftBudgets';
-import { questionsFromSpecificObjectives, formulationListHtml, readResearchList, readResearchQuestions } from './researchFormulation';
+import { questionsFromSpecificObjectives, formulationListHtml, readResearchList, readResearchQuestions, questionFocus } from './researchFormulation';
 import { getUhpabLocalStarterDraft } from './uhpabWritingEngine';
 
 type Manuscript = { title?: string; type?: 'proposal' | 'report'; chapters?: Record<string, unknown> };
@@ -47,8 +47,7 @@ export function inspectManuscript(project: Manuscript): ManuscriptCorrection[] {
     const actual = readResearchQuestions(questions);
     let expected: string[] | undefined;
     try { if (list.length === 2 || list.length === 3) expected = questionsFromSpecificObjectives(list); } catch { /* Keep unmatched legacy wording available for manual review. */ }
-    const comparable = (value: string) => value.toLowerCase().replace(/^(?:what|which)\s+(?:(?:is|are)\s+)?(?:the\s+)?/, '').replace(/[?.]+$/, '').replace(/\s+/g, ' ').trim();
-    if (list.length !== actual.length || list.length > 3 || actual.length > 3 || expected && expected.some((question, index) => comparable(question) !== comparable(actual[index] || ''))) {
+    if (list.length !== actual.length || list.length > 3 || actual.length > 3 || new Set(actual.map(questionFocus)).size!==actual.length || expected && expected.some((question, index) => questionFocus(question) !== questionFocus(actual[index] || ''))) {
       add('chapter1', 'researchQuestions', 'Research questions', questions, `${list.length} specific objectives and ${actual.length} research questions. Questions must mirror the saved specific objectives in the same order; the general objective is not an extra question.`, true, expected ? formulationListHtml(expected) : undefined);
     }
   }

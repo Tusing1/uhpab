@@ -73,6 +73,13 @@ export const readResearchList = (value = '') => {
 
 export const formulationListHtml = (items: string[]) => `<ol>${items.map(item => `<li>${item.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</li>`).join('')}</ol>`;
 
+// Preserve word order, population, study site, numbers and negation. Only
+// normalise question framing, including past-tense report questions.
+export const questionFocus = (value:string) => value.toLowerCase().trim()
+  .replace(/^(?:what|which)\s+(?:(?:is|are|was|were)\s+)?(?:the\s+)?/, '')
+  .replace(/\s+(?:did|do|does)\s+(.+?)\s+report(?=\s+(?:in|during|at|between|from)\b|[?.]*$)/, ' among $1')
+  .replace(/[?.]+$/, '').replace(/\s+/g, ' ').trim();
+
 export const readResearchQuestions = (value = '') => {
   const items = readResearchList(value);
   const marker = items.findIndex(item => /^specific(?:\s+research)?\s+questions?\s*:?$/i.test(item.replace(/^\d+(?:\.\d+)*\s+/, '').trim()));

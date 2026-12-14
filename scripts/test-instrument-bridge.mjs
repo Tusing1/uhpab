@@ -34,6 +34,12 @@ const existing = [{...first.items[0], code: 'q1'}];
 const base = {...chapters, _dataQuestions: existing};
 assert.deepEqual(preview(base).items.map(q => q.code), ['Q2']);
 console.log('PASS deterministic starters and existing coverage');
+const walk = preview({...chapters,chapter1:{specificObjectives:'To determine practical attendance among Kito nursing trainees in July 2026.\nTo describe scheduling barriers among Kito nursing trainees in July 2026.'}});
+assert.deepEqual(walk.items[0].options,[]);
+assert.match(walk.items[0].prompt,/July 2026/);
+assert.match(walk.items[1].prompt,/scheduling barriers/);
+assert.ok(!walk.items[1].options.includes('Very positive'));
+assert.match(walk.messages.join(),/not a rate/);
 
 const question = (objective, text, response, options = []) => ({id: text, objective, text, response, options});
 const tool = {

@@ -20,6 +20,16 @@ function starter(objective: string) {
     prompt: 'When you last needed ' + access[1] + ', were you able to obtain it?',
     options: ['Yes', 'No', 'Not needed', 'Not sure'],
   };
+  const month = objective.match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2}\b/gi);
+  const period = month?.length === 1 ? 'in ' + month[0] : 'during the study period';
+  if (/^(?:level of |rate of )?(?:practical |class |session |lecture )?attendance\b/i.test(focus)) return {
+    prompt: 'How many scheduled sessions did you attend ' + period + ' (' + focus + ')?',
+    options: [],
+  };
+  if (/^(?:scheduling |timetable )?(?:barriers|obstacles|challenges)\b/i.test(focus)) return {
+    prompt: 'Did you encounter any ' + focus + ' ' + period + '?',
+    options: ['Yes', 'No', 'Not applicable', 'Not sure'],
+  };
   return {
     prompt: 'Which option best describes your experience with ' + focus + '?',
     options: ['Very negative', 'Negative', 'Neither negative nor positive', 'Positive', 'Very positive', 'Not applicable'],
@@ -101,6 +111,11 @@ export function instrumentBridge(chapters: Chapters, title: string, type: 'propo
     objectives.forEach((objective, i) => {
       if (existing.some(q => questionIndex(q, objectives) === i)) return;
       const { prompt, options } = starter(objective);
+      const label = 'Objective ' + (i + 1);
+      if (!options.length) messages.push(label + ': a count is not a rate. Record the number of scheduled sessions separately for a rate.');
+      if (prompt.startsWith('Did you encounter')) messages.push(label + ': add one item per barrier to identify which ones were reported.');
+      if (prompt.startsWith('How familiar')) messages.push(label + ': self-rated familiarity is not a knowledge score. Use verified knowledge items for scoring.');
+      if (prompt.startsWith('Which option')) messages.push(label + ': this scale measures experience only. Replace it if your objective measures something else.');
       propose('Objective ' + (i + 1), objective, prompt, options);
     });
     if (!items.length && !messages.length) messages.push('Every objective already has a question.');
