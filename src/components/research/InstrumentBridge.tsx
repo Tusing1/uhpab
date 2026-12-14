@@ -68,7 +68,7 @@ function Review({items, existing, objectives, save, disabled}: Pick<Props, 'save
 }
 
 export default function InstrumentBridge({chapters, title, type, disabled, save}: Props) {
-  const preview = instrumentBridge(chapters, title, type);
+  const preview = instrumentBridge(chapters, title, type, true);
   const existing: Question[] = chapters._dataQuestions ?? [];
   const objectives = reviewObjectives(chapters);
   return <details className="min-w-0 space-y-2 border-y py-3">

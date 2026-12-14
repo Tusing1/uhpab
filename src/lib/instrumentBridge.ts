@@ -22,6 +22,16 @@ function starter(objective: string) {
   };
   const month = objective.match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2}\b/gi);
   const period = month?.length === 1 ? 'in ' + month[0] : 'during the study period';
+  const attitude=focus.match(/^(?:attitudes?|perceptions?) (?:towards?|of|about|to|regarding)\s+(.+)/i);
+  if(attitude)return {
+    prompt:'What is your view of '+attitude[1]+'?',
+    options:['Very unfavourable','Unfavourable','Neutral','Favourable','Very favourable','No opinion'],
+  };
+  const practice=focus.match(/^(?:use|uptake|utilisation|utilization|practice|frequency of use) of (.+)/i);
+  if(practice)return {
+    prompt:'How many times did you '+(/^practice/i.test(focus)?'practise ':'use ')+practice[1]+' '+period+'?',
+    options:[],
+  };
   if (/^(?:level of |rate of )?(?:practical |class |session |lecture )?attendance\b/i.test(focus)) return {
     prompt: 'How many scheduled sessions did you attend ' + period + ' (' + focus + ')?',
     options: [],
@@ -47,7 +57,7 @@ export function bridgeQuestionError(item: Question, others: Question[], objectiv
 }
 
 /** Preview new columns only. Never write to the project or infer response values. */
-export function instrumentBridge(chapters: Chapters, title: string, type: 'proposal' | 'report'): Bridge {
+export function instrumentBridge(chapters: Chapters, title: string, type: 'proposal' | 'report', splitMultiple=false): Bridge {
   const form = { chapters, title, progress: {} };
   const instrument = instrumentFromProject(form);
   const saved = chapters._researchInstrument || chapters._studyContext?._researchInstrument;
@@ -100,7 +110,15 @@ export function instrumentBridge(chapters: Chapters, title: string, type: 'propo
       const objective = objectives[q.objective - 1];
       if (q.objective === 0) messages.push(label + ' skipped: demographics have no objective link.');
       else if (!objective) messages.push(label + ' skipped: the objective is missing.');
-      else if (q.response === 'multiple') messages.push(label + ' skipped: multiple selections need separate columns.');
+      else if (q.response === 'multiple') {
+        if(!splitMultiple) messages.push(label + ' skipped: multiple selections need separate columns.');
+        else if(q.options.length<2 || existing.length+items.length+q.options.length>79)
+          messages.push(label+' skipped: check options and remaining column capacity.');
+        else {
+          messages.push(label+': multiple selections use one Yes/No column per option. Record No explicitly; blanks mean missing.');
+          for(const answer of q.options) propose(label+' '+answer,objective,q.text+' / '+answer,['Yes','No']);
+        }
+      }
       else if (q.response === 'text') messages.push(label + ' skipped: open text is not a numeric or single-choice response.');
       else if (q.response === 'single' ? q.options.length < 2 : q.options.length !== 0)
         messages.push(label + ' skipped: the response type and answer labels do not match.');
@@ -115,6 +133,7 @@ export function instrumentBridge(chapters: Chapters, title: string, type: 'propo
       if (!options.length) messages.push(label + ': a count is not a rate. Record the number of scheduled sessions separately for a rate.');
       if (prompt.startsWith('Did you encounter')) messages.push(label + ': add one item per barrier to identify which ones were reported.');
       if (prompt.startsWith('How familiar')) messages.push(label + ': self-rated familiarity is not a knowledge score. Use verified knowledge items for scoring.');
+      if (prompt.startsWith('How many times')) messages.push(label + ': confirm the recall period, unit and whether a count or a yes/no answer fits your objective.');
       if (prompt.startsWith('Which option')) messages.push(label + ': this scale measures experience only. Replace it if your objective measures something else.');
       propose('Objective ' + (i + 1), objective, prompt, options);
     });

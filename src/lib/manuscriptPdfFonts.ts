@@ -1,10 +1,11 @@
 import type { ManuscriptFonts } from './manuscriptPdfRuntime';
 
 let current: ManuscriptFonts | undefined;
+let bundled: ManuscriptFonts | undefined;
 let activeRequest: AbortController | undefined;
 const FONT_READ_TIMEOUT_MS = 15_000;
 const POSTSCRIPT = ['TimesNewRomanPSMT', 'TimesNewRomanPS-BoldMT', 'TimesNewRomanPS-ItalicMT', 'TimesNewRomanPS-BoldItalicMT'];
-export const manuscriptFontsReady = () => !!current;
+export const manuscriptFontsReady = () => !!current && current!==bundled;
 export const installedFontAccessAvailable = () => typeof window !== 'undefined' && typeof (window as Window & { queryLocalFonts?: unknown }).queryLocalFonts === 'function';
 export const currentManuscriptFonts = () => {
   if (!current) throw new Error('Select Times New Roman for PDF first, or download the Times New Roman DOCX. No substitute font was used.');
@@ -62,6 +63,23 @@ function configureFonts(read: (signal: AbortSignal) => Promise<ManuscriptFonts>,
 
 export function configureManuscriptFonts(files: Array<Blob>, signal?: AbortSignal) {
   return configureFonts(request => readManuscriptFonts(files, request), signal);
+}
+
+export function configureBundledFonts(signal?:AbortSignal){
+  return configureFonts(async request=>{
+    if(bundled)return bundled;
+    const {default:urls}=await import('./tinosFonts');
+    const [normal,bold,italics,bolditalics]=await Promise.all(urls.map(async url=>{
+      const response=await fetch(url,{signal:request});
+      if(!response.ok)throw Error('Could not load Tinos. Retry or download Word.');
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      if(bytes[0]!==0||bytes[1]!==1)throw Error('Invalid PDF font. Refresh and try again.');
+      return bytes;
+    }));
+    request.throwIfAborted();
+    bundled={normal,bold,italics,bolditalics};
+    return bundled;
+  },signal);
 }
 
 export function configureInstalledManuscriptFonts(signal?: AbortSignal) {

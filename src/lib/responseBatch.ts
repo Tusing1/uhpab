@@ -1,7 +1,7 @@
-import type { Finding } from './responseAnalysis';
+import { skipNote, type Finding } from './responseAnalysis';
 import { reviewObjectives } from './literatureNotes';
 import {
-  clean, dataset, interpretation, questionIndex, summarise, validateQuestion,
+  answerIndex, clean, dataset, interpretation, questionIndex, summarise, validateQuestion,
   type Dataset, type Question,
 } from './studyData';
 
@@ -92,9 +92,25 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
       errors.push(q.code + ': inconsistent numeric spellings of the missing code.');
       continue;
     }
-    const result = summarise(checked, column, numeric, missing, q.options);
+    let eligible=checked;
+    if(q.askIf){
+      const rule=q.askIf;
+      const parent=questions.find(p=>p.code===rule.code)!;
+      const gate=columns.indexOf(clean(rule.code));
+      const rows=checked.rows.filter((row,i)=>{
+        const idx=answerIndex(parent.options,row[gate]);
+        if(idx<0 && errors.length<12)errors.push(q.code+': unknown eligibility at row '+(i+2)+'. Check '+rule.code+'.');
+        if(parent.options[idx]===rule.answer)return true;
+        if(row[column] && errors.length<12)errors.push(q.code+': expected a blank skipped cell at row '+(i+2)+'.');
+        return false;
+      });
+      eligible={...checked,rows};
+    }
+    const skipped=checked.rows.length-eligible.rows.length;
+    const result = summarise(eligible, column, numeric, missing, q.options);
     if (result.invalid.length) {
-      errors.push(q.code + ': invalid responses in rows ' + result.invalid.slice(0, 10).join(', ') + '.');
+      const numbers=result.invalid.slice(0,10).map(n=>checked.rows.indexOf(eligible.rows[n-2])+2);
+      errors.push(q.code + ': invalid responses in rows ' + numbers.join(', ') + '.');
       continue;
     }
     const summary = interpretation(result);
@@ -107,7 +123,7 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
     if (excluded) warnings.push(q.code + ': ' + excluded + ' missing response' + (excluded===1?'':'s') + ' excluded.');
     findings.push({
       code: q.code, objective: objectives[index], number: index + 1, measure: q.prompt.trim(),
-      summary, valid, missing: excluded, total, rows,
+      summary:summary+skipNote(skipped), valid, missing: excluded, total, rows,...(skipped?{skipped}:{}),
     });
   }
   return { findings: errors.length ? [] : findings, errors, warnings };

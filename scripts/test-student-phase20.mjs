@@ -9,7 +9,7 @@ import {unzipSync,strFromU8} from 'fflate';
 
 const out=resolve('tmp/phase20');
 const modules=['api','researchInstrument','instrumentBridge','studyData','reportDraft','responseBatch','responseAnalysis','researchSynthesis','reportDefence','projectWritingFlow','projectPersistence','academicProfile','manuscriptPdfModel','manuscriptPdfRuntime'];
-modules.push('researchCompanion','studentPlan','manuscriptCorrection');
+modules.push('researchCompanion','studentPlan','manuscriptCorrection','surveyStatistics');
 await build({stdin:{contents:modules.map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile:out+'/study.mjs',bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
 const a=await import(pathToFileURL(out+'/study.mjs'));
 globalThis.DOMParser=DOMParser;
@@ -47,6 +47,37 @@ project.chapters._dataQuestions=bridge.items;
 const snapshot=structuredClone(project);
 const roundTrip=p=>a.projectFromDatabase(JSON.parse(JSON.stringify(a.projectToDatabase(p)),(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).reverse()):v));
 const report=a.draftFromSavedProposal(project,roundTrip(project),project.userId);
+const routed=structuredClone(project);
+const q1={code:'Q1',prompt:'Attended the session?',options:['Yes','No'],objective:objectives[0],score:{domain:'Practice',points:[1,0]}};
+const q2={code:'Q2',prompt:'Missed a session?',options:['Yes','No'],objective:objectives[0],score:{domain:'Practice',points:[0,1]}};
+const qs=[q1,q2,...['Timetable overlap','Placement conflict'].map((label,i)=>({
+  code:'Q3_'+(i+1),prompt:'Reported barriers / '+label,objective:objectives[1],options:['Yes','No'],
+  askIf:{code:'Q2',answer:'Yes',signature:a.gateSignature(q2)}
+}))];
+delete routed.chapters._researchInstrument;
+routed.chapters._dataQuestions=qs;
+routed.chapters.appendices.tools=qs.map(q=>q.prompt+' '+a.optionText(q)).join('\n');
+const follow=a.draftFromSavedProposal(routed,roundTrip(routed),routed.userId);
+assert.deepEqual(follow.chapters._dataQuestions,qs);
+const answers=a.parseSurvey('record_id,Q1,Q2,Q3_1,Q3_2\nPRIVATE_1,1,1,1,1\nPRIVATE_2,2,1,1,2\nPRIVATE_3,1,2,,\nPRIVATE_4,2,1,2,1\nPRIVATE_5,1,2,,');
+const subset=a.responseBatch(follow.chapters,answers,'');
+assert.deepEqual(subset.errors,[]);
+follow.chapters=a.publishAnalysis(follow.chapters,subset.findings,'bar');
+const analyses=[a.analyse('Practice',qs.slice(0,2),answers,''),a.analyse('Multiple responses',qs.slice(2),answers,''),a.analyse('Cross-tabulation',qs.slice(0,2),answers,'',true)];
+follow.chapters.chapter4.objectiveFindings=analyses.map(v=>'<p>'+v.summary+'</p>').join('');
+const restored=roundTrip(follow);
+assert.equal(a.currentAnalysis(restored.chapters).length,4);
+assert.doesNotMatch(JSON.stringify(restored),/PRIVATE_/);
+const studioDoc=await a.buildTemplateDocx('report',{...restored,student});
+writeFileSync(out+'/studio.docx',new Uint8Array(await studioDoc.arrayBuffer()));
+const studioModel=await a.manuscriptPdfModel(studioDoc,title);
+const rendered=JSON.stringify(studioModel);
+assert.match(rendered,/Fisher exact/);
+assert.match(rendered,/Multiple responses/);
+assert.match(rendered,/Only if Q2/);
+assert.doesNotMatch(rendered,/PRIVATE_|"points":|Practice points/);
+assert.equal(studioModel.blocks.filter(b=>b.kind==='image').length,4);
+console.log('PASS routing and scoring settings through conversion, reviewed text, charts and anonymous Word output');
 assert.deepEqual(report.chapters._researchInstrument,tool);
 assert.notEqual(project.id,report.id);
 console.log('PASS objectives to instrument, reviewed codebook, conversion and JSON persistence');
@@ -133,6 +164,17 @@ for(const source of [project,saved]){
  if(process.argv.includes('--pdf')){
    const fonts=Object.fromEntries(Object.entries({normal:'times',bold:'timesbd',italics:'timesi',bolditalics:'timesbi'}).map(([k,v])=>[k,new Uint8Array(readFileSync(resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',v+'.ttf')))]));
    const pdf=await a.renderManuscriptPdf(model,fonts);
+   const family=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'];
+   const tinos=Object.fromEntries(['normal','bold','italics','bolditalics'].map((k,i)=>[k,new Uint8Array(readFileSync(resolve('node_modules/@expo-google-fonts/tinos',family[i],'Tinos_'+family[i]+'.ttf')))]));
+   const alternate=await a.renderManuscriptPdf(model,tinos);
+   if(source.type==='report'){
+     const studio=await a.renderManuscriptPdf(studioModel,tinos);
+     writeFileSync(out+'/studio.pdf',new Uint8Array(await studio.blob.arrayBuffer()));
+     console.log('PASS statistical report PDF',studio.pages,'pages');
+   }
+   assert.ok(alternate.pages>5 && alternate.blob.size>10000);
+   writeFileSync(path+'-tinos.pdf',new Uint8Array(await alternate.blob.arrayBuffer()));
+   console.log('PASS',source.type,alternate.pages,'Tinos PDF pages');
    writeFileSync(path+'.pdf',new Uint8Array(await pdf.blob.arrayBuffer()));
    console.log('PASS',source.type,pdf.pages,'PDF pages');
  }

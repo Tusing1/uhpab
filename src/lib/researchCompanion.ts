@@ -68,8 +68,9 @@ export function companion(chapters:Chapters, plan:StudentPlan, report:boolean) {
       if(pending.length) add(findings,'Compare Chapter Four with the reviewed data','Current summaries not found verbatim: '+pending.map(p=>p.code).join(', ')+'. Compare any paraphrases before appending text.');
       const target=step('chapter3','sampleSize');
       const planned=target?.text.match(/\bsample size\s*(?:of|was|is|=|:)?\s*(\d+)\b/i);
-      if(planned && Number(planned[1])!==results[0].total)
-        add(target,'Explain the response count','Sample size: '+planned[1]+'. File rows: '+results[0].total+'. Separate recruitment, returned forms and valid answers.');
+      const records=results[0].total+(results[0].skipped??0);
+      if(planned && Number(planned[1])!==records)
+        add(target,'Explain the response count','Sample size: '+planned[1]+'. File rows: '+records+'. Separate recruitment, returned forms and valid answers.');
     }
     for(const s of plan.steps.filter(s=>['chapter4','chapter5'].includes(s.section)||s.component==='abstract')){
       for(const issue of percentageChecks(s.text)) add(s,'Recalculate this percentage',issue);

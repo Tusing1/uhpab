@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {buildSync} from 'esbuild';
+import {createRequire} from 'node:module';
+const source=buildSync({stdin:{contents:['studyData','responseBatch','responseAnalysis','surveyStatistics'].map(n=>'export * from "./'+n+'";').join('\n'),resolveDir:process.cwd()+'/src/lib'},bundle:true,platform:'node',packages:'external',format:'cjs',write:false});
+const mod={exports:{}};
+new Function('module','require',source.outputFiles[0].text)(mod,createRequire(import.meta.url));
+const a=mod.exports;
+const objective='Assess attendance.';
+const first={objective,code:'Q1',prompt:'Attended?',options:['Yes','No']};
+const next={...first,code:'Q2',prompt:'Participated?',askIf:{code:'Q1',answer:'Yes',signature:a.gateSignature(first)}};
+const c={chapter1:{specificObjectives:objective+'\nMeasure delays.'},_dataQuestions:[first,next]};
+const data=a.parseSurvey('record_id,Q1,Q2\nSECRET1,1,1\nSECRET2,2,\nSECRET3,Yes,No\nSECRET4,Yes,');
+const initial=structuredClone(data);
+const {findings,errors}=a.responseBatch(c,data,'');
+assert.deepEqual(errors,[]);
+assert.deepEqual([findings[1].valid,findings[1].missing,findings[1].total,findings[1].skipped],[2,1,3,1]);
+assert.match(findings[1].summary,/Skipped by design: 1/);
+const restored=JSON.parse(JSON.stringify(a.publishAnalysis(c,findings,'bar')));
+assert.doesNotMatch(JSON.stringify(restored),/SECRET/);
+assert.equal(a.currentAnalysis(restored).length,2);
+restored._dataQuestions[1].askIf.answer='No';
+assert.equal(a.analysisState(restored),'stale');
+for(const row of ['2,1',',2','2,2','1,Unknown']){
+ const result=a.responseBatch(c,a.parseSurvey('Q1,Q2\n1,1\n'+row),'');
+ assert.equal(result.findings.length,0);
+ assert.ok(result.errors.length);
+}
+assert.equal(a.responseBatch({...c,_dataQuestions:[{...first,prompt:'Changed'},next]},data,'').findings.length,0);
+assert.deepEqual(initial,data);
+console.log('PASS routing, missing vs skipped, conflicts, preservation, aggregate-only persistence');
+const pair=[first,next];
+const multi=a.analyse('Multiple responses',pair,data,'');
+assert.deepEqual(multi.cells,[['Q1',2,100],['Q2',1,50]]);
+assert.throws(()=>a.analyse('Multiple responses',[first,{...next,prompt:'Choose routes / None'}],data,''),/exclusive/);
+assert.throws(()=>a.analyse('Multiple responses',[first,first],data,''));
+for(const domain of ['Knowledge','Attitude','Practice']){
+ const scored=pair.map((q,i)=>({...q,score:{domain,points:i?[0,1]:[1,0]}}));
+ const result=a.analyse(domain,scored,data,'');
+ assert.match(result.summary,/mean 1.5, median 1.5/);
+ assert.deepEqual(result.cells,[[1,1,50],[2,1,50]]);
+ assert.doesNotMatch(JSON.stringify(result),/SECRET/);
+}
+assert.ok(a.validateQuestion({...first,score:{domain:'Practice',points:[0]}},[],[objective]));
+console.log('PASS respondent denominators, exclusive selections, domain scores and reverse coding');
+assert.match(a.association([[1,9],[11,3]]),/Pearson.*10.971.*p < 0.001/);
+assert.match(a.association([[3,0],[0,3]]),/Fisher.*0.100/);
+assert.match(a.association([[0,4],[4,0]]),/Fisher.*0.029/);
+assert.match(a.association([[3,2],[5,4],[2,1]]),/No test/);
+assert.match(a.association([[30,0],[5,0]]),/empty margins/);
+const paired=a.analyse('Cross-tabulation',pair,data,'');
+assert.deepEqual(paired.cells.at(-1),['Total',1,1,2]);
+assert.match(paired.summary,/Descriptive counts only/);
+assert.match(paired.summary,/Yes: 1 of 2 \(50%\)/);
+assert.match(a.analyse('Cross-tabulation',pair,data,'',true).summary,/empty margins/);
+console.log('PASS complete-pair tables, independent-record opt-in, Pearson, Fisher, sparse and empty margins');

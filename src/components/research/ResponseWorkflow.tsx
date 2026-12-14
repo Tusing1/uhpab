@@ -1,4 +1,5 @@
-import {useMemo, useState} from 'react';
+import {lazy, Suspense, useMemo, useState} from 'react';
+const StatisticalStudio=lazy(()=>import('./StatisticalStudio'));
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { triggerBrowserDownload, sanitizeFileName } from '@/lib/download';
@@ -9,7 +10,7 @@ import type { Dataset } from '@/lib/studyData';
 
 type Chapters=Record<string,any>;
 export type Publish=(items:Finding[],format:Presentation)=>void;
-export function BatchReview({data,chapters,publish}:{data:Dataset;chapters:Chapters;publish:Publish}){
+export function BatchReview({data,chapters,publish,append}:{data:Dataset;chapters:Chapters;publish:Publish;append?:(text:string)=>void}){
   const [missing,setMissing]=useState('');
   const [format,setFormat]=useState<Presentation>('table');
   const [approval,approve]=useState('');
@@ -36,6 +37,9 @@ export function BatchReview({data,chapters,publish}:{data:Dataset;chapters:Chapt
           {f.rows.map(r=><div key={r.label} className="flex justify-between gap-3"><span>{r.label}</span><span className="shrink-0 tabular-nums">{r.frequency} ({r.percentage}%)</span></div>)}
         </div>)}
       </div>)}
+      <Suspense fallback={<p role="status">Loading statistics...</p>}>
+        <StatisticalStudio key={JSON.stringify([analysisBasis(chapters),missing])} questions={chapters._dataQuestions} data={data} missing={missing} append={append}/>
+      </Suspense>
       {batch.findings.some(canChart) && <label className="block">Display for eligible categories
         <select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2" value={format} onChange={e=>{setFormat(e.target.value as Presentation);approve('')}}>
           <option value="table">Tables only</option><option value="bar">Tables and bar graphs</option><option value="pie">Tables and pie charts</option>
@@ -49,7 +53,6 @@ export function BatchReview({data,chapters,publish}:{data:Dataset;chapters:Chapt
       }}>Apply reviewed results</Button>
       {error && <p role="alert">{error}</p>}
     </>}
-    <h4 className="pt-2 font-semibold">Single-column analysis</h4>
   </section>;
 }
 

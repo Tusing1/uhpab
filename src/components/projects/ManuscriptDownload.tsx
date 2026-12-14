@@ -1,3 +1,4 @@
+import { configureBundledFonts } from '@/lib/manuscriptPdfFonts';
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useRef, useState } from 'react';
@@ -23,13 +24,15 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     setFontBusy(false); setFontError(''); setFontOpen(open);
   };
   const downloadPdf = () => { if (manuscriptFontsReady()) void onDownloadPdf(); else changeFontOpen(true); };
-  const fonts = async (files?: FileList) => {
+  const fonts = async (files?: FileList|'tinos') => {
     fontRequest.current?.abort();
     const request = new AbortController();
     fontRequest.current = request;
     setFontBusy(true); setFontError('');
     try {
-      if (files) await configureManuscriptFonts(Array.from(files), request.signal); else await configureInstalledManuscriptFonts(request.signal);
+      if (files==='tinos') await configureBundledFonts(request.signal);
+      else if (files) await configureManuscriptFonts(Array.from(files), request.signal);
+      else await configureInstalledManuscriptFonts(request.signal);
       if (fontRequest.current !== request || request.signal.aborted) return;
       setFontOpen(false); await onDownloadPdf();
     }
@@ -37,10 +40,11 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
   };
   return <section aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
-    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0"><DialogHeader><DialogTitle>Times New Roman for PDF</DialogTitle><DialogDescription>
-      {installedFontAccessAvailable() ? 'Choose the installed family or its four TTF files.' : 'This browser cannot read installed fonts directly. Download Word without font setup, or choose all four Times New Roman files for PDF.'}
-      {' '}Font files stay in this tab and are not uploaded.
+    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>
+      Tinos needs no setup. If your school requires Times New Roman, use that family or download Word. Local fonts stay on this device.
     </DialogDescription></DialogHeader>
+      <Button type="button" variant="outline" disabled={fontBusy} onClick={()=>fonts('tinos')}>Create PDF with Tinos</Button>
+      {fontBusy && <button type="button" className="min-h-11 text-sm underline" onClick={()=>changeFontOpen(true)}>Cancel font request</button>}
       {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
       {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
       <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>

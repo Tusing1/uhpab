@@ -5,7 +5,7 @@ import { interpretation, questionIndex, validateQuestion, type Question } from '
 type Chapters = Record<string,any>;
 export type Finding = {
   code:string; objective:string; number:number; measure:string; summary:string;
-  valid:number; missing:number; total:number;
+  valid:number; missing:number; total:number; skipped?:number;
   rows:{label:string;frequency:number;percentage:number}[];
 };
 export type Presentation = 'table'|'bar'|'pie';
@@ -16,7 +16,9 @@ export const canChart = (f:Finding) => f.rows.length>=2 && f.rows.length<=10 && 
 export function analysisBasis(c:Chapters) {
   const tool=c._researchInstrument || c._studyContext?._researchInstrument;
   return JSON.stringify([reviewObjectives(c),c._objectiveCount,
-    Array.isArray(c._dataQuestions) && c._dataQuestions.map(q=>[q?.code,q?.objective,q?.prompt,q?.options]),
+    Array.isArray(c._dataQuestions) && c._dataQuestions.map(q=>[q?.code,q?.objective,q?.prompt,q?.options,
+      ...(q?.askIf?['if',q.askIf.code,q.askIf.answer,q.askIf.signature]:[]),
+      ...(q?.score?['points',q.score.domain,q.score.points]:[])]),
     typeof tool==='object' && tool ? [tool.kind,tool.objectiveSignature,tool.questions?.map?.((q:any)=>[q?.objective,q?.text,q?.response,q?.options])] : tool,
     c.appendices?.tools]);
 }
@@ -38,14 +40,20 @@ export function currentAnalysis(c:Chapters):Finding[] {
         f.number!==questionIndex(q,objectives)+1 || f.objective!==objectives[f.number-1] ||
         !f.measure || !f.summary || !Number.isInteger(f.valid) || f.valid<1 ||
         !Number.isInteger(f.missing) || f.missing<0 || f.total!==f.valid+f.missing ||
-        f.total!==a.findings[0].total || f.total>5000 || !Array.isArray(f.rows))return [];
+        !Number.isSafeInteger(f.skipped??0) || (f.skipped??0)<0 || (!q.askIf && f.skipped) ||
+        f.total+(f.skipped??0)!==a.findings[0].total+(a.findings[0].skipped??0) ||
+        f.total+(f.skipped??0)>5000 || !Array.isArray(f.rows))return [];
+      if(q.askIf){
+        const gate=a.findings.find((item:Finding)=>item.code===q.askIf!.code);
+        if(gate?.rows.find((row:Finding['rows'][number])=>row.label===q.askIf!.answer)?.frequency!==f.total)return [];
+      }
       const table=approved(c).find(item=>item.type==='Table' && item.code===f.code);
       if(!table || table.title!==f.measure || table.note!==f.summary || table.total!==f.valid || table.linkedObjective!==f.objective)return [];
       if(q.options.length){
         const rows=resultData(f.rows);
         if(rows.length!==q.options.length || rows.reduce((n,r)=>n+r.frequency,0)!==f.valid ||
           rows.some((r,i)=>r.label!==q.options[i] || r.percentage!==f.rows[i].percentage || table.rows[i]?.frequency!==r.frequency || table.rows[i]?.label!==r.label) ||
-          f.summary!==interpretation({...f,rows,stats:null,invalid:[]}))return [];
+          f.summary!==interpretation({...f,rows,stats:null,invalid:[]})+skipNote(f.skipped))return [];
       } else if(f.rows.length)return [];
     }
     return a.findings;
@@ -57,12 +65,14 @@ export function analysisState(c:Chapters) {
   return currentAnalysis(c).length?'current':'stale';
 }
 
+export const skipNote=(n?:number)=>n?' Skipped by design: '+n+'.':'';
 export function publishAnalysis(c:Chapters, findings:Finding[], format:Presentation) {
   if(!findings.length)throw Error('Check responses before adding findings.');
   const items=register(c).filter(item=>item?.managedBy!==managed);
   const next=(type:string)=>type+' 4.'+(1+Math.max(0,...items.map(item=>item?.type===type?Number(String(item.number).split('.').pop())||0:0)));
   // Store only approved aggregate fields, never the imported sheet or invalid values.
-  const safe=findings.map(({code,objective,number,measure,summary,valid,missing,total,rows})=>({
+  const safe=findings.map(({code,objective,number,measure,summary,valid,missing,total,rows,skipped})=>({
+    ...(skipped?{skipped}:{}),
     code,objective,number,measure,summary,valid,missing,total,
     rows:rows.map(({label,frequency,percentage})=>({label,frequency,percentage})),
   })).sort((a,b)=>a.number-b.number);

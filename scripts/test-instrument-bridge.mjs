@@ -40,6 +40,9 @@ assert.match(walk.items[0].prompt,/July 2026/);
 assert.match(walk.items[1].prompt,/scheduling barriers/);
 assert.ok(!walk.items[1].options.includes('Very positive'));
 assert.match(walk.messages.join(),/not a rate/);
+const kap=preview({...chapters,chapter1:{specificObjectives:'To assess attitudes towards public transport among trainees.\nTo determine use of public transport among trainees in March 2026.'}});
+assert.ok(kap.items[0].options.includes('Neutral'));
+assert.match(kap.items[1].prompt,/How many times.*March 2026/);
 
 const question = (objective, text, response, options = []) => ({id: text, objective, text, response, options});
 const tool = {
@@ -60,6 +63,9 @@ const tool = {
 const project = {...base, _researchInstrument: tool};
 const copy = structuredClone(project);
 const draft = preview(project);
+const expanded=a.instrumentBridge(project,title,'proposal',true);
+assert.deepEqual(expanded.items.slice(-2).map(q=>q.options),[['Yes','No'],['Yes','No']]);
+assert.match(expanded.items.at(-1).prompt,/West/);
 assert.equal(draft.source, 'instrument');
 assert.deepEqual(draft.items, [
   {code: 'Q2', objective: objectives[0], prompt: tool.questions[0].text, options: ['Bus', 'Taxi', 'Neither']},
@@ -92,7 +98,9 @@ function render(chapters, disabled) {
 }
 const html = render(project, false);
 assert.match(html, /not a validated instrument/);
-assert.equal(html.match(/type="checkbox"/g)?.length, 2);
+assert.equal(html.match(/type="checkbox"/g)?.length, 4);
+assert.match(html,/East/);
+assert.match(html,/West/);
 assert.doesNotMatch(html, /checked=/);
 assert.match(html, /<button[^>]*disabled[^>]*>Add selected questions \(0\)/);
 assert.match(render(chapters, true), /<fieldset disabled/);

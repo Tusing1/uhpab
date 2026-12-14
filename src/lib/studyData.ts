@@ -1,7 +1,17 @@
 import { resultData } from './resultPresentation';
 import { objectiveKey } from './literatureNotes';
 
-export type Question={code:string;objective:string;prompt:string;options:string[]};
+export type Question={
+  code:string;objective:string;prompt:string;options:string[];
+  askIf?:{code:string;answer:string;signature:string};
+  score?:{domain:'Knowledge'|'Attitude'|'Practice';points:number[]};
+};
+export const gateSignature=(q:Question)=>JSON.stringify([q.prompt,q.options,q.objective]);
+export function answerIndex(options:string[],value:string){
+  const label=options.findIndex(o=>clean(o)===clean(value));
+  const index=/^[1-9]\d*$/.test(value)?Number(value)-1:label;
+  return options[index] && (label<0||label===index)?index:-1;
+}
 export type Dataset={headers:string[];rows:string[][];trimmed:number};
 export const clean=(v:string)=>v.trim().toLowerCase();
 export function questionIndex(q:Question,objectives:string[]){
@@ -10,6 +20,15 @@ export function questionIndex(q:Question,objectives:string[]){
   return keys.indexOf(key)===keys.lastIndexOf(key)?keys.indexOf(key):-1;
 }
 export function validateQuestion(q:Question,others:Question[],objectives:string[]){
+  if(q.askIf){
+    const parent=others.find(p=>p.code===q.askIf!.code);
+    if(!parent||parent.askIf||parent.code===q.code||!parent.options.includes(q.askIf.answer)||gateSignature(parent)!==q.askIf.signature)
+      return 'Review the skip rule. Select a current, unconditional single-choice question and answer.';
+  }
+  if(q.score && (!['Knowledge','Attitude','Practice'].includes(q.score.domain)||!q.options.length||
+    !Array.isArray(q.score.points)||q.score.points.length!==q.options.length||
+    !q.score.points.every(n=>Number.isInteger(n)&&n>=0&&n<=100)||new Set(q.score.points).size<2))
+    return 'Enter a score from 0 to 100 for each answer, with at least two different scores.';
   if(questionIndex(q,objectives)<0) return 'Choose a distinct current objective.';
   if(/^(name|email|phone|address|nin|dob|patient_id|full_name)$/i.test(q.code))return 'Use a non-identifying question code.';
   if(!/^[A-Za-z][A-Za-z0-9_]{0,29}$/.test(q.code)||clean(q.code)==='record_id'||others.some(x=>clean(x.code)===clean(q.code))) return 'Choose a unique short code starting with a letter. Use letters, digits and underscores.';
@@ -18,7 +37,8 @@ export function validateQuestion(q:Question,others:Question[],objectives:string[
   if(q.options.length && (q.options.length<2 || q.options.some(o=>!o.trim()||/[<>]/.test(o)||/^totals?$/i.test(o)) || new Set(q.options.map(clean)).size!==q.options.length))return 'Enter at least two different answer labels, one per line.';
   return '';
 }
-export const optionText=(q:Question)=>q.options.length?q.options.map((o,i)=>(i+1)+' = '+o).join(' · '):'Numeric response';
+export const optionText=(q:Question)=>(q.askIf?'Only if '+q.askIf.code+' = '+q.askIf.answer+'; otherwise leave blank. ':'')+
+  (q.options.length?q.options.map((o,i)=>(i+1)+' = '+o).join(' · '):'Numeric response');
 export function csv(rows:(string|number)[][]) {
   return rows.map(row=>row.map(value=>{
     const s=String(value);
@@ -90,9 +110,8 @@ export function summarise(data:Dataset,column:number,numeric:boolean,missingCode
     }else{
       let label=value;
       if(options.length){
-        const match=options.findIndex(o=>clean(o)===clean(value));
-        const n=/^[1-9]\d*$/.test(value)?Number(value)-1:match;
-        if(!options[n] || (match>=0 && match!==n)){invalid.push(i+2);return}
+        const n=answerIndex(options,value);
+        if(n<0){invalid.push(i+2);return}
         label=options[n];
       }
       const key=clean(label);
