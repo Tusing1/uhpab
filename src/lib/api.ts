@@ -229,6 +229,7 @@ const referenceContentOrPlaceholder = (content: string, citations: ReturnType<ty
 };
 
 import { frameworkImage, readFramework } from './studyFramework';
+import { analysisState, managed } from './responseAnalysis';
 
 function frameworkBlocks(project: any) {
   const data = readFramework(project.chapters?._conceptualFramework);
@@ -290,8 +291,12 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
         const body=rows.map(r=>'<tr><td>'+escape(r.label)+'</td><td>'+r.frequency+'</td><td>'+r.percentage+'%</td></tr>').join('');
         children.push(...chapterManuscriptBlocks('<table><tr><th>Category</th><th>Frequency</th><th>Percentage</th></tr>'+body+'<tr><td>Total</td><td>'+total+'</td><td>100%</td></tr></table>', '', {preserveTableHeaders:true}));
       }
+    } else if(item.managedBy===managed) {
+      children.push(...chapterManuscriptBlocks('<table><tr><th>Measure</th><th>Descriptive statistics</th></tr><tr><td>'+escape(item.code)+'</td><td>'+escape(item.note)+'</td></tr></table>','',{preserveTableHeaders:true}));
+      continue;
     } else if(item.imageName) children.push(paragraph('[[Insert uploaded image/result: '+item.imageName+']]',{italics:true}));
-    if(item.note && !(item.tableId && items.some((t:any)=>t.id===item.tableId)))children.push(paragraph(item.note));
+    const inNarrative=item.managedBy===managed && stripHtml(projectData.chapters.chapter4?.objectiveFindings || '').includes(item.note);
+    if(item.note && !inNarrative && !(item.tableId && items.some((t:any)=>t.id===item.tableId)))children.push(paragraph(item.note));
   }
 };
 
@@ -314,6 +319,8 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
 export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3'; sectionIds: string[] };
 
 export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[] } = {}) => {
+  if (!scope && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
+    throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
   if (import.meta.env?.DEV && projectType === 'report' && !scope && projectData?.chapters?._objectiveFindings) {
     const { inspectFindingsPublication } = await import('@/lib/researchWorkspace/objectiveFindings');

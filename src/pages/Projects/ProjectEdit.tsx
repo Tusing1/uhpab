@@ -2,6 +2,9 @@ import { useSectionRecovery } from '@/hooks/useSectionRecovery';
 import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
 import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
+import { ResultsJourney } from '@/components/research/ResponseWorkflow';
+import ResearchSynthesis from '@/components/research/ResearchSynthesis';
+import { managed, publishAnalysis } from '@/lib/responseAnalysis';
 import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
@@ -2613,12 +2616,14 @@ const ProjectEdit = () => {
                             {item.note && <p className="mt-1 text-xs">{item.note}</p>}
                           </div>
                           <div className="flex shrink-0 gap-1">
+                            {item.managedBy===managed ? <span className="text-xs text-muted-foreground">Reviewed batch</span> : <>
                             {!item.rows?.length && <Button size="sm" variant="outline" onClick={() => handleInsertAssetCaption(item)}>
                               Insert caption
                             </Button>}
                             <Button size="icon" variant="ghost" onClick={() => handleRemoveTableFigure(item.id)} title="Remove">
                               <Trash2 className="h-4 w-4" />
                             </Button>
+                            </>}
                           </div>
                         </div>
                       </div>
@@ -2832,10 +2837,29 @@ const ProjectEdit = () => {
                             ]
                     }
                     guidance={<>
+                      {projectData?.type==='report' && ['chapter3','chapter4','chapter5'].includes(selectedSection) && <>
+                        <ResultsJourney chapters={formData.chapters} title={formData.title} disabled={planBusy}
+                          unsaved={isEditing||pendingChanges}
+                          open={(section,component)=>void selectComponent(section,component)} />
+                        <ResearchSynthesis chapters={isEditing ? {...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}} : formData.chapters}
+                          section={selectedSection} component={selectedComponent} disabled={planBusy}
+                          append={text=>{
+                            const original=isEditing?temporaryContent:selectedContent;
+                            setTemporaryContent((original||'')+text.split('\n').map(line=>'<p>'+escapeHtml(line)+'</p>').join(''));
+                            setReviewed(false);setIsEditing(true);
+                          }} />
+                      </>}
                       {((selectedSection==='chapter3' && selectedComponent==='researchInstruments') ||
                         (selectedSection==='appendices' && selectedComponent==='tools') ||
                         (selectedSection==='chapter4' && projectData?.type==='report')) && <StudyData
                         key={projectId+':data:'+selectedSection+':'+selectedComponent}
+                        type={projectData?.type || 'proposal'} title={formData.title}
+                        publish={(findings,format)=>{
+                          const chapters=publishAnalysis(formData.chapters,findings,format);
+                          setFormData(prev=>({...prev,chapters:{...prev.chapters,...chapters}}));
+                          setReviewed(false);
+                          toast.success('Reviewed results added. Save the project to keep them.');
+                        }}
                         section={selectedSection} component={selectedComponent} chapters={formData.chapters} disabled={planBusy}
                         save={items=>setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_dataQuestions:items}}))}
                         append={text=>{

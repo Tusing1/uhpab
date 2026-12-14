@@ -1,8 +1,11 @@
 import { useState, useMemo } from 'react';
 import { clean, csv, interpretation, optionText, parseSurvey, questionIndex, summarise, validateQuestion, type Question, type Dataset, type Summary } from '@/lib/studyData';
 import { reviewObjectives } from '@/lib/literatureNotes';
+import InstrumentBridge from './InstrumentBridge';
+import { BatchReview, type Publish } from './ResponseWorkflow';
 
 type Props={
+  title:string; type:'proposal'|'report'; publish:Publish;
   chapters:Record<string,any>; disabled:boolean; section:string; component:string;
   save:(items:Question[])=>void; append:(text:string)=>void;
   register:(title:string,key:string,chart:string,summary:Summary,objective:string)=>void;
@@ -15,7 +18,7 @@ function download(name:string,rows:(string|number)[][]){
   a.href=URL.createObjectURL(new Blob(['\uFEFF',csv(rows)],{type:'text/csv;charset=utf-8'}));
   a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-function Workspace({chapters,disabled,section,component,save,append,register}:Props){
+function Workspace({chapters,disabled,section,component,save,append,register,publish,title:topic,type}:Props){
   const questions:Question[]=Array.isArray(chapters._dataQuestions)?chapters._dataQuestions:[];
   const objectives=reviewObjectives(chapters);
   const [editing,edit]=useState('');
@@ -67,6 +70,7 @@ function Workspace({chapters,disabled,section,component,save,append,register}:Pr
   </label>;
   return <fieldset disabled={disabled||busy} className="min-w-0 space-y-3 rounded-xl border p-3 leading-6" onChange={e=>{if((e.target as HTMLInputElement).type!=='checkbox'){approve(false);tell('')}}}>
     {!analysing && <>
+      <InstrumentBridge chapters={chapters} disabled={disabled||!!editing} title={topic} type={type} save={save}/>
       <p>Write one neutral question per measure. Include a time period or unit where needed. Pilot the wording before collection.</p>
       {objectiveField}
       <label className="block">Column code<input id="study-column-code" className={field} value={code} placeholder="Q1" maxLength={30} onChange={e=>setCode(e.target.value)}/></label>
@@ -101,6 +105,7 @@ function Workspace({chapters,disabled,section,component,save,append,register}:Pr
       </div>
     </details>}
     {analysing && <>
+      {!questions.length && <p>For batch results, link your questions in Chapter Three under Research instruments first.</p>}
       <p>Use anonymous responses only. Remove names, contact details and identifying text first. Rows stay in this tab until cleared or you leave this section. Only summaries you add go into the project.</p>
       {!data && <>
         <label className="block">CSV, TSV or single-sheet Excel (.xlsx)
@@ -115,6 +120,9 @@ function Workspace({chapters,disabled,section,component,save,append,register}:Pr
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>{data.rows.length} records · {data.headers.length} columns</strong>
           <button type="button" className={btn} onClick={()=>{set(undefined);name('');setMissing('');approve(false);tell('')}}>Clear data</button></div>
         <p>{data.trimmed} cells trimmed. {data.headers.map(clean).includes('record_id')?'Record codes are unique.':'No record_id column. Check for duplicate responses manually.'}</p>
+        {!!questions.length && <BatchReview data={data} chapters={chapters} publish={(findings,format)=>{
+          publish(findings,format);set(undefined);approve(false);setMissing('');tell('Reviewed results added. Save your project, then use these findings in Chapter Four.');
+        }}/>}
         <label className="block">Answer column<select className={field} value={column} onChange={e=>select(data,+e.target.value)}>
           {data.headers.map((h,i)=>clean(h)!=='record_id'&&<option key={i} value={i}>{h}</option>)}
         </select></label>

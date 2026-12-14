@@ -1,0 +1,109 @@
+import { objectiveKey, reviewObjectives } from './literatureNotes';
+import { instrumentFromProject, instrumentSignature } from './researchInstrument';
+import { readResearchList } from './researchFormulation';
+import { studyProfile } from './researchStudyTools';
+import { clean, questionIndex, validateQuestion, type Question } from './studyData';
+
+type Chapters = Record<string, any>;
+type Bridge = { source: 'instrument' | 'starters'; items: Question[]; messages: string[] };
+
+function starter(objective: string) {
+  const focus = objective.replace(/^to\s+\w+\s+(?:the\s+)?/i, '')
+    .split(/\s+(?:among|at|within)\s+/i)[0].replace(/[.?!]+$/, '').trim();
+  const knowledge = focus.match(/^(?:level of )?(?:knowledge|awareness|understanding) (?:of|about|on|regarding)\s+(.+)/i);
+  if (knowledge) return {
+    prompt: 'How familiar are you with ' + knowledge[1] + '?',
+    options: ['Not at all familiar', 'Slightly familiar', 'Moderately familiar', 'Very familiar', 'Not sure'],
+  };
+  const access = focus.match(/^(?:access to|availability of)\s+(.+)/i);
+  if (access) return {
+    prompt: 'When you last needed ' + access[1] + ', were you able to obtain it?',
+    options: ['Yes', 'No', 'Not needed', 'Not sure'],
+  };
+  return {
+    prompt: 'Which option best describes your experience with ' + focus + '?',
+    options: ['Very negative', 'Negative', 'Neither negative nor positive', 'Positive', 'Very positive', 'Not applicable'],
+  };
+}
+
+export function bridgeQuestionError(item: Question, others: Question[], objectives: string[]) {
+  if (item.prompt.length > 240 || item.options.join('\n').length > 600 || item.options.some(o => o.length > 100 || /[\r\n]/.test(o)))
+    return 'Shorten the question or answer labels in the tool before importing.';
+  if (/\b(?:full name|your name|(?:phone|telephone|mobile|contact) number|e-?mail|(?:home|your|residential) address|date of birth|patient (?:id|number)|htin|nin)\b/i.test(item.prompt))
+    return 'Remove personal identifiers before importing.';
+  if (others.some(q => objectiveKey(q.prompt) === objectiveKey(item.prompt)))
+    return 'This question is already in the list.';
+  return validateQuestion(item, others, objectives);
+}
+
+/** Preview new columns only. Never write to the project or infer response values. */
+export function instrumentBridge(chapters: Chapters, title: string, type: 'proposal' | 'report'): Bridge {
+  const form = { chapters, title, progress: {} };
+  const instrument = instrumentFromProject(form);
+  const saved = chapters._researchInstrument || chapters._studyContext?._researchInstrument;
+  const result: Bridge = { source: saved ? 'instrument' : 'starters', items: [], messages: [] };
+  const { items, messages } = result;
+  const stop = (message: string) => {
+    messages.push(message);
+    return result;
+  };
+  const objectives = reviewObjectives(chapters);
+  if (!objectives.length) return stop('Add your specific objectives in Chapter One first.');
+  if (new Set(objectives.map(objectiveKey)).size !== objectives.length)
+    return stop('Make the Chapter One objectives distinct before linking questions.');
+  const existing: Question[] = chapters._dataQuestions ?? [];
+  if (!Array.isArray(existing) || existing.some(q => !q || typeof q.code !== 'string' || typeof q.prompt !== 'string' ||
+    typeof q.objective !== 'string' || !Array.isArray(q.options) || q.options.some(o => typeof o !== 'string')))
+    return stop('Check the saved question list first. No questions have been replaced.');
+  if (existing.some(q => questionIndex(q, objectives) < 0))
+    return stop('An existing question has a stale objective link. Review its objective before adding questions.');
+  if (existing.length >= 79) return stop('The question list already has the maximum of 79 columns.');
+  if (saved && (!instrument || instrument.version !== 1))
+    return stop('The saved instrument could not be read. Review it in the tool builder.');
+  if (instrument) {
+    const signature = instrumentSignature(form, type);
+    const linked = readResearchList(studyProfile(form, type).objectives);
+    if (signature !== instrument.objectiveSignature || linked.length !== objectives.length ||
+      linked.some((o, i) => objectiveKey(o) !== objectiveKey(objectives[i])))
+      return stop('The saved instrument is stale. Review the study details and reconfirm the tool before importing.');
+    if (instrument.kind === 'interview')
+      return stop('Interview responses are open text. Only numeric and single-choice questions can be imported.');
+  }
+
+  let next = 1;
+  function propose(label: string, objective: string, prompt: string, options: string[]) {
+    const others = [...existing, ...items];
+    if (others.length >= 79) {
+      messages.push(label + ' skipped: the limit is 79 questions.');
+      return;
+    }
+    while (others.some(q => clean(q.code) === 'q' + next)) next++;
+    const item = { code: 'Q' + next, objective, prompt: prompt.trim(), options: options.map(o => o.trim()) };
+    const error = bridgeQuestionError(item, others, objectives);
+    if (error) messages.push(label + ' skipped: ' + error);
+    else items.push(item);
+  }
+
+  if (instrument) {
+    instrument.questions.forEach((q, i) => {
+      const label = 'Item ' + (i + 1);
+      const objective = objectives[q.objective - 1];
+      if (q.objective === 0) messages.push(label + ' skipped: demographics have no objective link.');
+      else if (!objective) messages.push(label + ' skipped: the objective is missing.');
+      else if (q.response === 'multiple') messages.push(label + ' skipped: multiple selections need separate columns.');
+      else if (q.response === 'text') messages.push(label + ' skipped: open text is not a numeric or single-choice response.');
+      else if (q.response === 'single' ? q.options.length < 2 : q.options.length !== 0)
+        messages.push(label + ' skipped: the response type and answer labels do not match.');
+      else propose(label, objective, q.text, q.options);
+    });
+    if (!instrument.questions.length) messages.push('The saved instrument has no questions.');
+  } else {
+    objectives.forEach((objective, i) => {
+      if (existing.some(q => questionIndex(q, objectives) === i)) return;
+      const { prompt, options } = starter(objective);
+      propose('Objective ' + (i + 1), objective, prompt, options);
+    });
+    if (!items.length && !messages.length) messages.push('Every objective already has a question.');
+  }
+  return result;
+}

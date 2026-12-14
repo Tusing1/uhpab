@@ -59,6 +59,7 @@ const reviewDependencies: Record<string, string[]> = {
   'chapter3.dissemination': ['setting', 'dissemination', 'beneficiaries'],
 };
 
+import { analysisState } from './responseAnalysis';
 function scopedReviewFingerprint(content: string, title: string, chapters: Chapters, section: string, id: string): string {
   const context = { ...chapters._studyContext };
   // Persisting the same title-derived facts during generation is not a study change.
@@ -75,6 +76,9 @@ function scopedReviewFingerprint(content: string, title: string, chapters: Chapt
     ? [objectives, manuscriptObjectives, chapters._objectiveCount === 2 ? 2 : 3]
     : context[key] || '']);
   const text = plainChapterText(content).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (chapters._responseAnalysis && (section==='chapter4' || section==='chapter5' || id==='abstract')) {
+    facts.push(['response-analysis',analysisState(chapters), (chapters._responseAnalysis as {register?:string}).register || '']);
+  }
   const sources = (chapters._sourcesLibrary || []).filter(source => source.citationText && text.includes(source.citationText.toLowerCase().replace(/[^a-z0-9]/g, '')))
     .map(source => JSON.stringify([source.id, source.title, source.authors, source.year, source.citationText, source.apaReference, source.url, source.notes, !!source.acceptedOld])).sort();
   return JSON.stringify(['section-review-v2', section, id, content, title, facts, sources]);

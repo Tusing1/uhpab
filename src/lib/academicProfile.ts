@@ -1,4 +1,5 @@
 import type { WritingForm } from './projectWritingFlow';
+import { analysisState } from './responseAnalysis';
 import { studyProfile, studySection } from './researchStudyTools';
 import { readResearchList } from './researchFormulation';
 import { reviewObjectives, objectiveKey } from './literatureNotes';
@@ -35,7 +36,8 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
     ...methods.warnings, ...(literature ? [...evidence.warnings, ...evidence.gaps] : []),
   ]);
   const needsResults = type === 'report' && (['chapter4','chapter5'].includes(section) || component === 'abstract') && component !== 'introduction';
-  const blocked = needsResults && !methods.findings ? 'Add actual findings to the relevant Chapter Four section and save before requesting a draft.'
+  const blocked = needsResults && analysisState(c)==='stale' ? 'Recheck the response file in Chapter Four. The registered results no longer match this study.'
+    : needsResults && !methods.findings ? 'Add actual findings to the relevant Chapter Four section and save before requesting a draft.'
     : (section === 'chapter2' || component === 'researchQuestions') && !objectives.length ? 'Add specific objectives first so this draft follows your study.'
     : '';
   const prompt = [

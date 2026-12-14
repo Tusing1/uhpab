@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {DOMParser} from '@xmldom/xmldom';
+import {createCanvas} from '@napi-rs/canvas';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {unzipSync,strFromU8} from 'fflate';
+
+const out=resolve('tmp/phase20');
+const modules=['api','researchInstrument','instrumentBridge','studyData','reportDraft','responseBatch','responseAnalysis','researchSynthesis','reportDefence','projectWritingFlow','projectPersistence','academicProfile','manuscriptPdfModel','manuscriptPdfRuntime'];
+await build({stdin:{contents:modules.map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile:out+'/study.mjs',bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
+const a=await import(pathToFileURL(out+'/study.mjs'));
+globalThis.DOMParser=DOMParser;
+globalThis.document={createElement(tag){assert.equal(tag,'canvas');return createCanvas(1,1)}};
+const title='Session attendance and scheduling barriers among trainees at fictional Luma College';
+const objectives=['To describe session attendance among trainees at Luma College.','To identify scheduling barriers among trainees at Luma College.'];
+const clock='2026-12-14T10:00:00Z';
+const project={title,id:'synthetic-only',userId:'student-test',schoolId:'school-test',type:'proposal',createdAt:clock,updatedAt:clock,progress:a.defaultProjectProgress('proposal'),chapters:{
+  chapter1:{introduction:'This study considers attendance at supervised practice.',specificObjectives:objectives.join('\n'),researchQuestions:'What is the session attendance among trainees at Luma College?\nWhat are the scheduling barriers among trainees at Luma College?'},
+  chapter2:{body:'The literature review distinguishes session attendance from reported scheduling barriers.'},
+  chapter3:{studyDesign:'A descriptive cross-sectional survey will be used to summarise attendance without inferring causation.'},
+  _objectiveCount:2,_studyContext:{objectives:objectives.join('\n'),population:'trainees',setting:'Luma College',design:'Descriptive cross-sectional survey'},
+}};
+const student={name:'Synthetic candidate',htin:'TEST-020',className:'Diploma in Nursing'};
+assert.equal(a.instrumentBridge(project.chapters,title,'proposal').items.length,2);
+const tool={version:1,kind:'questionnaire',instructions:'Answer about the most recent teaching block. Do not give your name.',objectiveSignature:a.instrumentSignature(project,'proposal'),questions:[
+  {id:'a',objective:1,text:'Did you attend the last session?',response:'single',options:['Yes','No']},
+  {id:'b',objective:2,text:'Which scheduling barrier did you experience?',response:'single',options:['Placement overlap','Late notice','None']},
+  {id:'c',objective:1,text:'How many sessions did you attend in the last block?',response:'number',options:[]},
+  {id:'d',objective:2,text:'What schedule change would you suggest?',response:'text',options:[]}
+]};
+project.chapters._researchInstrument=tool;
+project.chapters.appendices={tools:a.instrumentHtml(tool,objectives)};
+const bridge=a.instrumentBridge(project.chapters,title,'proposal');
+assert.equal(bridge.items.length,3,bridge.messages.join());
+assert.match(bridge.messages.join(),/open text/);
+project.chapters._dataQuestions=bridge.items;
+const snapshot=structuredClone(project);
+const roundTrip=p=>a.projectFromDatabase(JSON.parse(JSON.stringify(a.projectToDatabase(p)),(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).reverse()):v));
+const report=a.draftFromSavedProposal(project,roundTrip(project),project.userId);
+assert.deepEqual(report.chapters._researchInstrument,tool);
+assert.notEqual(project.id,report.id);
+console.log('PASS objectives to instrument, reviewed codebook, conversion and JSON persistence');
+const data=[['record_id',...bridge.items.map(q=>q.code)],...Array.from({length:30},(_,i)=>['PRIVATE_'+i,i<18?1:2,i===29?'':i<12?1:i<22?2:3,i%6])];
+const sheet=a.parseSurvey(a.csv(data));
+const {findings,errors}=a.responseBatch(report.chapters,sheet,'');
+assert.deepEqual(errors,[]);
+assert.equal(findings[0].rows[0].percentage,60);
+assert.equal(findings[1].missing,1);
+assert.equal(findings[1].rows[0].percentage,41.4);
+assert.match(findings[2].summary,/Mean 2.5/);
+assert.ok(a.responseBatch(report.chapters,sheet,'1').errors.length);
+const invalid=structuredClone(sheet);invalid.rows[0][1]='invalid';
+assert.equal(a.responseBatch(report.chapters,invalid,'').findings.length,0);
+report.chapters=a.publishAnalysis(report.chapters,findings,'bar');
+const c=roundTrip(report).chapters;
+assert.equal(a.currentAnalysis(c).length,3);
+assert.equal(c._tableFigureRegister.length,5);
+assert.doesNotMatch(JSON.stringify(c),/PRIVATE_/);
+assert.equal(a.publishAnalysis(c,findings,'pie')._tableFigureRegister.length,5);
+console.log('PASS 30 records, valid denominators, means, missing and invalid cases, replacement without duplicate tables');
+assert.ok(a.synthesisPreviews(c,'chapter5','conclusions').every(p=>p.blocked));
+const sections=(id,component,comments=[])=>{
+ const previews=a.synthesisPreviews(c,id,component);
+ assert.equal(previews.length,3);
+ assert.ok(previews.every(p=>!p.blocked));
+ return previews.map(p=>a.synthesisText(p,comments[bridge.items.findIndex(q=>q.code===p.code)])).join('\n').split('\n').map(line=>'<p>'+line+'</p>').join('');
+};
+c.chapter4.objectiveFindings=sections('chapter4','objectiveFindings');
+assert.ok(a.synthesisPreviews(c,'chapter4','objectiveFindings').every(p=>p.blocked.includes("already") && !a.synthesisText(p)));
+c.chapter5.discussionOfFindings=sections('chapter5','discussionOfFindings',['The last session does not establish a trend.','Reported barriers are not proof of causation.','The average masks variation in attendance.']);
+c.chapter5.conclusions=sections('chapter5','conclusions',['Most respondents attended the last session.','Placement overlap was the most commonly reported barrier.','Participation varied across trainees.']);
+c.chapter5.recommendations=sections('chapter5','recommendations',['Tutors should monitor the next teaching block.','The placement team should compare timetables before allocation.','Tutors should compare attendance across sessions.']);
+c.chapter3.studyDesign='A descriptive cross-sectional survey was used to summarise attendance without inferring causation.';
+assert.match(c.chapter5.conclusions.replaceAll('</p><p>','\n'),/How many sessions[^\n]+\nParticipation varied/);
+assert.match(c.chapter5.conclusions.replaceAll('</p><p>','\n'),/Which scheduling barrier[^\n]+\nPlacement overlap/);
+const saved=roundTrip({...report,chapters:c});
+const changed=structuredClone(c);
+changed.chapter1.specificObjectives='To assess satisfaction.\n'+objectives[1];
+assert.equal(a.analysisState(changed),'stale');
+assert.deepEqual(a.synthesisPreviews(changed,'chapter4','objectiveFindings'),[]);
+await assert.rejects(a.buildReportDefence(title,changed),/analysis/i);
+await assert.rejects(a.buildTemplateDocx('report',{...saved,chapters:changed}),/out of date/);
+for(const mutate of [x=>x._dataQuestions[0].options.reverse(),x=>x._researchInstrument.questions[0].text='Changed',x=>x._tableFigureRegister[0].total=85]){
+ const stale=structuredClone(c);mutate(stale);assert.equal(a.analysisState(stale),'stale');
+}
+assert.deepEqual(project,snapshot);
+console.log('PASS synthesis, duplicate detection, stale evidence and original proposal preservation');
+const deck=await a.buildReportDefence(title,saved.chapters);
+const bytes=new Uint8Array(await deck.arrayBuffer());
+writeFileSync(out+'/report.pptx',bytes);
+const slides=Object.entries(unzipSync(bytes)).filter(([key])=>/^ppt\/slides\/slide\d+\.xml$/.test(key)).map(([,v])=>strFromU8(v)).join('');
+assert.match(slides,/41\.4%/);assert.match(slides,/Placement overlap/);assert.doesNotMatch(slides,/PRIVATE_/);
+for(const source of [project,saved]){
+ const doc=await a.buildTemplateDocx(source.type,{...source,student});
+ const path=out+'/'+source.type;
+ writeFileSync(path+'.docx',new Uint8Array(await doc.arrayBuffer()));
+ const model=await a.manuscriptPdfModel(doc,title);
+ assert.doesNotMatch(JSON.stringify(model),/PRIVATE_/);
+ if(source.type==='report'){
+   assert.equal(model.blocks.filter(b=>b.kind==='image').length,2);
+   assert.match(JSON.stringify(model),/41\.4%/);
+   assert.match(JSON.stringify(model),/Mean 2.5/);
+ }
+ if(process.argv.includes('--pdf')){
+   const fonts=Object.fromEntries(Object.entries({normal:'times',bold:'timesbd',italics:'timesi',bolditalics:'timesbi'}).map(([k,v])=>[k,new Uint8Array(readFileSync(resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',v+'.ttf')))]));
+   const pdf=await a.renderManuscriptPdf(model,fonts);
+   writeFileSync(path+'.pdf',new Uint8Array(await pdf.blob.arrayBuffer()));
+   console.log('PASS',source.type,pdf.pages,'PDF pages');
+ }
+}
+console.log('PASS proposal and report Word, PDF model and editable report defence');

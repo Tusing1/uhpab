@@ -1,5 +1,6 @@
 import { v5 } from 'uuid';
 import { readFramework } from './studyFramework';
+import { instrumentFromProject } from './researchInstrument';
 import type { Project } from '@/types';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
 import { defaultProjectProgress, projectToDatabase } from './projectPersistence';
@@ -8,6 +9,8 @@ export function sharedReportChapters(source: Project) {
   const chapters: Project['chapters'] = { preliminaryPages: {}, chapter4: {}, chapter5: {}, _sectionReviews: {}, _tableFigureRegister: [] };
   for (const key of ['chapter1', 'chapter2', 'chapter3', 'references', '_sourcesLibrary']) if (source.chapters[key] !== undefined) chapters[key] = structuredClone(source.chapters[key]);
   if (Array.isArray(source.chapters._dataQuestions)) chapters._dataQuestions = structuredClone(source.chapters._dataQuestions);
+  const instrument=instrumentFromProject(source);
+  if(instrument) chapters._researchInstrument=structuredClone(instrument);
   if (Array.isArray(source.chapters._literatureNotes)) chapters._literatureNotes = structuredClone(source.chapters._literatureNotes);
   if (readFramework(source.chapters._conceptualFramework).enabled) chapters._conceptualFramework = readFramework(source.chapters._conceptualFramework);
   const context = source.chapters._studyContext;

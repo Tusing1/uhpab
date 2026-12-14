@@ -1,0 +1,12 @@
+# Phase 20 | Research workflow | 14 December 2026
+
+Project uhpab14. Base 2822150. Branch codex/phase-20-research-workflow. Production codex/production-launch-clean. Backup backup/phase-20.
+
+1. In Chapter Three (research instruments) or Appendix 1 open Build questionnaire. Review starter questions or import the saved instrument. Check wording, units, options and order. Starters are not validated instruments. Only numeric and single-choice objective items transfer; review skipped demographics, multiple selections and open text separately.
+2. Collection files supplies a blank CSV and a codebook. Keep the headers and use anonymous record codes. Save the proposal, then create a separate report. Keep the original response file securely outside the application.
+3. In Chapter Four open Analyse responses. Check a CSV, TSV, single-sheet XLSX or pasted grid. Batch review validates all mapped columns. Invalid data stops the batch; missing answers are excluded per question. Choose tables or add eligible charts. Approve before applying, then save.
+4. Only approved summaries, coding context and register entries enter the project. Rows stay in the tab. A new batch replaces its managed entries, not manual entries or chapter text. Recheck previous writing after replacement. Changed objectives, instruments, codebooks or mismatched registered evidence stop reuse until reanalysis.
+5. Under Findings by objective use Draft from analysed responses. Review and append results, then save. Chapter Five requires matching Chapter Four evidence. Supply your interpretation, comparison, conclusions and feasible recommendations. Literature notes are reading aids, not automatic claims.
+6. Save the report and review Results and report defence in the editor or select the saved report on Defence slides. Confirm the narrative against the summaries before downloading the editable PowerPoint. This is a findings-focused deck, not an assessment of study validity.
+7. npm run test:workflow tests the synthetic proposal, report, persistence conversion, analyses, stale guards and exports. Requires Times New Roman as in Phase 19. Artifacts in tmp/phase20 are synthetic layout fixtures; deliberately unfilled sections retain prompts. npm run test:students, npm run test:print, npm run typecheck and the production build cover regressions.
+8. Local desktop checks include Microsoft Word rendering, PowerPoint slide rendering and Chrome component interactions at 360 and 1280 CSS pixels. No new Supabase tables, real student changes, paid model calls or live account write tests.

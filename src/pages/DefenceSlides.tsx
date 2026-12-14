@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ResultsJourney } from '@/components/research/ResponseWorkflow';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Download, FileText, Loader2, Pause, Play, Presentation, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -140,6 +141,10 @@ export default function DefenceSlides() {
   const latestDeck = useRef<{ ownerId?: string; deck: DefenceDeck | null }>({ ownerId: user?.id, deck: null });
   if (workspaceOwner === user?.id) latestDeck.current = { ownerId: user?.id, deck };
   const proposals = useMemo(() => projects.filter(p => p.type === 'proposal'), [projects]);
+  const reports = projects.filter(p => p.type === 'report' && p.userId===user?.id);
+  const [reportId,setReportId]=useState('');
+  const report=reports.find(p=>p.id===reportId);
+  const navigate=useNavigate();
   const missing = missingDefenceFacts(facts);
   const draftable = missingDefenceDraftKeys(facts);
   const suggested = DEFENCE_FACT_FIELDS.filter(({ key }) => facts[key].draft);
@@ -452,9 +457,18 @@ export default function DefenceSlides() {
   if (workspaceOwner !== user?.id) return <DashboardLayout><WorkspacePage><p role="status">Loading your presentation workspace...</p></WorkspacePage></DashboardLayout>;
   return <DashboardLayout><WorkspacePage width="wide" className="space-y-6 pb-28">
     <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-      <div><p className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"><Presentation size={16} />Proposal presentation</p><h1 className="text-2xl font-bold sm:text-3xl">Defence slides</h1></div>
+      <div><p className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"><Presentation size={16} />Research presentations</p><h1 className="text-2xl font-bold sm:text-3xl">Defence slides</h1></div>
       {deck && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground" role="status">{saveStatus}</span><Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setError(''); }}><FileText size={16} className="mr-2" />New presentation</Button></div>}
     </header>
+    {step==='source' && reports.length>0 && <section className="min-w-0 space-y-3 border-b pb-4">
+      <Label htmlFor="defence-report">Report defence from reviewed responses</Label>
+      <select id="defence-report" className="block min-h-11 w-full max-w-full rounded-md border bg-background px-3" disabled={busy} value={report?.id||''} onChange={e=>setReportId(e.target.value)}>
+        <option value="">Select a saved report</option>
+        {reports.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}
+      </select>
+      {report && <ResultsJourney key={report.id} title={report.title} chapters={report.chapters} disabled={busy} unsaved={false} expanded
+        open={(section,component)=>navigate('/projects/'+encodeURIComponent(report.id)+'/edit?'+new URLSearchParams({section,component}))}/>}
+    </section>}
     <nav aria-label="Presentation steps" className="flex flex-wrap gap-1 border-b pb-3">
       {(['source', 'facts', 'slides'] as Step[]).map((item, i) => <Button key={item} variant={step === item ? 'secondary' : 'ghost'} disabled={busy || (item === 'facts' && !source.name) || (item === 'slides' && !deck)} onClick={() => { setStep(item); setError(''); }} className="gap-2"><span className="text-xs text-muted-foreground">{i + 1}.</span>{['Choose proposal', 'Review study details', 'Edit slides'][i]}</Button>)}
     </nav>
