@@ -345,13 +345,13 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const section = structure.preliminaryPages.sections[key];
     prelim.push(heading(section.title.replace(/^[ivx]+\.\s*/i, '').toUpperCase(), HeadingLevel.HEADING_1, AlignmentType.CENTER, prelim.length > 0));
     const saved = getTemplateContent(projectData, ['preliminaryPages', key]);
-    if (key === 'tableOfContents') prelim.push(new TableOfContents('', { headingStyleRange: '1-3' }));
+    if (key === 'tableOfContents') prelim.push(new TableOfContents('', { hyperlink: true, headingStyleRange: '1-3' }));
     else if (key === 'listOfTables') {
       const hasCaptions = tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
-      if (hasCaptions) prelim.push(new TableOfContents('', { stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
+      if (hasCaptions) prelim.push(new TableOfContents('', { hyperlink: true, stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
       else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
       else prelim.push(...listOfTablesPicturesFigures(projectData));
     }
@@ -397,7 +397,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     saved = cleaned.html;
     main.push(heading(section.title, HeadingLevel.HEADING_2), ...(options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
-      const ref=image.reference,scale=Math.min(1,600/ref.width,650/ref.height),caption=ref.caption||`Image ${index+1}`;
+      const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;
       main.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240,before:160,after:120},children:[new ImageRun({type:ref.mimeType==='image/png'?'png':'jpg',data:image.bytes,transformation:{width:ref.width*scale,height:ref.height*scale},altText:{name:ref.id,title:caption,description:caption}})]}),new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:480,after:160},children:[textRun(caption)]}));
     }
   }

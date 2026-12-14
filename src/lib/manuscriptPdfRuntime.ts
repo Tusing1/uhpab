@@ -99,7 +99,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       }
       else if (block.kind === 'toc') {
         const items = block.list === 'contents' ? entries : captions;
-        value = items.length ? { table: { widths: ['*', 36], body: items.map(entry => [
+        value = items.length ? { table: { dontBreakRows: true, widths: ['*', 36], body: items.map(entry => [
           { text: paragraphText(entry), linkToDestination: entry.id, margin: [(entry.level > 1 ? entry.level - 1 : 0) * 12, 2, 0, 2], bold: entry.level === 1 },
           { text: label(entry.id), alignment: 'right', linkToDestination: entry.id, margin: [0, 2, 0, 2] },
         ]) }, layout: 'noBorders', lineHeight: 1.2 } : { text: 'No captioned tables, figures or pictures are present in this saved manuscript.', lineHeight: 1.7 };

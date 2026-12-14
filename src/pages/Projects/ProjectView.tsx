@@ -1,3 +1,4 @@
+import { linkedProposal } from '@/lib/submissionReview';
 import { originId } from '@/lib/reportDraft';
 import { FilePlus2 } from 'lucide-react';
 import { ResearchReview } from '@/components/projects/ResearchReview';
@@ -294,7 +295,7 @@ const ProjectView = () => {
 
         {plan && projectData && <section aria-label="Writing plan" className="space-y-3">
           <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
-          <ResearchReview key={projectId} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
+          <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
             editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
 
           <details className="rounded-xl border bg-card px-4 open:pb-4">

@@ -1,3 +1,6 @@
+import { Assessment, FinalChecks } from './SubmissionReview';
+import { practiceGuide, reviewRecord, submissionIssues, type Ratings } from '@/lib/submissionReview';
+import type { Project } from '@/types';
 import { invitationCount, reviewChecklist } from '@/lib/researchQuality';
 import { useMemo, useState } from 'react';
 import { ArrowRight, ClipboardCheck } from 'lucide-react';
@@ -11,6 +14,7 @@ type Props = {
   disabled?: boolean;
   editTitle: () => void;
   pending?: boolean;
+  proposal?: Project;
 };
 
 function SampleCheck({target}: {target?:number}) {
@@ -47,15 +51,28 @@ function SampleCheck({target}: {target?:number}) {
   </details>;
 }
 
-function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
+function ReviewBody({project, proposal, plan, open, editTitle, disabled}:Props) {
   const result = useMemo(()=>{
     try { return researchQuality(project,plan); }
     catch { return null; }
   },[project.type,project.title,project.chapters,plan]);
   const [filter,setFilter]=useState('First steps');
+  const [ratings,setRatings]=useState<Ratings>({});
+  const [checks,setChecks]=useState<number[]>([]);
+  const guide=useMemo(()=>practiceGuide(project.type,plan,ratings),[project.type,plan,ratings]);
+  const hasSource=!!proposal?.chapters?.chapter1;
+  const issues=useMemo(()=>filter==='assessment'||filter==='handoff'?submissionIssues(plan,project.title,proposal):[],[filter,plan,project.title,proposal]);
   if(!result) return <p role="alert">This draft could not be checked. Review the sections manually and keep a copy before editing.</p>;
   const {advice,topic,rows,target,blockers}=result;
   const fix=advice.filter(a=>a.priority==='Fix').length;
+  const download=(
+      <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-primary-foreground" onClick={()=>{
+        const url=URL.createObjectURL(new Blob([reviewChecklist(advice,plan),'\n\n',reviewRecord(guide,issues,checks)],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url; link.download='research-review-checklist.txt'; link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+      }}>Download checklist</button>
+  );
   const subset=filter==='First steps'?advice.slice(0,3):advice.filter(a=>filter==='fix'?a.priority==='Fix':a.group===filter);
   const action=(a:Advice)=>a.editTitle?editTitle():open(a.target);
   return <div className="min-w-0 space-y-3 pb-4 leading-6 [overflow-wrap:anywhere]">
@@ -67,10 +84,13 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
       <select value={filter} onChange={e=>setFilter(e.target.value)} className="mt-1 min-h-11 w-full min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-base sm:text-sm">
         <option>First steps</option>
         <option value="fix">All fixes ({fix})</option>
+        <option value="assessment">Academic review</option>
         <option value="handoff">Submission checklist</option>
         {categories.map(group=><option key={group} value={group}>{group} ({advice.filter(a=>a.group===group).length})</option>)}
       </select>
     </label>
+    {filter==='assessment' && <><Assessment guide={guide} ratings={ratings} setRatings={setRatings} issues={issues}
+      open={open} disabled={disabled} proposal={hasSource} report={project.type==='report'} refs={plan.audit.keys.size}/>{download}</>}
     {filter===categories[0] && <>
       {topic && <dl className="space-y-2 rounded-md bg-muted p-3">{[['Study focus',topic.issue],['Participants',topic.population],['Setting',topic.setting]].map(([label,value])=>
         <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>}
@@ -85,15 +105,14 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
       {result.samplingRoute!=='Census' && result.samplingRoute!=='Qualitative' && <SampleCheck target={target}/>}
     </>}
     {filter==='handoff' && <div className="space-y-2">
+      <p role="status">{blockers?'Resolve export blockers first.':fix?'Review the flagged fixes before submission.':plan.remaining.length?'Complete the section review below.':'Complete the final checks with your supervisor.'}</p>
+      <button type="button" className="min-h-11 text-left font-medium text-primary underline" onClick={()=>setFilter('assessment')}>Academic review · {issues.length} follow-up flags · {guide.remaining} unrated criteria</button>
+      <FinalChecks checks={checks} setChecks={setChecks}/>
       <p>{plan.reviewed} of {plan.steps.length} sections reviewed. Inspect the exported pages before submission.</p>
-      <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-primary-foreground" onClick={()=>{
-        const url=URL.createObjectURL(new Blob([reviewChecklist(advice,plan)],{type:'text/plain;charset=utf-8'}));
-        const link=document.createElement('a');
-        link.href=url; link.download='research-review-checklist.txt'; link.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-      }}>Download checklist</button>
+      {download}
+      <details><summary className="cursor-pointer py-3 font-medium">Unreviewed sections ({plan.remaining.length})</summary>
       {plan.remaining.map(step=><button key={step.section+'.'+step.component} type="button" disabled={disabled}
-        className="block min-h-11 w-full border-b py-2 text-left text-primary" onClick={()=>open(step)}>{step.label} · {step.status}</button>)}
+        className="block min-h-11 w-full border-b py-2 text-left text-primary" onClick={()=>open(step)}>{step.label} · {step.status}</button>)}</details>
     </div>}
     {(filter===categories[1] || filter===categories[2]) && rows.length>0 &&
       <details className="rounded-lg border px-3">
@@ -108,7 +127,7 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
       </details>}
     {filter===categories[3] && <p>Use Sources → References manager to compare a publication with its DOI record. Read the original before relying on a claim.</p>}
     {filter===categories[6] && <p>Use Review manuscript corrections to preview formatting changes. Check page breaks, signatures and table layout in the final file.</p>}
-    {subset.length===0 && filter!=='handoff' && <p>No further issues detected here. Check your original evidence and school requirements.</p>}
+    {subset.length===0 && filter!=='handoff' && filter!=='assessment' && <p>No further issues detected here. Check your original evidence and school requirements.</p>}
     <ol className="divide-y">{subset.map((item,i)=><li className="space-y-1 py-3" key={item.group+i}>
       <p className="text-xs font-medium text-muted-foreground">{item.priority} · {item.group}</p>
       <h4 className="font-semibold">{item.title}</h4>
@@ -124,7 +143,7 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
 
 export function ResearchReview(props:Props) {
   const [expanded,setExpanded]=useState(false);
-  return <details className="min-w-0 rounded-xl border bg-card px-3 text-sm" onToggle={e=>setExpanded(e.currentTarget.open)}>
+  return <details className="min-w-0 rounded-xl border bg-card px-3 text-sm" onToggle={e=>{if(e.target===e.currentTarget)setExpanded(e.currentTarget.open)}}>
     <summary className="min-h-12 cursor-pointer py-3 font-semibold"><ClipboardCheck className="mr-1 inline h-4 w-4" aria-hidden="true"/>Research review</summary>
     {expanded && (props.pending ? <p className="pb-4">Save your edits and finish adding sources to update this review.</p> : <ReviewBody {...props}/>)}
   </details>;

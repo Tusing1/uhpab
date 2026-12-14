@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "lint": "eslint .",
-    "test:students": "node scripts/test-student-dashboard.mjs && node scripts/test-student-journey.mjs && node scripts/test-student-navigation.mjs && node scripts/test-student-writing.mjs && node scripts/test-student-phase12.mjs && node scripts/test-student-phase13.mjs && node scripts/test-student-phase14.mjs && node scripts/test-student-phase15.mjs"
+    "test:students": "node scripts/test-student-dashboard.mjs && node scripts/test-student-journey.mjs && node scripts/test-student-navigation.mjs && node scripts/test-student-writing.mjs && node scripts/test-student-phase12.mjs && node scripts/test-student-phase13.mjs && node scripts/test-student-phase14.mjs && node scripts/test-student-phase15.mjs && node scripts/test-student-phase16.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",

@@ -1,3 +1,4 @@
+import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
 import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
@@ -2658,7 +2659,7 @@ const ProjectEdit = () => {
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
                 <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
                 <div className="mt-3">
-                  <ResearchReview key={projectId} project={{type:projectData.type, title:formData.title, chapters:formData.chapters}}
+                  <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={{type:projectData.type, title:formData.title, chapters:formData.chapters}}
                     plan={plan} disabled={planBusy} pending={pendingChanges || pendingEvidence} open={openPlanStep}
                     editTitle={() => { focusTitleAfterClose.current = true; setRoadmapVisible(false); }}/>
                 </div>
