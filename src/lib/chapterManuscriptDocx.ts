@@ -58,7 +58,9 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
     keepLines: isHeading || isCaption || bibliography ? true : undefined,
     alignment: ({ left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED })[alignment || (tableCell || bibliography ? 'left' : 'justify')],
     spacing: { line: tableCell ? 240 : 480, after: tableCell || isHeading || isCaption ? 0 : 120 },
-    indent: { left: length('padding-left'), ...(indent < 0 ? { hanging: -indent } : { firstLine: indent }) },
+    widowControl: true,
+    indent: bibliography && !indent && !length('padding-left') ? {left:720, hanging:720}
+      : { left: length('padding-left'), ...(indent < 0 ? { hanging: -indent } : { firstLine: indent }) },
     children: target ? [new Bookmark({ id: target.anchor, children: linkedRuns })] : linkedRuns,
   });
 }

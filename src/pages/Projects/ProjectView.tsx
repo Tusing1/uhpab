@@ -1,3 +1,4 @@
+import { ResearchReview } from '@/components/projects/ResearchReview';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
 import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
 import React, { useEffect, useState } from 'react';
@@ -252,7 +253,9 @@ const ProjectView = () => {
           aside={plan && <NextTask plan={plan} open={openStep} disabled={isDeleting} />}
         />
 
-        {plan && <section aria-label="Writing plan" className="space-y-3">
+        {plan && projectData && <section aria-label="Writing plan" className="space-y-3">
+          <ResearchReview key={projectId} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
+            editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
 
           <details className="rounded-xl border bg-card px-4 open:pb-4">
             <summary className="min-h-12 cursor-pointer py-3 font-semibold">Submission checks</summary>

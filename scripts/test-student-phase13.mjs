@@ -1,0 +1,149 @@
+import {strict as assert} from 'node:assert';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
+import JSZip from 'jszip';
+
+mkdirSync('tmp/phase13-tests',{recursive:true});
+const outfile=resolve('tmp/phase13-tests/checks.mjs');
+await build({stdin:{contents:['sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
+  .map(name=>'export * from "@/lib/'+name+'"').join('\n'),resolveDir:process.cwd()},
+  outfile,bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',
+  alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
+const app=await import(pathToFileURL(outfile));
+const check=async (label,run)=>{await run();console.log('PASS '+label);};
+const title='Factors associated with absenteeism among students at Example Health Centre IV, Kampala';
+const objectives=['To determine transport factors associated with absenteeism among students at Example Health Centre IV, Kampala.',
+ 'To identify economic factors associated with absenteeism among students at Example Health Centre IV, Kampala.'];
+const project={title,type:'proposal',chapters:{
+  _objectiveCount:2,
+  chapter1:{specificObjectives:objectives.join('\n'),researchQuestions:'What are the transport factors?'},
+  chapter2:{body:'<p>Transport was studied (Example, 2021).</p>'},
+  chapter3:{studyDesign:'Cross-sectional survey',sampleSize:'Sample size of 120',samplingMethod:'We enrolled 100 students.',researchInstruments:'Transport questionnaire.'},
+  _literatureNotes:[{objective:objectives[0],findings:[],gap:'',comparison:''}],
+}};
+const review=p=>app.researchQuality(p,app.studentPlan(p,p.type));
+const original=JSON.stringify(project);
+const result=review(project);
+const has=(pattern,r=result)=>r.advice.some(a=>pattern.test(a.title));
+await check('Topic identifies focus and population and flags feasibility questions',()=>{
+  assert.match(result.topic.issue,/absenteeism/i);
+  assert.match(result.topic.population,/students/i);
+  assert(has(/study period/));assert(has(/permissions/));
+  assert(review({...project,title:'General enquiry'}).advice.some(a=>a.editTitle));
+});
+await check('Missing questions and distinctive measurement terms link to specific objectives',()=>{
+  assert.equal(result.rows.length,2);assert(has(/Question 2/));
+  assert.equal(result.rows[0].missingMeasure,false);assert.equal(result.rows[1].missingMeasure,true);
+  assert(has(/Analysis for objective 2/));
+});
+await check('Gaps and missing evidence are tied to objectives',()=>{
+  assert(has(/gap explicit/));assert(has(/Literature for objective 2/));assert(has(/Develop notes for objective 1/));
+  assert(has(/Check Example, 2021/));
+});
+await check('Review detects stale notes and preserves manuscript content',()=>{
+  const changed=structuredClone(project);
+  changed.chapters.chapter1.specificObjectives=objectives[1];
+  assert(has(/Reconnect earlier notes/,review(changed)));assert.equal(JSON.stringify(project),original);
+});
+await check('Sample calculations round up and reject malformed percentages',()=>{
+  assert.equal(app.sampleArithmetic('50','5','95').n,385);
+  assert.equal(app.sampleArithmetic('50','4','95').n,601);
+  assert.equal(app.sampleArithmetic('1','5','95').sparse,true);
+  for(const invalid of ['0','100','-3','', 'NaN','1e-9'])assert.equal(app.sampleArithmetic('50',invalid,'95'),null);
+  assert.equal(app.sampleArithmetic('50','5','80'),null);
+});
+await check('Only explicit and unambiguous participant counts are compared',()=>{
+  assert.equal(app.statedCount('From 2021, 50% were contacted.'),undefined);
+  assert.equal(app.statedCount('N=800, n=120'),120);
+  assert.equal(app.statedCount('n=25.5'),undefined);
+  assert.equal(app.statedCount('n=40, n=55'),undefined);
+  assert.equal(app.statedCount('Sample size of 1,200.'),1200);
+  assert(has(/different participant counts/));
+});
+await check('Qualitative design is not required to supply a proportion formula',()=>{
+  const p=structuredClone(project);p.chapters.chapter3={studyDesign:'Qualitative study', sampleSize:'Recruit until saturation.'};
+  assert(!has(/how the sample was determined/,review(p)));
+});
+await check('Report conclusions with unmatched percentages direct students back to their evidence',()=>{
+  const p=structuredClone(project);p.type='report';
+  p.chapters.chapter4={objectiveFindings:'Objective 1: Transport was reported by 32%.'};
+  p.chapters.chapter5={conclusions:'Objective 1: Transport was reported by 55%.'};
+  const findings=review(p);
+  assert(findings.advice.some(a=>a.reason.includes('55%') && a.target.component==='conclusions'));
+  assert(!result.advice.some(a=>a.target.section==='chapter5'));
+});
+await check('All feedback links navigate to legal proposal and report destinations',()=>{
+  for(const type of ['proposal','report'])for(const item of review({...project,type}).advice){
+    const {section,component}=item.target;
+    assert.deepEqual(app.projectWritingTarget(type,'?'+new URLSearchParams({section,component})),{section,component});
+  }
+});
+const doi='10.1234/example.2021';
+const work={DOI:doi,title:['Sample publication for testing'],author:[{family:'Example',given:'Jane'}],published:{'date-parts':[[2021]]},publisher:'Example Press'};
+const req=app.lookupRequest('https://doi.org/'+doi);
+const record=app.sourceCandidate(work,req);
+await check('DOI records require exact identifiers and usable metadata',()=>{
+  assert.equal(record.doi,doi);
+  assert.equal(app.sourceCandidate({...work,DOI:'10.1234/another'},req),null);
+  assert.equal(app.sourceCandidate({...work,author:[]},req),null);
+  assert.equal(app.sourceCandidate({...work,published:null},req),null);
+  assert.throws(()=>app.lookupRequest('https://example.invalid/article'));
+  assert.throws(()=>app.lookupRequest('student@example.invalid'));
+});
+await check('Weak title matches and guessed website details are rejected',()=>{
+  assert.equal(app.sourceCandidate(work,app.lookupRequest('Sample publication for testing in another location')),null);
+  assert(app.sourceCandidate(work,app.lookupRequest('Sample publication for testing.')));
+  assert.throws(()=>app.lookupRequest('www.example.invalid'));
+  assert.equal(app.doiIn('https://doi.org/10.1000/a(b).'),'10.1000/a(b)');
+});
+await check('Citation comparison reports differing metadata without changing the entry',()=>{
+  assert.deepEqual(app.compareRecord(record.reference,record),[]);
+  assert.deepEqual(app.compareRecord('Another, B. (2023). Some other title. '+doi,record),['title','year','first author']);
+});
+await check('Only the public identifier goes to the lookup service',async()=>{
+  const saved=globalThis.fetch;
+  try {
+    globalThis.fetch=async (url,options)=>{
+      assert.equal(url,'https://api.crossref.org/works/'+encodeURIComponent(doi));
+      assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');
+      return Response.json({message:work});
+    };
+    assert.equal((await app.lookupSource(doi,new AbortController().signal))[0].doi,doi);
+  }finally{globalThis.fetch=saved;}
+});
+await check('Generated additions require known sources and original drafts are preserved',()=>{
+  assert.throws(()=>app.checkDraftSources('','(Invented, 2020)',record.reference,[]),/Draft withheld/);
+  assert.throws(()=>app.checkDraftSources('','https://doi.org/10.5555/new','',[]),/DOI/);
+  assert.throws(()=>app.checkDraftSources('','(Example, 2021)','Example. (2021). [[details needed]]',[]),/Draft withheld/);
+  app.checkDraftSources('','(Example, 2021)',record.reference,[]);
+  app.checkDraftSources('(Example, 2021)','(Example, 2021)','',[]);
+  assert.equal(app.writingFailure(new Error('Draft withheld. Check the source.')).retryable,false);
+});
+await check('Mixed bibliography and repeated DOIs remain visible after eight entries',()=>{
+  const entries=Array.from({length:10},(_,i)=>'<p>Author'+i+'. (2021). Title for source '+i+'.</p>').join('');
+  const html=entries+'<p>'+record.reference+'</p>';
+  const managed=[{id:'existing',reference:record.reference}];
+  assert.equal(app.bibliographyRows(html,managed).length,11);
+  assert.equal(app.bibliographyRows(html,managed,'example')[0].id,'existing');
+  assert(app.referenceRisks(html+'<p>'+record.reference+'</p>').some(v=>v.includes('more than one')));
+});
+await check('Real DOCX output excludes note-only and out-of-scope citations',async()=>{
+  const p={title,chapters:{chapter1:{background:'<p>Sample (Outside, 2020).</p>'},chapter2:{body:'<p>Paper (Example, 2021).</p>'},
+    _studyContext:{rationale:'Notes (Hidden, 2024).'},_sectionReviews:{old:'(History, 2020)'},references:{content:''}}};
+  const file=await app.buildTemplateDocx('proposal',p,{chapterKey:'chapter2',sectionIds:['body']});
+  const xml=await (await JSZip.loadAsync(await file.arrayBuffer())).file('word/document.xml').async('string');
+  assert.match(xml,/Missing reference for Example, 2021/);
+  assert.doesNotMatch(xml,/Hidden|Outside|History/);
+  assert.match(xml,/w:widowControl/);
+});
+await check('Whole DOCX preserves styled references, flags missing ones and excludes private notes',async()=>{
+  const p={title,chapters:{chapter2:{body:'<p>Read (Example, 2021; Another, 2022).</p>'},_studyContext:{notes:'(PrivateNotes, 2024)'},
+    references:{content:'<p>Example, J. (2021). <em>Sample publication for testing</em>. Example Press.</p>'}}};
+  const file=await app.buildTemplateDocx('proposal',p);
+  const xml=await (await JSZip.loadAsync(await file.arrayBuffer())).file('word/document.xml').async('string');
+  assert.match(xml,/Missing reference for Another, 2022/);
+  assert.doesNotMatch(xml,/PrivateNotes|Missing reference for Example/);
+  assert.match(xml,/w:hanging="720"/);
+});

@@ -1,3 +1,7 @@
+import { parseResearchReferences } from '@/lib/researchCitations';
+import { ResearchReview } from '@/components/projects/ResearchReview';
+import { CheckSavedDoi, SourceLookup } from '@/components/projects/SourceLookup';
+import { bibliographyRows, checkDraftSources, doiIn } from '@/lib/sourceReview';
 import { legacySectionAliases } from '@/data/researchGuidelineRules';
 import { replaceReferenceEntry, referenceParagraph } from '@/lib/projectReferences';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
@@ -358,12 +362,6 @@ const extractCitationKeys = (text = '') => {
   return Array.from(keys).sort();
 };
 
-const parseReferenceEntries = (html = '') =>
-  stripHtml(html)
-    .split(/\s{2,}|\n+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 12);
-
 const normalizeCitationAuthor = (author = '') => {
   const cleaned = author
     .replace(/^The\s+(?=World Health Organization\b|Ministry of Health\b)/i, '')
@@ -441,44 +439,6 @@ const buildReferenceItem = (reference: string, sourceType: string, acceptedOld =
   year: getReferenceYear(reference),
   createdAt: new Date().toISOString()
 });
-
-const extractDoi = (value = '') => {
-  const match = value.match(/10\.\d{4,9}\/[-._;()/:A-Z0-9]+/i);
-  return match?.[0]?.replace(/[.,;)]$/, '') || '';
-};
-
-const getUrlFromInput = (value = '') => {
-  const trimmed = value.trim();
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : /^[\w.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed) ? `https://${trimmed}` : '';
-  if (!candidate) return null;
-  try {
-    return new URL(candidate);
-  } catch {
-    return null;
-  }
-};
-
-const makeWebpageReference = (url: URL) => {
-  const hostname = url.hostname.replace(/^www\./, '');
-  const organization = hostname
-    .split('.')
-    .slice(0, -1)
-    .join(' ')
-    .replace(/[-_]/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase()) || hostname;
-  const pageTitle = url.pathname
-    .split('/')
-    .filter(Boolean)
-    .pop()
-    ?.replace(/[-_]/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase()) || '[[Page title]]';
-
-  return {
-    reference: `${organization}. (n.d.). <em>${pageTitle}</em>. Retrieved ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}, from ${url.href}`,
-    author: organization,
-    year: 'n.d.'
-  };
-};
 
 const chapter4ObjectiveOptions = [
   { value: 'demographics', label: 'Demographics / characteristics' },
@@ -606,60 +566,6 @@ const generateEvidenceSearchStrings = (title: string, sectionLabel: string) => {
   ];
 };
 
-const normalizeLookupText = (value = '') =>
-  value.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
-
-const isPlausibleCrossrefMatch = (query: string, work: any) => {
-  const title = normalizeLookupText(work?.title?.[0] || '');
-  const cleanQuery = normalizeLookupText(query);
-  if (!title || !cleanQuery) return false;
-  const queryWords = cleanQuery.split(' ').filter((word) => word.length > 3);
-  if (queryWords.length < 3) return false;
-  const hits = queryWords.filter((word) => title.includes(word)).length;
-  return hits / queryWords.length >= 0.55;
-};
-
-const formatApaAuthors = (authors: any[] = []) => {
-  if (!authors.length) return '[[Author]]';
-  const names = authors.slice(0, 20).map((author) => {
-    const family = author.family || author.name || '[[Author]]';
-    const initials = String(author.given || '')
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => `${part.charAt(0).toUpperCase()}.`)
-      .join(' ');
-    return initials ? `${family}, ${initials}` : family;
-  });
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]}, & ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}`;
-};
-
-const getCrossrefYear = (work: any) =>
-  work?.published?.['date-parts']?.[0]?.[0] ||
-  work?.['published-print']?.['date-parts']?.[0]?.[0] ||
-  work?.['published-online']?.['date-parts']?.[0]?.[0] ||
-  work?.issued?.['date-parts']?.[0]?.[0] ||
-  'n.d.';
-
-const formatCrossrefApa = (work: any) => {
-  const authors = formatApaAuthors(work.author);
-  const year = getCrossrefYear(work);
-  const title = (work.title?.[0] || '[[Title]]').replace(/\.$/, '');
-  const container = work['container-title']?.[0] || work.publisher || '';
-  const volume = work.volume || '';
-  const issue = work.issue ? `(${work.issue})` : '';
-  const pages = work.page ? `, ${work.page}` : '';
-  const doi = work.DOI ? ` https://doi.org/${work.DOI}` : '';
-  const source = container ? ` <em>${container}</em>${volume ? `, ${volume}${issue}` : ''}${pages}.` : '';
-  return `${authors} (${year}). ${title}.${source}${doi}`.replace(/\s+/g, ' ').trim();
-};
-
-const getCitationDraftFromWork = (work: any) => ({
-  author: work?.author?.[0]?.family || work?.publisher || 'Source',
-  year: String(getCrossrefYear(work)).replace(/[^\d]/g, '').slice(0, 4)
-});
-
 const ProjectEdit = () => {
   
   const { projectId } = useParams<{ projectId: string }>();
@@ -678,11 +584,21 @@ const ProjectEdit = () => {
   const [lastDownload, setLastDownload] = useState<{ url: string; fileName: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [temporaryContent, setTemporaryContent] = useState('');
-  const [citationDraft, setCitationDraft] = useState({ author: '', year: '', lookup: '' });
+  const [citationDraft, setCitationDraft] = useState({ author: '', year: '' });
+  const [referenceSearch,setReferenceSearch]=useState('');
+  useEffect(()=>setReferenceSearch(''),[projectId]);
   const [manualReference, setManualReference] = useState('');
   const [editingReferenceId, setEditingReferenceId] = useState<string | null>(null);
   const [editingReferenceText, setEditingReferenceText] = useState('');
-  const [isLookingUpReference, setIsLookingUpReference] = useState(false);
+  const titleTools = React.useRef<HTMLDetailsElement>(null);
+  const focusTitleAfterClose = React.useRef(false);
+  const focusTitle = () => {
+    if (!titleTools.current) return;
+    titleTools.current.open = true;
+    const field = titleTools.current.querySelector<HTMLTextAreaElement>('#editor-project-title');
+    field?.focus({preventScroll:true});
+    field?.scrollIntoView({block:'center'});
+  };
   const [assetDraft, setAssetDraft] = useState({ type: 'Table', title: '', objectiveKey: 'demographics', note: '', imageName: '' });
   const [resultDraft, setResultDraft] = useState({
     title: '',
@@ -760,6 +676,12 @@ const ProjectEdit = () => {
     progress: buildDefaultProgress('proposal')
   });
   const plan = React.useMemo(() => studentPlan(formData, projectData?.type || 'proposal'), [formData, projectData?.type]);
+  const titleRequested = new URLSearchParams(location.search).has('focusTitle');
+  useEffect(() => {
+    if (!projectData?.id || !titleRequested) return;
+    const frame=requestAnimationFrame(focusTitle);
+    return () => cancelAnimationFrame(frame);
+  }, [projectData?.id, titleRequested]);
   const pendingChanges = Boolean(savedSnapshot.current && JSON.stringify(formData) !== savedSnapshot.current) || isEditing || reviewed !== sectionReviewed(formData, selectedSection, selectedComponent);
   const hasUnaddedSource = ['title','authors','year','doi','url','apaReference','notes'].some(key => sourceDraft[key as keyof typeof sourceDraft].trim());
   const originalReference = Array.isArray(formData.chapters.references?.items)
@@ -1042,6 +964,7 @@ const ProjectEdit = () => {
         const { proposalDraftInputHash } = await import('@/lib/protectedProposalDraft');
         if (!current || await proposalDraftInputHash(current) !== result.inputHash || JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('The proposal changed while preparing this draft. The result has not replaced newer work.');
         const proposed = sanitizeChapterHtml(result.content);
+      checkDraftSources(before, proposed, formData.chapters.references?.content || "", formData.chapters._sourcesLibrary);
         const notices = [`${result.provider === 'deepseek' ? 'DeepSeek' : 'Gemini'} draft${result.recovered ? ' recovered without another generation' : ' prepared'} for your review.`, ...result.notices];
         if (before.replace(/<[^>]*>/g, '').trim()) setPendingDraft({ project: projectId!, section: selectedSection, component: selectedComponent, current: before, proposed, notices, fingerprint: formSignature });
         else { setTemporaryContent(proposed); setDraftNotices(notices); setReviewed(false); setIsEditing(true); }
@@ -1056,6 +979,7 @@ const ProjectEdit = () => {
       if (writingWorkspace) {
         const snapshot = { ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { ...writingWorkspace.sections[selectedComponent], content: isEditing ? temporaryContent : selectedContent } } };
         const result = await assistedChapterDraft(snapshot, selectedComponent, action as UhpabWritingAction);
+        checkDraftSources(before, sanitizeChapterHtml(result.text), formData.chapters.references?.content || '', formData.chapters._sourcesLibrary);
         if (token !== generationRequest.current) return;
         if (JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('Study details changed while generating. Your writing is unchanged; generate again using the updated details.');
         if (before.replace(/<[^>]*>/g,'').trim()) {
@@ -1084,6 +1008,7 @@ const ProjectEdit = () => {
       if (token !== generationRequest.current) return;
       if (!hasUsableGeneratedContent(generated)) throw new Error('No usable draft returned. Add missing evidence or facts; your previous text is safe.');
       const proposed = sanitizeChapterHtml(normalizeUhpabGeneratedDraft(generated, writingContext));
+      checkDraftSources(before, proposed, formData.chapters.references?.content || "", formData.chapters._sourcesLibrary);
       if (JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('Study details changed while generating. Your writing is unchanged; generate again.');
       if (before.replace(/<[^>]*>/g,'').trim()) { setPendingDraft({project:projectId!,section:selectedSection,component:selectedComponent,current:before,proposed,notices:[],fingerprint:formSignature}); return; }
       setTemporaryContent(proposed);
@@ -1528,7 +1453,9 @@ const ProjectEdit = () => {
       ? formData.chapters.references.items
       : [];
     const cleanReference = reference.trim();
-    if (!cleanReference || hasProjectReference(formData.chapters?.references, cleanReference)) {
+    const doi = doiIn(cleanReference);
+    const duplicateDoi = doi && parseResearchReferences(stripHtmlWithBreaks(current)).some(entry => doiIn(entry.text) === doi);
+    if (duplicateDoi || !cleanReference || hasProjectReference(formData.chapters?.references, cleanReference)) {
       if (notify) toast.info('This reference is already in the project.');
       return false;
     }
@@ -1659,51 +1586,6 @@ const ProjectEdit = () => {
     setReviewed(false);
     changeEditorArea('write');
     toast.success('Citation added. Check it against the source before saving.');
-  };
-
-  const handleLookupReference = async () => {
-    const query = citationDraft.lookup.trim();
-    if (!query) {
-      toast.info('Paste a DOI, DOI URL, article title, or source title first.');
-      return;
-    }
-
-    setIsLookingUpReference(true);
-    try {
-      const doi = extractDoi(query);
-      const url = getUrlFromInput(query);
-
-      if (url && !doi) {
-        const webpage = makeWebpageReference(url);
-        appendReference(webpage.reference, 'website');
-        setCitationDraft(prev => ({ ...prev, author: webpage.author, year: webpage.year }));
-        toast.success('Website reference draft added. Please edit the page title/date if needed.');
-        return;
-      }
-
-      const endpoint = doi
-        ? `https://api.crossref.org/works/${encodeURIComponent(doi)}`
-        : `https://api.crossref.org/works?rows=1&query.bibliographic=${encodeURIComponent(query)}`;
-
-      const response = await fetch(endpoint);
-      if (!response.ok) throw new Error(`Lookup failed with status ${response.status}`);
-      const data = await response.json();
-      const work = doi ? data.message : data.message?.items?.[0];
-      if (!work) throw new Error('No matching source found.');
-      if (!doi && !isPlausibleCrossrefMatch(query, work)) {
-        throw new Error('Crossref returned a weak match. Try a DOI, DOI URL, or paste a more exact article title.');
-      }
-
-      const reference = formatCrossrefApa(work);
-      appendReference(reference, doi ? 'doi' : 'crossref');
-      setCitationDraft(prev => ({ ...prev, ...getCitationDraftFromWork(work) }));
-      toast.success('Reference found and added. Citation fields are ready.');
-    } catch (err: any) {
-      console.error('Reference lookup failed:', err);
-      toast.error(`Could not find source metadata. ${err?.message || 'Try a DOI or more exact title.'}`);
-    } finally {
-      setIsLookingUpReference(false);
-    }
   };
 
   const tableFigureItems = Array.isArray(formData.chapters?._tableFigureRegister)
@@ -2018,20 +1900,10 @@ const ProjectEdit = () => {
         });
     });
   const documentArtifactCount = documentArtifactItems.length;
-  const referencesText = stripHtml(formData.chapters?.references?.content || '');
-  const referenceItems = Array.isArray(formData.chapters?.references?.items)
-    ? formData.chapters.references.items
-    : [];
-  const parsedReferenceEntries = parseReferenceEntries(formData.chapters?.references?.content || '');
-  const referenceEntries = referenceItems.length
-    ? referenceItems
-    : parsedReferenceEntries.map((entry, index) => ({
-        id: `legacy-${index}`,
-        reference: entry,
-        sourceType: 'legacy',
-        acceptedOld: false,
-        year: getReferenceYear(entry)
-      }));
+  const referenceEntries = bibliographyRows(formData.chapters?.references?.content || '',
+    Array.isArray(formData.chapters?.references?.items) ? formData.chapters.references.items : []);
+  const visibleReferences = referenceEntries.filter(item => item.id === editingReferenceId ||
+    item.reference.toLowerCase().includes(referenceSearch.trim().toLowerCase()));
   const projectYear = new Date(projectData?.createdAt || Date.now()).getFullYear();
   const researchYear = Number(formData.chapters?._researchYear) || projectYear;
   const oldReferenceEntries = referenceEntries.filter((item: any) => {
@@ -2057,7 +1929,7 @@ const ProjectEdit = () => {
           onEditorArea={changeEditorArea}/>
         <header className="min-w-0">
           <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
-          <details className="min-w-0">
+          <details ref={titleTools} className="min-w-0">
             <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
               <span className="min-w-0 flex-1 truncate font-medium" title={formData.title}>{formData.title || 'Untitled project'}</span>
               <span className="flex shrink-0 items-center gap-1.5 text-primary"><Pencil size={14} aria-hidden="true" />Title &amp; export</span>
@@ -2355,30 +2227,11 @@ const ProjectEdit = () => {
                     </div>
                   </div>
 
-                  <div className="rounded-lg border bg-muted/20 p-3">
-                    <div className="mb-2 flex items-center gap-2 font-medium">
-                      <Search className="h-4 w-4 text-primary" />
-                      Lookup source
-                    </div>
-                    <div className="space-y-2">
-                      <Input
-                        value={citationDraft.lookup}
-                        onChange={(event) => setCitationDraft(prev => ({ ...prev, lookup: event.target.value }))}
-                        placeholder="DOI, website URL, or exact title"
-                      />
-                      <Button variant="outline" onClick={handleLookupReference} disabled={isLookingUpReference} className="w-full gap-2">
-                        {isLookingUpReference ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Search className="h-4 w-4" />
-                        )}
-                        Lookup source
-                      </Button>
-                      <p className="text-xs text-muted-foreground">
-                        Websites become safe APA drafts. Weak article matches are rejected.
-                      </p>
-                    </div>
-                  </div>
+                  <SourceLookup key={projectId} onAdd={record => {
+                    if (!appendReference(record.reference, 'crossref')) return false;
+                    setCitationDraft({author:record.author, year:record.year});
+                    return true;
+                  }}/>
 
                   <div className="rounded-lg border bg-muted/20 p-3">
                     <div className="mb-2 flex items-center gap-2 font-medium">
@@ -2464,11 +2317,13 @@ const ProjectEdit = () => {
                     </div>
                   )}
                   <div className="space-y-2">
-                    <p className="font-medium">Saved references</p>
+                    <p className="font-medium">References ({referenceEntries.length})</p>
+                    {referenceEntries.length>0 && <Input aria-label="Search references" placeholder="Search author, title, year or DOI" value={referenceSearch} onChange={e=>setReferenceSearch(e.target.value)} />}
+                    {referenceEntries.length>0 && !visibleReferences.length && <p>No matching references.</p>}
                     {referenceEntries.length === 0 ? (
                       <p className="text-muted-foreground">No references saved yet.</p>
                     ) : (
-                      referenceEntries.slice(0, 8).map((item: any) => (
+                      visibleReferences.map((item: any) => (
                         <div key={item.id} className="rounded-md border p-2">
                           {editingReferenceId === item.id ? (
                             <div className="space-y-2">
@@ -2480,20 +2335,22 @@ const ProjectEdit = () => {
                             </div>
                           ) : (
                             <div className="space-y-2">
-                              <p className="line-clamp-3">{item.reference}</p>
+                              <p className="[overflow-wrap:anywhere]">{item.reference}</p>
+                              <CheckSavedDoi key={item.reference} reference={item.reference}/>
+                              {String(item.id).startsWith('legacy-') && <p className="text-xs text-muted-foreground">Edit pasted text directly in the References section.</p>}
                               <div className="flex flex-wrap gap-1">
                                 <Button size="sm" variant="outline" disabled={!citationAllowed || /\[\[/.test(item.reference)} onClick={() => handleInsertCitationFromReference(item)}>
                                   <Quote className="mr-1 h-3 w-3" />
                                   Cite
                                 </Button>
-                                <Button size="sm" variant="outline" onClick={() => handleStartEditReference(item)}>
+                                <Button size="sm" variant="outline" disabled={String(item.id).startsWith('legacy-')} onClick={() => handleStartEditReference(item)}>
                                   <Pencil className="mr-1 h-3 w-3" />
                                   Edit
                                 </Button>
                                 <Button size="sm" variant="ghost" onClick={() => toggleReferenceAcceptedOld(item.id)} disabled={String(item.id).startsWith('legacy-')}>
                                   {item.acceptedOld ? 'Clear review' : 'Record review'}
                                 </Button>
-                                <Button size="sm" variant="ghost" onClick={() => handleDeleteReference(item.id)}>
+                                <Button size="sm" variant="ghost" disabled={String(item.id).startsWith('legacy-')} onClick={() => handleDeleteReference(item.id)}>
                                   <Trash2 className="mr-1 h-3 w-3" />
                                   Delete
                                 </Button>
@@ -2739,6 +2596,11 @@ const ProjectEdit = () => {
           <Sheet open={roadmapVisible} onOpenChange={setRoadmapVisible}>
             <SheetContent className="flex h-[100dvh] w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
               event.preventDefault();
+              if (focusTitleAfterClose.current) {
+                focusTitleAfterClose.current = false;
+                requestAnimationFrame(focusTitle);
+                return;
+              }
               const selected = roadmapSelectionPending.current;
               roadmapSelectionPending.current = false;
               requestAnimationFrame(() => {
@@ -2752,6 +2614,11 @@ const ProjectEdit = () => {
               </SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
                 <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
+                <div className="mt-3">
+                  <ResearchReview key={projectId} project={{type:projectData.type, title:formData.title, chapters:formData.chapters}}
+                    plan={plan} disabled={planBusy} pending={pendingChanges || pendingEvidence} open={openPlanStep}
+                    editTitle={() => { focusTitleAfterClose.current = true; setRoadmapVisible(false); }}/>
+                </div>
                 <details className="my-2 border-b open:pb-4">
                   <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold">Submission checks</summary>
                   <StudentChecks plan={plan} open={openPlanStep} disabled={planBusy} />
@@ -2845,7 +2712,7 @@ const ProjectEdit = () => {
                       ? 'You can return after ' + getDeferredPageMilestone(selectedComponent) + '. ' + guide.purpose
                       : isCurrentComponentAutoFilled ? 'Prefilled from your project and profile. ' + guide.purpose : guide.purpose}
                     currentValue={selectedContent}
-                    allowAI={!isCurrentComponentAutoFilled}
+                    allowAI={!isCurrentComponentAutoFilled && selectedSection !== 'references'}
                     aiActions={
                       selectedSection === 'references'
                         ? []

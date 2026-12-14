@@ -21,7 +21,7 @@ import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
 import { getAppendixSections, preliminaryKeys, legacySectionAliases } from '@/data/researchGuidelineRules';
 import { chapterManuscriptBlocks, hasStructuredManuscriptContent } from '@/lib/chapterManuscriptDocx';
 import { manuscriptReferenceLinks } from '@/lib/manuscriptCitationLinks';
-import { hasReadableResearchReference, parseResearchReferences } from '@/lib/researchCitations';
+import { extractResearchCitations, parseResearchReferences } from '@/lib/researchCitations';
 import { assertResearchWordSize } from '@/lib/documentFilePolicy';
 import {resolveAppendixImages,type AppendixExportContext} from '@/lib/appendixAssets';
 import { researchTitlePageBlocks, savedResearchTitlePageBlocks } from '@/lib/researchTitlePage';
@@ -35,7 +35,13 @@ const packResearchWord = async (document: Document) => {
   const zip = await JSZip.loadAsync(await packed.arrayBuffer());
   const file = zip.file('word/document.xml');
   const xml = file ? await file.async('string') : '';
+  if (!zip.file('[Content_Types].xml') || !zip.file('word/styles.xml') || !/<w:body[> ]/.test(xml)) {
+    throw new Error('The manuscript package is incomplete. Keep your saved draft and retry the export.');
+  }
   const compact = compactWordContentsFields(xml);
+  if (!compact.includes('</w:body>') || !compact.includes('</w:document>') || !compact.includes('<w:sectPr')) {
+    throw new Error('The manuscript layout could not be verified. Your saved text is unchanged.');
+  }
   if (compact !== xml) zip.file('word/document.xml', compact);
   const blob = compact === xml ? packed : new Blob([await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })], { type: packed.type });
   assertResearchWordSize(blob.size);
@@ -104,6 +110,8 @@ const paragraph = (
   new Paragraph({
     style: /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/i.test(text) ? 'ResearchCaption' : undefined,
     alignment: options.alignment ?? AlignmentType.JUSTIFIED,
+    widowControl: true,
+    keepLines: !!options.hanging,
     indent: options.hanging ? { left: 720, hanging: 720 } : undefined,
     spacing: {
       after: options.spacingAfter ?? 120,
@@ -185,99 +193,39 @@ const contentOrPlaceholder = (content: string, placeholder: string) => {
   return blocks.map((block) => paragraph(block, { italics: !cleaned }));
 };
 
-type CitationPair = {
-  author: string;
-  year: string;
-  key: string;
-};
-
-const normalizeCitationAuthor = (author = '') => {
-  const cleaned = author
-    .replace(/^The\s+(?=World Health Organization\b|Ministry of Health\b)/i, '')
-    .replace(/\[[^\]]+\]/g, '')
-    .replace(/\bet\s+al\.?/gi, 'et al.')
-    .replace(/\s*&\s*/g, ' and ')
-    .replace(/\s+/g, ' ')
-    .replace(/^[,;\s]+|[,;\s]+$/g, '')
-    .trim();
-
-  const aliases: Record<string, string> = {
-    who: 'World Health Organization',
-    moh: 'Ministry of Health',
-    cdc: 'Centers for Disease Control and Prevention',
-    iarc: 'International Agency for Research on Cancer',
-  };
-  return aliases[cleaned.toLowerCase()] || cleaned;
-};
-
-const makeCitationKey = (author: string, year: string) =>
-  `${normalizeCitationAuthor(author).replace(/\bet\s+al\.$/i, '').trim()} ${year}`.trim();
-
-const extractCitationPairs = (text = ''): CitationPair[] => {
-  const pairs = new Map<string, CitationPair>();
-  const clean = cleanExportText(text).replace(/\s+/g, ' ');
-
-  const addPair = (author: string, year: string) => {
-    const normalizedAuthor = normalizeCitationAuthor(author);
-    const normalizedYear = year.trim();
-    if (!normalizedAuthor || !/^(?:19|20)\d{2}[a-z]?$/.test(normalizedYear)) return;
-    const key = makeCitationKey(normalizedAuthor, normalizedYear);
-    if (!pairs.has(key.toLowerCase())) {
-      pairs.set(key.toLowerCase(), { author: normalizedAuthor, year: normalizedYear, key });
+// Only include fields printed in this export. Working notes, history, shared
+// context and superseded aliases must never supply bibliography entries.
+const manuscriptCitations = (projectData: any, type: 'proposal' | 'report', scope?: ChapterExportScope) => {
+  const structure = type === 'report' ? reportStructure : proposalStructure;
+  const pairs = new Map<string, ReturnType<typeof extractResearchCitations>[number]>();
+  for (const [section, chapter] of Object.entries(structure)) {
+    if (section === 'references' || (scope && section !== scope.chapterKey)) continue;
+    for (const id of Object.keys(chapter.sections || {})) {
+      if (id === 'researchObjectives' || (scope && !scope.sectionIds.includes(id))) continue;
+      const text = cleanExportText(getTemplateContent(projectData,[section,id]));
+      for (const citation of extractResearchCitations(text)) pairs.set(citation.key,citation);
     }
-  };
-
-  const parenthetical = /\(([^()]*?(?:19|20)\d{2}[a-z]?[^()]*)\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = parenthetical.exec(clean))) {
-    match[1].split(';').forEach((segment) => {
-      const year = segment.match(/\b(?:19|20)\d{2}[a-z]?\b/)?.[0];
-      if (!year) return;
-      const author = segment
-        .slice(0, segment.indexOf(year))
-        .replace(/,\s*$/g, '')
-        .trim();
-      addPair(author, year);
-    });
   }
-
-  const narrative = /\b([A-Z][A-Za-z'’/-]+(?:\s+(?:et\s+al\.?|and|&|of|the|for|on|[A-Z][A-Za-z'’/-]+)){0,8})\s+\(((?:19|20)\d{2}[a-z]?)\)/g;
-  while ((match = narrative.exec(clean))) {
-    addPair(match[1], match[2]);
-  }
-
-  return Array.from(pairs.values()).sort((a, b) => a.author.localeCompare(b.author));
+  return [...pairs.values()];
 };
 
-const collectProjectCitationText = (projectData: any) =>
-  Object.entries(projectData?.chapters || {})
-    .filter(([section]) => section !== 'references')
-    .flatMap(([, sectionData]) =>
-      Object.values(sectionData || {}).filter((value) => typeof value === 'string')
-    )
-    .join('\n\n');
-
-const buildReferencePlaceholder = ({ author, year }: CitationPair) =>
-  `${author}. (${year}). [[Add full APA 7th edition source details for this cited work: title, journal or publisher, volume(issue), pages, DOI/URL where available. Verify before submission.]]`;
-
-const mergeReferenceEntries = (content: string, projectData: any) => {
-  const existingEntries = content ? parseResearchReferences(cleanExportText(content)).map(entry=>entry.text) : [];
-  const autoEntries = extractCitationPairs(collectProjectCitationText(projectData))
-    .filter((pair) => !hasReadableResearchReference(existingEntries.join('\n\n'),pair.author,pair.year))
-    .map(buildReferencePlaceholder);
-
-  if (existingEntries.length || autoEntries.length) return [...existingEntries, ...autoEntries];
-  return ['[[List all cited sources in APA 7th edition format.]]'];
+const mergeReferenceEntries = (content: string, citations: ReturnType<typeof manuscriptCitations>) => {
+  const entries = parseResearchReferences(cleanExportText(content));
+  const keys = new Set(entries.map(entry=>entry.key));
+  const reminders = citations.filter(pair=>!keys.has(pair.key))
+    .map(pair=>'[[Missing reference for '+pair.author+', '+pair.year+'. Add the original publication before submission.]]');
+  return entries.length || reminders.length ? [...entries.map(entry=>entry.text), ...reminders]
+    : ['[[List all cited sources in APA 7th edition format.]]'];
 };
 
-const referenceContentOrPlaceholder = (content: string, projectData: any) => {
-  const entries = mergeReferenceEntries(content, projectData);
+const referenceContentOrPlaceholder = (content: string, citations: ReturnType<typeof manuscriptCitations>) => {
+  const entries = mergeReferenceEntries(content, citations);
   const hasRealContent = Boolean(content || entries.some((entry) => !entry.includes('[[List all cited')));
 
   const references = manuscriptReferenceLinks(content);
   return entries.flatMap((entry) => references.some(reference => reference.text === entry)
     ? chapterManuscriptBlocks(`<p style="padding-left:36pt;text-indent:-36pt">${entry.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`, '', { references, bibliography: true })
-    : [paragraph(entry, { italics: !hasRealContent || entry.includes('[[Add full APA'), hanging: true })]);
+    : [paragraph(entry, { italics: !hasRealContent || entry.includes('[['), hanging: true })]);
 };
 
 const conceptualFrameworkPlaceholder = (text: string) => {
@@ -358,7 +306,8 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       addSection(children, projectData, section.title, [scope.chapterKey, id], section.description, options.structuredSections);
     }
     const references = getNestedValue(projectData?.chapters, ['references', 'content']);
-    if (references || extractCitationPairs(collectProjectCitationText(projectData)).length) children.push(newPageHeading('REFERENCES'), ...referenceContentOrPlaceholder(references, projectData));
+    const citations = manuscriptCitations(projectData, projectType, scope);
+    if (references || citations.length) children.push(newPageHeading('REFERENCES'), ...referenceContentOrPlaceholder(references, citations));
     return packResearchWord(new Document({
       styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 480, after: 0 } } } } },
       sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }, pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL } } },
@@ -421,7 +370,15 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     if (key === 'chapter4') addRegisteredChapter4Assets(main, projectData);
   }
   const savedReferences = getNestedValue(projectData?.chapters, ['references', 'content']);
-  main.push(newPageHeading('REFERENCES'), ...(options.structuredSections?.includes('references.content') || hasStructuredManuscriptContent(savedReferences) ? chapterManuscriptBlocks(savedReferences, 'Add references.', { preserveTableHeaders: true, references: manuscriptReferenceLinks(savedReferences), bibliography: true }) : referenceContentOrPlaceholder(savedReferences, projectData)), newPageHeading('APPENDICES'));
+  const citations = manuscriptCitations(projectData,projectType);
+  const structured = options.structuredSections?.includes('references.content') || hasStructuredManuscriptContent(savedReferences);
+  main.push(newPageHeading('REFERENCES'));
+  if (structured && savedReferences.trim()) {
+    main.push(...chapterManuscriptBlocks(savedReferences, 'Add references.', { preserveTableHeaders: true, references: manuscriptReferenceLinks(savedReferences), bibliography: true }));
+    const reminders = mergeReferenceEntries(savedReferences, citations).filter(entry => entry.startsWith('[[Missing reference for '));
+    for (const reminder of reminders) main.push(paragraph(reminder,{italics:true,hanging:true}));
+  } else main.push(...referenceContentOrPlaceholder(savedReferences,citations));
+  main.push(newPageHeading('APPENDICES'));
   for (const [key, section] of Object.entries(getAppendixSections(projectType))) {
     let saved = getTemplateContent(projectData, ['appendices', key]);
     if(key === 'tools' && !saved) saved = projectData?.chapters?._studyContext?._toolsAppendix || '';

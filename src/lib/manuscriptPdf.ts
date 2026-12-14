@@ -19,7 +19,14 @@ export async function createManuscriptPdf(docx: Blob, title: string, onProgress?
       else if (data?.type === 'complete') {
         const result = data.result as ManuscriptPdfResult;
         if (!(result?.blob instanceof Blob) || result.blob.type !== 'application/pdf' || result.blob.size > MANUSCRIPT_PDF_LIMITS.bytes || !Number.isSafeInteger(result.pages) || result.pages < 1 || result.pages > MANUSCRIPT_PDF_LIMITS.pages) finish(new Error('The PDF file could not be verified.'));
-        else finish(undefined, result.blob);
+        else {
+          try {
+            const start = await result.blob.slice(0,5).text();
+            const tail = await result.blob.slice(-1024).text();
+            if (start !== '%PDF-' || !/%%EOF\s*$/.test(tail)) throw new Error('Incomplete PDF');
+            finish(undefined, result.blob);
+          } catch { finish(new Error('The PDF appears incomplete. Try again or download the Word version.')); }
+        }
       }
     };
     try { worker.postMessage({ model, fonts }); } catch { finish(new Error('The manuscript could not be sent to the PDF renderer.')); }
