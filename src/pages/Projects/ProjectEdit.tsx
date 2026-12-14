@@ -1,3 +1,4 @@
+import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { CheckSavedDoi, SourceLookup } from '@/components/projects/SourceLookup';
@@ -2780,6 +2781,14 @@ const ProjectEdit = () => {
                             ]
                     }
                     guidance={<>
+                      {/^chapter[1-5]$/.test(selectedSection) && <WritingCoach
+                        key={projectId + ':' + selectedSection + ':' + selectedComponent}
+                        draft={{title:formData.title,type:projectData?.type || 'proposal',
+                          chapters:isEditing ? {...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}} : formData.chapters}}
+                        section={selectedSection} component={selectedComponent}
+                        purpose={guide.purpose} check={guide.check} tense={guide.tense}
+                        disabled={planBusy} open={s=>void selectComponent(s.section,s.component)}
+                      />}
                       <SectionExplanation key={selectedSection + "." + selectedComponent} guide={guide} />
                       {projectData?.type === 'report' && ['chapter4','chapter5'].includes(selectedSection) && <ReportTrace
                         key={projectId}
