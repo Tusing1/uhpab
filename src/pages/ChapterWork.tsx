@@ -1,3 +1,6 @@
+import AcademicProfile from '@/components/research/AcademicProfile';
+import { academicProfile } from '@/lib/academicProfile';
+import { checkDraftSources } from '@/lib/sourceReview';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Download, FilePenLine, Loader2, Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
@@ -145,22 +148,21 @@ export default function ChapterWork() {
     if (sanitized === content) return;
     edit({ ...draft, sections: { ...draft.sections, [id]: { ...draft.sections[id], content: sanitized, status: plainChapterText(html) ? 'drafting' : 'not-started' } } });
   };
+  const study = draft && id ? academicProfile(workspaceForm(draft), draft.documentType, draft.chapterKey, id) : null;
   const generate = async () => {
+    if (!study || study.blocked) {setError(study?.blocked || 'Choose a section first.');return;}
     if (!draft || busy || pendingDraft) return;
     if (needs.length) { setError(`Still needed before generation: ${needs.join('; ')}.`); requestAnimationFrame(() => focusMissingStudyField(editorPanel.current)); return; }
     const token = ++requestNumber.current;
     const snapshot = draft;
     setBusy('Generating draft'); setError('');
     try {
-      const result = await assistedChapterDraft(snapshot, id);
+      const result = await assistedChapterDraft(snapshot, id, 'draft', undefined, study);
+      checkDraftSources(content, sanitizeChapterHtml(result.text), '', result.workspace.sources);
       if (token !== requestNumber.current || current.current?.id !== snapshot.id) return;
       if (!plainChapterText(result.text)) throw new Error('No usable draft returned. Your previous text has not been changed.');
       if(current.current.activeSectionId!==id || current.current.sections[id]?.content!==snapshot.sections[id]?.content || workspaceFingerprint(current.current)!==workspaceFingerprint(snapshot)) throw new Error('Study details or writing changed. Generate again using the latest version.');
-      if(hasContent){setPendingDraft({workspace:result.workspace,id,current:content,proposed:sanitizeChapterHtml(result.text),notices:result.notices,fingerprint:workspaceFingerprint(snapshot)});return;}
-      const next = { ...result.workspace, sections: { ...snapshot.sections, [id]: { content: sanitizeChapterHtml(result.text), previousContent: content, status: 'drafting' as const, contextFingerprint: workspaceFingerprint(result.workspace) } } };
-      edit(next);
-      if (result.notices.length) toast.info(result.notices.join(' '), { duration: 12000 });
-      toast.success('Draft ready. Read and edit it before marking it reviewed.');
+      setPendingDraft({workspace:result.workspace,id,current:content,proposed:sanitizeChapterHtml(result.text),notices:result.notices,fingerprint:workspaceFingerprint(snapshot)});
     } catch (e) { if (token === requestNumber.current) { const failure = writingFailure(e); setError(`${failure.title}: ${failure.message}`); } }
     finally { if (token === requestNumber.current) setBusy(''); }
   };
@@ -253,7 +255,8 @@ export default function ChapterWork() {
             edit({...updated,sections:Object.fromEntries(Object.entries(updated.sections).map(([key,s])=>[key,{...s,content:studySection(next,draft.chapterKey)[key]??s.content}]))});
           }}/>
           <SectionExplanation context={workspaceWritingContext(draft,id)}/>
-          {pendingDraft&&<DraftComparison open title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{const currentDraft=current.current;if(!currentDraft || currentDraft.id!==pendingDraft.workspace.id || currentDraft.activeSectionId!==pendingDraft.id || (currentDraft.sections[pendingDraft.id]?.content||'')!==pendingDraft.current || workspaceFingerprint(currentDraft)!==pendingDraft.fingerprint){setError('The section or study details changed. Generate another comparison.');setPendingDraft(null);return;}edit({...pendingDraft.workspace,sections:{...currentDraft.sections,[pendingDraft.id]:{content:pendingDraft.proposed,previousContent:pendingDraft.current,status:'drafting'}}});if(pendingDraft.notices.length)toast.info(pendingDraft.notices.join(' '),{duration:12000});setPendingDraft(null);}}/>}
+          {study && <AcademicProfile study={study} />}
+          {pendingDraft&&<DraftComparison open notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{const currentDraft=current.current;if(!currentDraft || currentDraft.id!==pendingDraft.workspace.id || currentDraft.activeSectionId!==pendingDraft.id || (currentDraft.sections[pendingDraft.id]?.content||'')!==pendingDraft.current || workspaceFingerprint(currentDraft)!==pendingDraft.fingerprint){setError('The section or study details changed. Generate another comparison.');setPendingDraft(null);return;}edit({...pendingDraft.workspace,sections:{...currentDraft.sections,[pendingDraft.id]:{content:pendingDraft.proposed,previousContent:pendingDraft.current,status:'drafting'}}});if(pendingDraft.notices.length)toast.info(pendingDraft.notices.join(' '),{duration:12000});setPendingDraft(null);}}/>}
           <ChapterStudyDetails workspace={draft} sectionId={id} disabled={!!busy||!!pendingDraft} onChange={edit} />
           <ChapterSupportingMaterial key={draft.id} workspace={draft} disabled={!!busy} onChange={edit} onReading={reading => setBusy(reading ? 'Reading supporting file' : '')} />
           {needs.length > 0 && <p className="text-sm text-amber-800" role="status">Before generating: {needs.join('; ')}. You can still write and save below.</p>}

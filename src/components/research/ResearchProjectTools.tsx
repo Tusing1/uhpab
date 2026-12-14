@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { confirmStudyProfile, consistencyChecks, fieldConfirmed, profileImpact, readinessChecks, studyFields, studyProfile, studySection, updateStudyProfile, type StudyCheck } from '@/lib/researchStudyTools';
 import { buildInstrumentDocx, instrumentChecks, instrumentFromProject, instrumentHtml, instrumentPrompt, instrumentSignature, parseInstrument, type ResearchInstrument } from '@/lib/researchInstrument';
 import { triggerBrowserDownload } from '@/lib/download';
-import { generateContent } from '@/integrations/gemini';
+import { generateWriting } from '@/lib/personalWritingProvider';
 import { writingFailure } from '@/lib/writingFailure';
 import { readResearchList } from '@/lib/researchFormulation';
 import type { WritingForm } from '@/lib/projectWritingFlow';
@@ -120,7 +120,7 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
             const prompt = instrumentPrompt(snapshot, type, kind);
             setWorking(true);
             onBusy(true);
-            const raw = await generateContent(prompt);
+            const raw = await generateWriting(prompt);
             if (token !== request.current || instrumentSignature(latest.current, type) !== signature)
                 return;
             const next = parseInstrument(raw, snapshot, type, kind);

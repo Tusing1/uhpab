@@ -1,4 +1,6 @@
-import { generateContent, generateResearchResponse, type GroundedResponse } from '@/integrations/gemini';
+import { generateWriting, hasPersonalDeepSeek } from './personalWritingProvider';
+import type { academicProfile } from './academicProfile';
+import { generateResearchResponse, type GroundedResponse } from '@/integrations/gemini';
 import { generationNeeds, inferredStudyContext, workspaceWritingContext, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
 import { buildUhpabGenerationPrompt, getUhpabSectionContract, normalizeUhpabGeneratedDraft, type UhpabWritingAction } from './uhpabWritingEngine';
 import { isResearchQuotaError, researchErrorInfo } from './researchServiceError';
@@ -45,12 +47,16 @@ export function sourcesFromGrounding(result: GroundedResponse, sectionId: string
   });
 }
 
-type DraftServices = { generate: typeof generateContent; research: typeof generateResearchResponse };
-export async function assistedChapterDraft(workspace: ChapterWorkspace, id: string, action: UhpabWritingAction = 'draft', services: DraftServices = { generate: generateContent, research: generateResearchResponse }) {
+type DraftServices = { generate: typeof generateWriting; research: typeof generateResearchResponse };
+export async function assistedChapterDraft(workspace: ChapterWorkspace, id: string, action: UhpabWritingAction = 'draft', services: DraftServices = { generate: generateWriting, research: generateResearchResponse }, study?: ReturnType<typeof academicProfile>) {
+  if (study?.blocked) throw new Error(study.blocked);
   const needs = generationNeeds(workspace, id);
   if (needs.length) throw new Error(`Choose ${needs.join('; ')} first.`);
   let next: ChapterWorkspace = { ...workspace, context: inferredStudyContext(workspace), sources: [...workspace.sources] };
   const notices: string[] = [];
+  // Prompt-only objectives must never confirm or replace a student's saved decisions.
+  const originalContext = next.context;
+  if (study?.objectives.length) next.context = { ...next.context, objectives: study.objectives.join('\n') };
   if ((workspace.chapterKey === 'chapter2' || id === 'researchQuestions') && !next.context.objectives?.trim() && !next.sections.specificObjectives?.content && next.context._manuscriptObjectives) {
     next.context.objectives = next.context._manuscriptObjectives;
     notices.push('Your existing objective draft was used. Check that these are the objectives you intend to study.');
@@ -65,7 +71,8 @@ export async function assistedChapterDraft(workspace: ChapterWorkspace, id: stri
   if (evidenceSection) {
     const links = publicSourceLinks(next.context.sourceLinks);
     const hasSources = next.sources.some(s => (!s.intendedUse || s.intendedUse === id) && s.notes && s.citationText && s.apaReference);
-    if (links.length || !hasSources) {
+    if (hasPersonalDeepSeek() && !hasSources && !study?.sources) notices.push('DeepSeek uses supplied evidence only. Add located source notes before relying on factual claims.');
+    if (!hasPersonalDeepSeek() && !study?.sources && (links.length || !hasSources)) {
       try {
         // Only the public topic/links enter search. Private notes/uploads are used later with tools disabled.
         const result = await services.research(`Find reliable published evidence relevant to this public research topic: ${JSON.stringify(next.topic)}. ${links.length ? `Read these public URLs: ${JSON.stringify(links)}. Do not substitute unrelated articles if a URL cannot be read.` : 'Search for relevant authoritative sources and open the source pages.'}
@@ -89,9 +96,14 @@ Return a JSON array (no markdown) of up to 6 sources actually read, with string 
   }
   const context = workspaceWritingContext(next, id);
   const contract = getUhpabSectionContract(context);
-  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(buildUhpabGenerationPrompt(context, action));
+  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(buildUhpabGenerationPrompt(context, action) + (study ? '\n' + study.prompt : ''));
   if (!raw.trim()) throw new Error('No draft returned. Your existing writing is unchanged.');
   const text = normalizeUhpabGeneratedDraft(raw, context);
   if (/\[(?:citation needed|verify|insert|add|provide)\b/i.test(text)) notices.push('This is an editable draft. Fill the marked gaps before marking it reviewed.');
+  if (study?.objectives.length) {
+    const { _searchSuggestions } = next.context;
+    next.context = _searchSuggestions === undefined ? originalContext : { ...originalContext, _searchSuggestions };
+  }
+  if (study) notices.push(...study.review(workspace.sections[id]?.content || '', text));
   return { text, workspace: next, notices };
 }
