@@ -1,3 +1,5 @@
+import { citationAudit, citationLabel } from '@/lib/studentPlan';
+import { stripHtmlWithBreaks } from '@/lib/uhpabWritingEngine';
 import { observeCssHeight } from '@/lib/measuredCssHeight';
 import { appendManualCitation, validCitationYear } from '@/lib/manualCitation';
 import React from "react";
@@ -34,6 +36,10 @@ interface ProjectEditorContentProps {
   isAutoFilled?: boolean;
   isDeferredFinalPage?: boolean;
   allowCitation?: boolean;
+  checkPrompt?: string;
+  referenceText?: string;
+  evidenceExpected?: boolean;
+  onReferences?: () => void;
   aiActions?: Array<{ id: string; label: string }>;
   busy?: boolean;
   toolsOpen?: boolean;
@@ -79,7 +85,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
   onSaveAndNext,
   isAutoFilled = false,
   isDeferredFinalPage = false,
-  allowCitation,
+  allowCitation, checkPrompt, referenceText = "", evidenceExpected, onReferences,
   aiActions = [
     { id: 'draft', label: 'Draft starter' },
     { id: 'improve', label: 'Improve' },
@@ -136,6 +142,10 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
   const plainText = (isEditing ? temporaryContent : currentValue)?.replace(/<[^>]*>/g, tag =>
     /^<\/?(?:p|br|li|td|th|div|h[1-6]|tr)\b/i.test(tag) ? ' ' : ''
   ).replace(/&(?:nbsp|#160|#xa0);/gi, ' ').trim() || '';
+  const citationText = isEditing ? temporaryContent : currentValue;
+  const audit = React.useMemo(() => allowCitation || evidenceExpected
+    ? citationAudit(stripHtmlWithBreaks(citationText || ''), stripHtmlWithBreaks(referenceText)) : null,
+    [allowCitation, evidenceExpected, citationText, referenceText]);
   const activeHasContent = Boolean(plainText);
   const hasContent = isEditing ? Boolean(currentValue?.trim()) : activeHasContent;
   const words = plainText ? plainText.split(/\s+/).length : 0;
@@ -156,7 +166,16 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
           {isEditing ? 'Editing' : reviewed && activeHasContent ? <><Check className="h-4 w-4 text-teal-700" aria-hidden="true" />Reviewed</> : activeHasContent ? 'Ready to review' : isDeferredFinalPage ? 'Finish later' : 'Not started'}
         </span>
       </div>
-      {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
+      <ol aria-label="Writing steps" className="grid grid-cols-3 gap-1 text-xs font-medium">
+        {['Plan', 'Write', 'Check'].map((name, i) => {
+          const stage = isEditing ? 1 : activeHasContent ? 2 : 0;
+          return <li key={name} aria-current={stage === i ? 'step' : undefined}
+            className={'border-t-2 pt-1.5 ' + (stage === i ? 'border-primary text-primary' : 'border-muted text-muted-foreground')}>
+            {i+1}. {name}
+          </li>;
+        })}
+      </ol>
+      {description && <p className="max-w-3xl text-sm leading-6">{!isEditing && activeHasContent && checkPrompt ? checkPrompt : description}</p>}
       {(guidance || supportingMaterial) && (
         <div className="flex flex-wrap items-start gap-x-6 border-y [&>details]:mb-0 [&>details]:min-w-0 [&>details]:border-0 [&>details]:py-0 [&>details[open]]:w-full [&>details[open]]:pb-3 [&_summary]:min-h-11 [&_summary]:py-3">
           {guidance}
@@ -166,7 +185,8 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
 
       <div ref={preparationRef} className="[&:has(>div:empty)]:hidden empty:hidden">{preparation}</div>
 
-      {generationBlocked && <div role={requirementsRequested ? 'alert' : 'status'} className="border-l-2 border-primary pl-4 text-sm">
+      {generationBlocked && !requirementsRequested && <p className="text-xs text-muted-foreground">Still needed before generation · {generationRequirements.length || 1} study details. You can write now.</p>}
+      {generationBlocked && requirementsRequested && <div role={requirementsRequested ? 'alert' : 'status'} className="border-l-2 border-primary pl-4 text-sm">
         <p className="font-medium">Still needed before generation</p>
         <ul className="mt-1 list-disc space-y-1 pl-4">{(generationRequirements.length ? generationRequirements : ['Required study details']).map(need => <li key={need}>{need}</li>)}</ul>
       </div>}
@@ -174,15 +194,15 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
         <div ref={writingStartRef} className="project-editor-scroll-target flex flex-wrap items-center gap-2 [&>button]:px-2 sm:[&>button]:px-4">
           {!isEditing ? (
             <>
+              <Button onClick={startEditing} className="min-h-11 gap-2">
+                <Pencil className="h-4 w-4" />{hasContent ? 'Edit section' : 'Write myself'}
+              </Button>
               {showDraftAction && !hasContent && (
-                <Button onClick={() => requestDraft()} className="min-h-11 gap-2">
+                <Button variant="outline" onClick={() => requestDraft()} className="min-h-11 gap-2">
                   <Wand className="h-4 w-4" />
                   Generate draft
                 </Button>
               )}
-              <Button onClick={startEditing} variant={hasContent || !showDraftAction ? "default" : "outline"} className="min-h-11 gap-2">
-                <Pencil className="h-4 w-4" />{hasContent ? 'Edit section' : 'Write myself'}
-              </Button>
             </>
           ) : (
             <>
@@ -198,7 +218,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
         <details key={sectionKey} className="group">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">More tools</summary>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex min-w-0 flex-wrap gap-1 sm:gap-2">
+            <div className="flex min-w-0 flex-wrap justify-end gap-1 sm:gap-2">
               {isEditing && <Button variant="outline" size="sm" onClick={saveContent}><Save className="mr-2 h-4 w-4" />Save without moving</Button>}
               {!isEditing && savedReview}
               {!isEditing && showPolishActions && <Button variant="outline" size="sm" onClick={() => requestDraft()}>Regenerate draft</Button>}
@@ -215,7 +235,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
 
       <div className="rounded-lg bg-slate-100/80 ring-1 ring-border/70 sm:p-4 dark:bg-slate-950/30">
         <div
-          className="mx-auto flex min-h-[360px] min-w-0 max-w-[794px] flex-col bg-white px-2 py-3 text-[12pt] leading-[2] text-slate-950 shadow-sm ring-1 ring-slate-200 sm:min-h-[980px] sm:px-12 sm:py-14"
+          className="mx-auto flex [overflow-wrap:anywhere] min-h-[240px] min-w-0 max-w-[794px] flex-col bg-white px-2 py-3 text-[12pt] leading-[2] text-slate-950 shadow-sm ring-1 ring-slate-200 sm:min-h-[980px] sm:px-12 sm:py-14"
           style={{ fontFamily: '"Times New Roman", Times, serif', lineHeight: 2 }}
         >
           <div className={pageMeta?.isTitlePage ? 'hidden' : isEditing ? 'hidden sm:block sm:min-h-[64px]' : 'min-h-[64px]'}>
@@ -265,13 +285,27 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
         </div>
       </div>
 
+      {activeHasContent && audit && (evidenceExpected || audit.citations.length > 0) && (
+        <div className="space-y-1 rounded-lg border bg-muted/30 px-3 py-2 text-sm [overflow-wrap:anywhere]">
+          <p className="font-medium">{!audit.citations.length ? 'Check your evidence' : audit.missing.length
+            ? 'Check these references' : 'Author and year matched for ' + audit.citations.length + (audit.citations.length === 1 ? ' citation' : ' citations')}</p>
+          {audit.missing.length > 0 && <p>{audit.missing.map(citationLabel).join(' · ')}</p>}
+          <p className="text-muted-foreground">{!audit.citations.length
+            ? 'No author–year citation detected. Cite sources you used for factual claims.'
+            : audit.missing.length ? 'Check the spelling and year or add the full reference from the original source.'
+            : 'Read each source to confirm it supports the claim.'}</p>
+          {onReferences && (audit.missing.length > 0 || !audit.citations.length) &&
+            <button type="button" className="min-h-11 font-medium text-primary underline" onClick={onReferences}>Open reference manager</button>}
+        </div>
+      )}
+      {isEditing && activeHasContent && checkPrompt && <p className="text-sm font-medium">{checkPrompt}</p>}
       {onReview && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={reviewed} disabled={!activeHasContent} onChange={event => onReview(event.target.checked)} />I have checked this section's wording, facts and sources.</label>}
       <div ref={actionBarRef} data-workspace-action-bar aria-label="Section save and navigation" hidden={toolsOpen} className="fixed inset-x-0 bottom-0 z-40 space-y-1 border-t bg-background px-2 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:space-y-2 sm:py-3 sm:sticky sm:inset-x-auto sm:z-20 sm:px-0">
         <div className="flex flex-wrap items-center justify-between gap-1">
           {saveStatus && <p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>}
           {isEditing && <span className="text-xs tabular-nums text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</span>}
         </div>
-        <div className="flex items-center justify-between gap-1 sm:flex-wrap sm:gap-2">
+        <div className="flex min-w-0 items-center justify-between gap-1 sm:flex-wrap sm:gap-2">
           <Button onClick={onPrevious} variant="ghost" aria-label="Previous section" title="Previous section" className="min-h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-4" disabled={!canPrevious}>
             <ArrowLeft className="h-4 w-4" />
             <span className="hidden sm:inline">Previous</span>
@@ -279,12 +313,12 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
           <div className="flex min-w-0 flex-wrap gap-1 sm:gap-2">
           {onSaveProject && <Button onClick={onSaveProject} disabled={busy || !canSaveProject} aria-label={saving ? 'Saving project' : 'Save project'} title="Save project without moving" variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4"><Save className="h-4 w-4" />{saving ? 'Saving...' : <><span className="sm:hidden">Save</span><span className="hidden sm:inline">Save project</span></>}</Button>}
           <Button onClick={canNext ? (isEditing ? onSaveAndNext : onNext) : saveContent} variant={activeHasContent ? 'default' : 'outline'} className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4">
-            {saving ? 'Saving...' : activeHasContent ? (canNext ? 'Save and Next' : 'Save section') : 'Finish later'}
+            {saving ? 'Saving...' : activeHasContent ? (canNext ? <><span className="sm:hidden">Save &amp; next</span><span className="hidden sm:inline">Save and Next</span></> : 'Save section') : 'Finish later'}
             {canNext ? <ArrowRight className="h-4 w-4" /> : <Save className="h-4 w-4" />}
           </Button>
           </div>
         </div>
-        {canNext && nextLabel && <p className="break-words text-right text-xs text-muted-foreground">Next: {nextLabel}</p>}
+        {canNext && nextLabel && <p className="line-clamp-2 break-words text-right text-xs text-muted-foreground">Next: {nextLabel}</p>}
       </div>
     </fieldset>
   );

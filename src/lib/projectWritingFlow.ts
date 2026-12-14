@@ -87,7 +87,7 @@ export const reviewFingerprint = (content: string, title: string, chapters: Chap
 
 export function sectionReviewed(data: WritingForm, section: string, id: string, content = sectionData(data.chapters, section)[id] || ''): boolean {
   const stamp = data.chapters._sectionReviews?.[`${section}.${id}`];
-  if (!plainChapterText(content) || !stamp) return false;
+  if (!stamp || !plainChapterText(content) || /\[\[/.test(content)) return false;
   const current = reviewFingerprint(content, data.title, data.chapters, section, id);
   if (stamp === current) return true;
   // Compare the historical inputs, never re-stamp or mutate an old saved review.
@@ -105,7 +105,7 @@ export function mergeActiveWriting(data: WritingForm, type: 'proposal' | 'report
   const chapters: Chapters = { ...data.chapters, [section]: { ...sectionData(data.chapters, section), ...(content === undefined ? {} : { [id]: content }) }, _activeWritingStep: resume,
     _sectionReviews: { ...data.chapters._sectionReviews } };
   const value = content ?? sectionData(chapters, section)[id] ?? '';
-  if (reviewed && plainChapterText(value)) chapters._sectionReviews[`${section}.${id}`] = reviewFingerprint(value, data.title, chapters, section, id);
+  if (reviewed && plainChapterText(value) && !/\[\[/.test(value)) chapters._sectionReviews[`${section}.${id}`] = reviewFingerprint(value, data.title, chapters, section, id);
   else delete chapters._sectionReviews[`${section}.${id}`];
   const result = { ...data, chapters, progress: { ...data.progress } };
   const workspace = projectChapterWorkspace(result, type, section);

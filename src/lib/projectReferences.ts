@@ -24,3 +24,19 @@ export function projectReferenceCount(references: unknown): number {
   }
   return new Set(entries.map(entry => entry.text.replace(/\s+/g, ' ').trim()).filter(Boolean)).size;
 }
+
+export function referenceParagraph(reference: string) {
+  const text = reference.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return '<p style="padding-left:0.5in; text-indent:-0.5in; margin:0; line-height:2;">' + text + '</p>';
+}
+
+// A structured entry may sit beside pasted, wrapped or manually formatted text.
+// Only touch the one paragraph we can identify without guessing.
+export function replaceReferenceEntry(html: string, previous: string, replacement?: string) {
+  const normal = (s: string) => s.replace(/\s+/g,' ').trim();
+  const matches = [...html.matchAll(/<p\b[^>]*>[\s\S]*?<\/p>/gi)]
+    .filter(m => normal(stripHtmlWithBreaks(m[0])) === normal(previous));
+  if (matches.length !== 1 || matches[0].index === undefined) return null;
+  const {index, 0: paragraph} = matches[0];
+  return html.slice(0,index) + (replacement ? referenceParagraph(replacement) : '') + html.slice(index + paragraph.length);
+}

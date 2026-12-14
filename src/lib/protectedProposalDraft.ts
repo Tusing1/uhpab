@@ -13,7 +13,7 @@ export const PROPOSAL_DRAFT_SERVICE = 'research-proposal-draft';
 
 export const PROPOSAL_DRAFT_DATABASE = 'https://veryqsrzxtovkhegoolj.supabase.co';
 export const PROPOSAL_DRAFT_ORIGINS = ['https://rc6-synthetic.uhpab-study.pages.dev', 'http://127.0.0.1:5174'] as const;
-const lookup = { projectId: z.literal(PROPOSAL_DRAFT_TEST_PROJECT), requestId: z.string().uuid(), inputHash: z.string().regex(/^[a-f0-9]{64}$/) };
+const lookup = { projectId: z.string().refine(() => false, 'Private test drafting is disabled.'), requestId: z.string().uuid(), inputHash: z.string().regex(/^[a-f0-9]{64}$/) };
 const allowedTask = (section: string, component: string) => ['chapter1', 'chapter2', 'chapter3'].includes(section)
   && writingSections('proposal', section).some(([id]) => id === component);
 export const proposalDraftRequestSchema = z.discriminatedUnion('operation', [
@@ -28,11 +28,12 @@ export type ProposalDraftRequest = z.infer<typeof proposalDraftRequestSchema>;
 export type DraftProject = { id: string; userId: string; title: string; type: string; updatedAt: string; chapters: Record<string, unknown>; progress: Record<string, number> };
 export const proposalDraftInputHash = (project: Pick<DraftProject, 'id' | 'userId' | 'type' | 'title' | 'chapters' | 'updatedAt'>) =>
   cloudArchiveHash(cloudArchiveWireText({ id: project.id, userId: project.userId, type: project.type, title: project.title, chapters: project.chapters, updatedAt: project.updatedAt }));
+// This public build has no private test account or project. Fail closed.
 export const privateProposalDraftVisible = (email: string | undefined, project: string | undefined, origin: string, enabled: boolean) =>
-  enabled && email === PROPOSAL_DRAFT_TEST_EMAIL && project === PROPOSAL_DRAFT_TEST_PROJECT && (PROPOSAL_DRAFT_ORIGINS as readonly string[]).includes(origin);
+  false;
 
 export function savedProposalDraftContext(project: DraftProject, section: string, component: string) {
-  if (project.id !== PROPOSAL_DRAFT_TEST_PROJECT || project.type !== 'proposal') throw new Error('This private drafting connection is limited to the test proposal.');
+  if (!privateProposalDraftVisible(undefined, project.id, '', false) || project.type !== 'proposal') throw new Error('This private drafting connection is limited to the test proposal.');
   if (!project.userId?.trim() || !project.title?.trim() || !Number.isFinite(Date.parse(project.updatedAt))) throw new Error('A saved proposal with an owner, topic and version is required.');
   if (!allowedTask(section, component)) throw new Error('Choose a supported proposal section.');
   const workspace = projectChapterWorkspace(project, 'proposal', section, project.userId);

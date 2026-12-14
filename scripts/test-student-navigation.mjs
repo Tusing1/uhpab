@@ -88,7 +88,8 @@ check('Overview does not hide section links when saved content is empty', () => 
   assert.match(overview, /<Link key=\{section\} to=\{to\}/);
   assert.doesNotMatch(overview, /Object\.keys\(projectData.chapters\)\.length > 0/);
   assert.ok(overview.indexOf('id="research-content-heading"') < overview.indexOf('<CardTitle>Project details'));
-  assert.match(overview, />self-reviewed sections</);
+  assert.match(overview, /<NextTask plan=\{plan\}/);
+  assert.match(overview, /self-reviewed sections/);
 });
 const editor = await readFile('src/pages/Projects/ProjectEdit.tsx', 'utf8');
 check('URL entry remains inside the one-time project load, not an unsaved-edit reset', () => {

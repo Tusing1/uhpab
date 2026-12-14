@@ -37,7 +37,7 @@ assert.doesNotMatch(render({ user: { id: 'qa', researchTopic: 'An existing topic
 console.log('PASS A saved topic leads directly to starting a proposal');
 const working = render({ projects: [project('older', '2026-09-01', 25), project('recent', '2026-10-18', 40)] });
 assert.match(working, /Continue writing/);
-assert.match(working, /40% complete/);
+assert.match(working, /40% self-reviewed/);
 assert.ok(working.indexOf('Research recent') < working.indexOf('Research older'));
 assert.equal((working.match(/>Continue writing</g) || []).length, 1);
 console.log('PASS Active research is prioritised with one primary continue action');

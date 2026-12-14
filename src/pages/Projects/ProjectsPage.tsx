@@ -1,3 +1,4 @@
+import { savedProgress as getAverageProgress } from '@/lib/studentPlan';
 
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -55,12 +56,6 @@ const ProjectsPage = () => {
       nextParams.delete('view');
     }
     setSearchParams(nextParams);
-  };
-
-  const getAverageProgress = (project: Project) => {
-    const values = Object.values(project.progress || {}).filter((value): value is number => typeof value === 'number');
-    if (values.length === 0) return 0;
-    return values.reduce((a, b) => a + b, 0) / values.length;
   };
 
   const proposalCount = projects.filter((project) => project.type === 'proposal').length;
@@ -131,7 +126,7 @@ const ProjectsPage = () => {
             activeView === 'projects' ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               <WorkspaceMetric label="Projects" value={projects.length} detail="Total workspaces" tone="info" />
               <WorkspaceMetric label="Proposals / reports" value={`${proposalCount}/${reportCount}`} detail="Current split" tone="success" />
-              <WorkspaceMetric className="col-span-2 sm:col-span-1" label="Average section progress" value={`${averageProgress}%`} detail="Across all projects" tone={averageProgress >= 70 ? 'success' : averageProgress >= 35 ? 'warning' : 'neutral'} />
+              <WorkspaceMetric className="col-span-2 sm:col-span-1" label="Average self-review" value={`${averageProgress}%`} detail="Across all projects" tone={averageProgress >= 70 ? 'success' : averageProgress >= 35 ? 'warning' : 'neutral'} />
             </div> : undefined
           }
         />
@@ -230,7 +225,7 @@ const ProjectsPage = () => {
                 <WorkspaceRecords id="project-records" label="Research projects" records={visibleProjects} recordKey={project => project.id} columns={[
                   { key: 'title', label: 'Project', className: 'md:w-[42%]', render: project => <Link to={`/projects/${project.id}`} className="font-semibold leading-6 text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{project.title}</Link> },
                   { key: 'type', label: 'Type', render: project => <Badge variant="outline" className="gap-1">{project.type === 'proposal' ? <FilePlus size={14}/> : <FileEdit size={14}/>}{project.type === 'proposal' ? 'Proposal' : 'Report'}</Badge> },
-                  { key: 'progress', label: 'Section progress', render: project => <div className="space-y-2"><span>{Math.round(getAverageProgress(project))}%</span><Progress value={getAverageProgress(project)} aria-label={`Section progress for ${project.title}`} className="h-1.5"/></div> },
+                  { key: 'progress', label: 'Self-review progress', render: project => <div className="space-y-2"><span>{Math.round(getAverageProgress(project))}%</span><Progress value={getAverageProgress(project)} aria-label={`Self-review progress for ${project.title}`} className="h-1.5"/></div> },
                   { key: 'updated', label: 'Last updated', render: project => <time dateTime={project.updatedAt}>{new Date(project.updatedAt).toLocaleDateString()}</time> },
                 ]}/>
                 <WorkspacePagination page={currentPage} total={filteredProjects.length} pageSize={pageSize} onPageChange={setPage} resultsId="project-records" noun="projects" singularNoun="project"/>

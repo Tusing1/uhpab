@@ -1,0 +1,98 @@
+import { getComponentContent } from './studentContent';
+import { sectionReviewed, writingSections, type WritingForm } from './projectWritingFlow';
+import { extractResearchCitations, parseResearchReferences, type ResearchCitation } from './researchCitations';
+import { stripHtmlWithBreaks } from './uhpabWritingEngine';
+
+type Kind = 'proposal' | 'report';
+type Form = Pick<WritingForm, 'title' | 'chapters'> & {progress?: Record<string, number>};
+export const studentSections = (type: Kind) => ['preliminaryPages','chapter1','chapter2','chapter3', ...(type === 'report' ? ['chapter4','chapter5'] : []),'references','appendices'];
+const placeholder = /\[\[|\b(?:placeholder|unresolved|unverified|add full|details needed|TODO|TBD|insert here)\b/i;
+
+export function citationAudit(text: string, bibliography: string) {
+  const citations = extractResearchCitations(text);
+  const cited = new Set(citations.map(c => c.key));
+  const entries = parseResearchReferences(bibliography.replace(/\s*\(Eds?\.\)\s*\./gi, ''));
+  const keys = new Set<string>();
+  const repeated = new Set<string>();
+  const incomplete: string[] = [];
+  const unused: string[] = [];
+  for (const entry of entries) {
+    if (!entry.key || placeholder.test(entry.text) || !/\)\s*\.\s*\S.{10,}/.test(entry.text)) {
+      incomplete.push(entry.text);
+      continue;
+    }
+    if (keys.has(entry.key)) repeated.add(entry.key);
+    keys.add(entry.key);
+    if (!cited.has(entry.key)) unused.push(entry.text);
+  }
+  return { citations, incomplete, unused, repeated: [...repeated], missing: citations.filter(c => !keys.has(c.key)), keys };
+}
+
+// Full projects use the same review fingerprints as the editor. List summaries
+// without chapter data can only show weighted, previously saved progress.
+const progressCache = new WeakMap<object, number>();
+export function savedProgress(project: { type: Kind; progress?: Record<string, number>; chapters?: Form['chapters']; title?: string }) {
+  if (project.chapters && Object.keys(project.chapters).some(k => studentSections(project.type).includes(k))) {
+    const cached = progressCache.get(project);
+    if (cached !== undefined) return cached;
+    const data = {title: project.title || '', chapters: project.chapters, progress: project.progress || {}};
+    let total = 0, checked = 0;
+    for (const section of studentSections(project.type)) {
+      for (const [key] of writingSections(project.type, section)) {
+        total++;
+        const id = String(key);
+        if (data.chapters._sectionReviews?.[section + '.' + id] &&
+          sectionReviewed(data, section, id, getComponentContent(data.chapters, section, id))) checked++;
+      }
+    }
+    const percent = total ? Math.round(checked / total * 100) : 0;
+    progressCache.set(project, percent);
+    return percent;
+  }
+  let count = 0, sum = 0;
+  for (const section of studentSections(project.type)) {
+    const value = project.progress?.[section];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const size = writingSections(project.type, section).length;
+    count += size;
+    sum += size * Math.min(100, Math.max(0, value));
+  }
+  return count ? Math.round(sum / count) : 0;
+}
+
+export function studentPlan(form: Form, type: Kind) {
+  const data = { ...form, progress: form.progress || {}, chapters: form.chapters || {} };
+  const sections = studentSections(type);
+  const steps = sections.flatMap(section => writingSections(type, section).map(([id, meta]) => {
+    const component = String(id);
+    const value = getComponentContent(data.chapters, section, component);
+    const text = stripHtmlWithBreaks(value).replace(/&nbsp;|\u00a0/g, ' ').trim();
+    const checked = Boolean(text && sectionReviewed(data, section, component, value));
+    const label = typeof meta === 'object' && meta && 'title' in meta ? String(meta.title) : component;
+    const status = !text ? 'Empty' : /\[\[/.test(text) ? 'Check placeholder' : checked ? 'Reviewed' :
+      data.chapters._sectionReviews?.[section + '.' + component] ? 'Review again' : 'Draft';
+    return { section, component, label, text, checked, status };
+  }));
+  const refs = steps.find(step => step.section === 'references')!;
+  const chapters = steps.filter(step => step.section.startsWith('chapter'));
+  const body = steps.filter(step => step.section !== 'references' && step.text);
+  const audit = citationAudit(body.map(step => step.text).join('\n\n'), refs.text);
+  const missing = audit.missing.map(citation => ({
+    citation, step: body.find(step => step.text.includes(citation.text)) || refs,
+  }));
+  const reviewed = steps.filter(s => s.checked).length;
+  const remaining = steps.filter(s => s.status !== 'Reviewed');
+  const next = remaining.find(s => s.status === 'Check placeholder' || s.status === 'Review again')
+    || remaining.find(s => s.section.startsWith('chapter'))
+    || (missing.length || audit.incomplete.length || audit.repeated.length || audit.unused.length ? refs : undefined)
+    || remaining.find(s => s.section === 'references') || remaining[0];
+  return { steps, remaining, reviewed, next, refs, missing, audit, chapters,
+    percent: steps.length ? Math.round(reviewed * 100 / steps.length) : 0,
+    drafted: steps.filter(s => s.text && !s.checked).length };
+}
+
+export function citationLabel(c: ResearchCitation) {
+  return c.author + ', ' + c.year;
+}
+export type StudentPlan = ReturnType<typeof studentPlan>;
+export type PlanStep = StudentPlan['steps'][number];

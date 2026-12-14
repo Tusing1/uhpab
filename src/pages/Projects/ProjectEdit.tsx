@@ -1,3 +1,7 @@
+import { legacySectionAliases } from '@/data/researchGuidelineRules';
+import { replaceReferenceEntry, referenceParagraph } from '@/lib/projectReferences';
+import { studentPlan, type PlanStep } from '@/lib/studentPlan';
+import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
 import ReportTrace from '@/components/research/ReportTrace';
 import { appendManualCitation, validCitationYear } from '@/lib/manualCitation';
 import React, { useState, useEffect } from 'react';
@@ -89,7 +93,7 @@ import DraftComparison from '@/components/research/DraftComparison';
 import { studyProfile } from '@/lib/researchStudyTools';
 import type { ChapterWorkspace } from '@/lib/chapterWorkspace';
 import { generationNeeds, workspaceWritingContext, reviewWorkspaceSection, sanitizeChapterHtml } from '@/lib/chapterWorkspace';
-import { mergeActiveWriting, projectChapterWorkspace, recalculateWritingProgress, sectionReviewed, writingSections, updateProjectStudyWorkspace } from '@/lib/projectWritingFlow';
+import { mergeActiveWriting, projectChapterWorkspace, sectionReviewed, writingSections, updateProjectStudyWorkspace } from '@/lib/projectWritingFlow';
 import { projectWritingTarget, projectWritingSearch } from '@/lib/projectSectionNavigation';
 import { isWritingPageUpdateError, writingFailure } from '@/lib/writingFailure';
 import { useWritingNavigationGuard } from '@/hooks/useWritingNavigationGuard';
@@ -107,7 +111,7 @@ import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { generateContent } from '@/integrations/gemini';
 import { supabase } from '@/integrations/supabase/client';
-import { legacySectionAliases } from '@/data/researchGuidelineRules';
+import { getComponentContent } from '@/lib/studentContent';
 import {
   buildUhpabGenerationPrompt,
   getUhpabSectionContract,
@@ -183,43 +187,6 @@ const getWorkflowOrder = (projectType: 'proposal' | 'report') => [
   'references',
   'appendices'
 ];
-
-const contentAliases: Record<string, string[]> = {
-  statementOfProblem: ['problemStatement'],
-  generalObjective: ['purpose'],
-  specificObjectives: ['objectives'],
-  body: ['content', 'literatureReview'],
-  dataManagement: ['dataAnalysis'],
-  qualityControl: ['qualityAssurance'],
-  definitions: ['operationalDefinitions', 'definitionOfTerms'],
-  acronyms: ['listOfAcronyms'],
-  demographicCharacteristics: ['demographics'],
-  objectiveFindings: ['results'],
-  discussionOfFindings: ['discussion'],
-  limitationsOfTheStudy: ['limitations'],
-  implicationsToNursingPractice: ['implications'],
-  ...legacySectionAliases,
-};
-
-const getComponentContent = (chapters: any, section: string, component: string) => {
-  const sectionData = chapters?.[section] || {};
-  const directValue = sectionData[component];
-  if (section === 'appendices' && component === 'ethicalRequirements' && !directValue) {
-    return ['consentForm', 'approvalLetters', 'introductionLetter', 'schoolApprovals'].map(key => sectionData[key]).filter(value => typeof value === 'string' && value.trim()).join('\n');
-  }
-  if (section === 'preliminaryPages' && typeof directValue === 'string') {
-    if (component === 'titlePage' && /supervisor|qualifications/i.test(directValue)) return '';
-    if (component === 'tableOfContents' && /commitment|authorization|copyright/i.test(directValue)) return '';
-  }
-  if (typeof directValue === 'string' && directValue.trim()) return directValue;
-
-  for (const alias of contentAliases[component] || []) {
-    const aliasValue = sectionData[alias];
-    if (typeof aliasValue === 'string' && aliasValue.trim()) return aliasValue;
-  }
-
-  return directValue || '';
-};
 
 const getAutoFilledPreview = (component: string, projectTitle: string, user: any, projectType?: 'proposal' | 'report') => {
   const title = projectTitle || user?.researchTopic || '[[Research title]]';
@@ -464,8 +431,7 @@ const splitCitationKey = (key: string) => {
 
 const getReferenceYear = (entry: string) => entry.match(/\((\d{4}[a-z]?)\)|\b(19|20)\d{2}\b/)?.[1]?.replace(/[a-z]$/, '') || entry.match(/\b(19|20)\d{2}\b/)?.[0] || '';
 
-const makeReferenceParagraph = (reference: string) =>
-  `<p style="padding-left:0.5in; text-indent:-0.5in; margin:0; line-height:2;">${reference}</p>`;
+const makeReferenceParagraph = referenceParagraph;
 
 const buildReferenceItem = (reference: string, sourceType: string, acceptedOld = false) => ({
   id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -640,45 +606,6 @@ const generateEvidenceSearchStrings = (title: string, sectionLabel: string) => {
   ];
 };
 
-const runUhpabChecks = (projectData: any, formData: any, citationKeys: string[], missingReferenceKeys: string[], oldReferenceEntries: any[], tableFigureItems: any[]) => {
-  const checks: Array<{ label: string; status: 'Passed' | 'Needs attention' | 'Missing'; detail: string; section: string }> = [];
-  const structure = projectData?.type === 'report' ? reportStructure : proposalStructure;
-  Object.entries(structure).forEach(([sectionKey, sectionData]: [string, any]) => {
-    const components = sectionData?.sections ? Object.entries(sectionData.sections) : [];
-    components.forEach(([componentKey, component]: [string, any]) => {
-      if (sectionKey === 'preliminaryPages' && deferredFinalPageIds.has(componentKey)) return;
-      const content = getComponentContent(formData.chapters, sectionKey, componentKey);
-      checks.push({
-        label: component?.title || componentKey,
-        status: content || isAutoFilledComponent(sectionKey, componentKey) ? 'Passed' : 'Missing',
-        detail: content ? 'Content found.' : 'This required section is still empty.',
-        section: sectionKey
-      });
-    });
-  });
-  checks.push({
-    label: 'Citation-reference matching',
-    status: missingReferenceKeys.length ? 'Needs attention' : 'Passed',
-    detail: missingReferenceKeys.length ? `${missingReferenceKeys.length} citation(s) need matching references.` : `${citationKeys.length} citation(s) checked.`,
-    section: 'references'
-  });
-  checks.push({
-    label: 'Reference age',
-    status: oldReferenceEntries.length ? 'Needs attention' : 'Passed',
-    detail: oldReferenceEntries.length ? `${oldReferenceEntries.length} source(s) are older than 10 years relative to the research year.` : 'No sources outside the ten-year window found.',
-    section: 'references'
-  });
-  if (projectData?.type === 'report') {
-    checks.push({
-      label: 'Chapter 4 tables and figures',
-      status: tableFigureItems.length ? 'Passed' : 'Needs attention',
-      detail: tableFigureItems.length ? `${tableFigureItems.length} table/figure item(s) registered.` : 'Add result tables or figure placeholders for findings.',
-      section: 'chapter4'
-    });
-  }
-  return checks;
-};
-
 const normalizeLookupText = (value = '') =>
   value.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -832,6 +759,7 @@ const ProjectEdit = () => {
     chapters: buildDefaultChapters('proposal'),
     progress: buildDefaultProgress('proposal')
   });
+  const plan = React.useMemo(() => studentPlan(formData, projectData?.type || 'proposal'), [formData, projectData?.type]);
   const pendingChanges = Boolean(savedSnapshot.current && JSON.stringify(formData) !== savedSnapshot.current) || isEditing || reviewed !== sectionReviewed(formData, selectedSection, selectedComponent);
   const hasUnaddedSource = ['title','authors','year','doi','url','apaReference','notes'].some(key => sourceDraft[key as keyof typeof sourceDraft].trim());
   const originalReference = Array.isArray(formData.chapters.references?.items)
@@ -890,7 +818,11 @@ const ProjectEdit = () => {
             const started = ['chapter1', 'chapter2', 'chapter3', 'chapter4', 'chapter5'].some(key => Object.values((project.chapters[key] || {}) as object).some(value => typeof value === 'string' && value.trim()));
             if (started) {
               const next = ['chapter1', 'chapter2', 'chapter3', ...(project.type === 'report' ? ['chapter4','chapter5'] : [])].flatMap(section => writingSections(project.type, section).map(([component]) => ({ section, component: String(component) }))).find(step => !getComponentContent(project.chapters, step.section, step.component));
-              if (next) { setSelectedSection(next.section); setSelectedComponent(next.component); }
+              if (next) {
+      setSelectedSection(next.section);
+      setSelectedComponent(next.component);
+      requestAnimationFrame(() => editorPanelRef.current?.scrollIntoView({block: 'start'}));
+    }
             }
           }
         }
@@ -972,15 +904,18 @@ const ProjectEdit = () => {
     try {
       const value = isEditing ? sanitizeChapterHtml(temporaryContent) : selectedContent;
       let effectiveReviewed = reviewed, reviewNotice = '';
-      if (reviewed && writingWorkspace) {
+      if (reviewed && /\[\[/.test(value)) {
+        effectiveReviewed = false;
+        reviewNotice = 'Draft saved. Replace the bracketed placeholders before marking this section reviewed.';
+      } else if (reviewed && writingWorkspace) {
         try { reviewWorkspaceSection({ ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { content: value, status: 'drafting' } } }, selectedComponent); }
         catch (cause) { effectiveReviewed = false; reviewNotice = `Draft saved, but review is not confirmed: ${cause instanceof Error ? cause.message : 'Check the section requirements.'}`; }
       }
-      const next = mergeActiveWriting(baseData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, effectiveReviewed, resume);
+      const next = mergeActiveWriting(baseData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, effectiveReviewed, reviewNotice ? { section: selectedSection, component: selectedComponent } : resume);
       const saved = await persistProjectFormData(next);
       if (!saved) throw new Error('Project is unavailable. Your text has been kept.');
-      setFormData(next); setIsEditing(false); setTemporaryContent(''); setReviewed(effectiveReviewed);
-      if (reviewNotice) { setError(reviewNotice); toast.warning('Draft saved; corrections still needed'); }
+      setFormData(next); setIsEditing(false); setTemporaryContent(''); setReviewed(sectionReviewed(next, selectedSection, selectedComponent));
+      if (reviewNotice) { setError(reviewNotice); toast.warning('Draft saved. Check the section before continuing.'); return baseData !== formData; }
       toast.success(projectSaveLabel(user?.id || '', isSupabaseConfigured)); return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Save failed. Your text is still here.');
@@ -1173,6 +1108,7 @@ const ProjectEdit = () => {
   };
 
   const handleSaveContent = async () => {
+    if (pendingEvidence) { await handleSave(); return; }
     await saveWriting();
   };
 
@@ -1379,14 +1315,15 @@ const ProjectEdit = () => {
   };
 
   const getComponentStatus = (section: string, component: string) => {
-    if (isFinalPageDeferred(section, component)) return 'Finish later';
+    if (isFinalPageDeferred(section, component) && !isComponentDone(section, component)) return 'Finish later';
     if (section === selectedSection && component === selectedComponent && isEditing) return 'Drafting';
     if (isComponentDone(section, component)) return 'Reviewed';
     if (isAutoFilledComponent(section, component)) {
       const preview = getComponentContent(formData.chapters, section, component) || getAutoFilledPreview(component, formData.title, user, projectData?.type);
       return component === 'titlePage' && /\[\[/.test(preview) ? 'Add cover details' : 'Ready to review';
     }
-    if (getComponentContent(formData.chapters, section, component)) return 'Draft saved';
+    const step = plan.steps.find(s => s.section === section && s.component === component);
+    if (step && step.status !== 'Empty') return step.status;
     return 'Not started';
   };
 
@@ -1408,8 +1345,12 @@ const ProjectEdit = () => {
   };
 
   const selectComponent = async (section: string, component: string) => {
-    if (isGenerating || isSaving || toolsBusy || pendingDraft) return;
-    if (pendingChanges && !await saveWriting({ section, component })) return;
+    if (isGenerating || isSaving || toolsBusy || pendingDraft || appendixBusy || readingSupport) return;
+    if (pendingEvidence) { toast.info('Finish adding your source or reference before switching sections.'); return; }
+    if (pendingChanges && !await saveWriting({ section, component })) {
+      setRoadmapVisible(false);
+      return;
+    }
     if (/commitment|authorization|copyright/i.test(component)) { toast.info('This page is no longer part of the student document.'); return; }
     setSelectedSection(section);
     setSelectedComponent(component);
@@ -1421,6 +1362,11 @@ const ProjectEdit = () => {
     requestAnimationFrame(() => {
       editorPanelRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
+  };
+
+  const planBusy = isSaving || isGenerating || toolsBusy || appendixBusy || readingSupport || !!pendingDraft || pendingEvidence;
+  const openPlanStep = ({ section, component }: PlanStep) => {
+    if (!planBusy) void selectComponent(section, component);
   };
 
   const renderSectionCard = (section: string, components: any[]) => {
@@ -1440,7 +1386,7 @@ const ProjectEdit = () => {
       {expanded && <div id={`roadmap-${section}`} className="space-y-1 pb-3">
         {components.map(comp => <Button key={comp.id} variant={selectedSection === section && selectedComponent === comp.id ? 'secondary' : 'ghost'} aria-current={selectedSection === section && selectedComponent === comp.id ? 'step' : undefined}
           className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left text-xs"
-          disabled={isSaving || isGenerating} onClick={() => selectComponent(section, comp.id)}>
+          disabled={planBusy} onClick={() => selectComponent(section, comp.id)}>
           <span><span className="block">{comp.label}</span><span className="block text-[11px] text-muted-foreground">{getComponentStatus(section, comp.id)}</span></span>
         </Button>)}
       </div>}
@@ -1481,13 +1427,6 @@ const ProjectEdit = () => {
       </DashboardLayout>
     );
   }
-
-  // Calculate average progress
-  const getAverageProgress = () => {
-    const values = Object.entries(recalculateWritingProgress(formData, projectData?.type || 'proposal').progress).filter(([key]) => structure[key]).map(([, value]) => value);
-    const average = values.reduce((a: number, b: number) => a + b, 0) / values.length;
-    return Math.round(average); // Return a rounded integer percentage
-  };
 
   // Get structure based on project type
   const structure = projectData?.type === 'proposal' ? proposalStructure : reportStructure;
@@ -1547,6 +1486,7 @@ const ProjectEdit = () => {
   };
 
   const handleSaveAndNext = async () => {
+    if (pendingEvidence) { await handleSave(); return; }
     const next = workflowSteps[currentStepIndex + 1];
     if (!await saveWriting(next ? { section: next.section, component: next.component } : undefined)) return;
     addToRecent(selectedSection, selectedComponent, selectedComponentMeta?.label || '');
@@ -1555,6 +1495,7 @@ const ProjectEdit = () => {
 
 
   const updateReferencesContent = (content: string, items?: any[]) => {
+    if (selectedSection === 'references') setReviewed(false);
     setFormData(prev => ({
       ...prev,
       chapters: {
@@ -1568,11 +1509,17 @@ const ProjectEdit = () => {
     }));
   };
 
-  const syncReferenceItems = (items: any[]) => {
-    updateReferencesContent(
-      items.map((item: any) => makeReferenceParagraph(item.reference)).join(''),
-      items
-    );
+  const syncReferenceItems = (id: string, items: any[]) => {
+    const references = formData.chapters.references;
+    const previous = references.items.find((item: {id: string}) => item.id === id);
+    const replacement = items.find(item => item.id === id);
+    const updated = previous && replaceReferenceEntry(references.content || '', previous.reference, replacement?.reference);
+    if (typeof updated !== 'string') {
+      toast.info('This entry changed in the manuscript. Edit the References section directly to preserve your other sources.');
+      return false;
+    }
+    updateReferencesContent(updated, items);
+    return true;
   };
 
   const appendReference = (reference: string, sourceType: string, acceptedOld = false, notify = true) => {
@@ -1583,58 +1530,14 @@ const ProjectEdit = () => {
     const cleanReference = reference.trim();
     if (!cleanReference || hasProjectReference(formData.chapters?.references, cleanReference)) {
       if (notify) toast.info('This reference is already in the project.');
-      return;
+      return false;
     }
     updateReferencesContent(
       `${current}${makeReferenceParagraph(cleanReference)}`,
       [...currentItems, buildReferenceItem(cleanReference, sourceType, acceptedOld)]
     );
     if (notify) toast.info('Reference added to your draft. Save the project to keep it.');
-  };
-
-  const addCitationPlaceholdersToFormData = (baseData: any, content: string) => {
-    const generatedCitationKeys = extractCitationKeysWide(content);
-    if (!generatedCitationKeys.length) {
-      return { nextFormData: baseData, addedKeys: [] as string[] };
-    }
-
-    const existingItems = Array.isArray(baseData.chapters?.references?.items)
-      ? baseData.chapters.references.items
-      : [];
-    const existingText = stripHtml(baseData.chapters?.references?.content || '');
-    const addedKeys: string[] = [];
-    const placeholderItems = generatedCitationKeys
-      .filter((key) => {
-        const { author, year } = splitCitationKey(key);
-        const exists = existingText.toLowerCase().includes(author.toLowerCase()) && existingText.includes(year);
-        if (!exists) addedKeys.push(key);
-        return !exists;
-      })
-      .map((key) => buildReferenceItem(buildReferencePlaceholderFromKey(key), 'generated-placeholder'));
-
-    if (!placeholderItems.length) {
-      return { nextFormData: baseData, addedKeys: [] as string[] };
-    }
-
-    const nextItems = [...existingItems, ...placeholderItems];
-    return {
-      nextFormData: {
-        ...baseData,
-        chapters: {
-          ...baseData.chapters,
-          references: {
-            ...(baseData.chapters?.references || {}),
-            content: nextItems.map((item: any) => makeReferenceParagraph(item.reference)).join(''),
-            items: nextItems,
-          },
-        },
-        progress: {
-          ...baseData.progress,
-          references: 100,
-        },
-      },
-      addedKeys,
-    };
+    return true;
   };
 
   const handleInsertCitation = () => {
@@ -1653,13 +1556,14 @@ const ProjectEdit = () => {
       setTemporaryContent(prev => appendManualCitation(prev, author, year));
     }
     setReviewed(false);
+    changeEditorArea('write');
     toast.success(`Inserted citation ${citation}`);
   };
 
   const handleAddReferencePlaceholder = (key: string) => {
     const placeholder = buildReferencePlaceholderFromKey(key);
     appendReference(placeholder, 'placeholder');
-    toast.success(`Added a reference placeholder for ${key}.`);
+
   };
 
   const handleAddAllReferencePlaceholders = async () => {
@@ -1671,31 +1575,13 @@ const ProjectEdit = () => {
     const currentItems = Array.isArray(formData.chapters?.references?.items)
       ? formData.chapters.references.items
       : [];
-    const nextItems = [
-      ...currentItems,
-      ...missingReferenceKeys.map((key) => buildReferenceItem(buildReferencePlaceholderFromKey(key), 'placeholder')),
-    ];
-    const nextReferences = {
-      ...(formData.chapters?.references || {}),
-      content: nextItems.map((item: any) => makeReferenceParagraph(item.reference)).join(''),
-      items: nextItems,
-    };
-    const nextFormData = {
-      ...formData,
-      chapters: {
-        ...formData.chapters,
-        references: nextReferences,
-      },
-      progress: {
-        ...formData.progress,
-        references: 100,
-      },
-    };
-
-    setFormData(nextFormData);
-    await persistProjectFormData(nextFormData, `Added ${missingReferenceKeys.length} reference placeholder${missingReferenceKeys.length === 1 ? '' : 's'}.`);
-    setSelectedSection('references');
-    setSelectedComponent('content');
+    const content = formData.chapters.references?.content || '';
+    const additions = [...new Set(missingReferenceKeys.map(buildReferencePlaceholderFromKey))]
+      .filter(value => !hasProjectReference(formData.chapters.references, value))
+      .map(value => buildReferenceItem(value, 'placeholder'));
+    if (!additions.length) { toast.info('These reminders are already in your draft.'); return; }
+    updateReferencesContent(content + additions.map(item => makeReferenceParagraph(item.reference)).join(''), [...currentItems, ...additions]);
+    toast.info('Reminders added to the draft. Replace each with a real reference before submission.');
   };
 
   const handleRepairDocument = () => {
@@ -1710,9 +1596,9 @@ const ProjectEdit = () => {
       toast.info('Paste or type the full APA reference first.');
       return;
     }
-    appendReference(reference, 'manual');
+    if (!appendReference(reference, 'manual')) return;
     setManualReference('');
-    toast.success('Manual reference added.');
+
   };
 
   const handleStartEditReference = (item: any) => {
@@ -1733,14 +1619,14 @@ const ProjectEdit = () => {
     const currentItems = Array.isArray(formData.chapters?.references?.items)
       ? formData.chapters.references.items
       : [];
-    syncReferenceItems(currentItems.map((item: any) => item.id === editingReferenceId
+    if (!syncReferenceItems(editingReferenceId, currentItems.map((item: any) => item.id === editingReferenceId
       ? { ...item, reference: nextText, year: getReferenceYear(nextText) }
       : item
-    ));
+    ))) return;
     setEditingReferenceId(null);
     setEditingReferenceText('');
     toast.success('Reference updated.');
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
   const handleDeleteReference = (id: string) => {
@@ -1751,23 +1637,28 @@ const ProjectEdit = () => {
     const currentItems = Array.isArray(formData.chapters?.references?.items)
       ? formData.chapters.references.items
       : [];
-    syncReferenceItems(currentItems.filter((item: any) => item.id !== id));
+    if (!syncReferenceItems(id, currentItems.filter((item: any) => item.id !== id))) return;
     toast.success('Reference deleted.');
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
-  const handleInsertCitationFromReference = (item: any) => {
-    const author = String(item.reference || '').split(/[.(]/)[0]?.replace(/,\s*[A-Z].*$/, '').trim() || 'Source';
-    const year = item.year || getReferenceYear(item.reference) || 'n.d.';
-    setCitationDraft(prev => ({ ...prev, author, year }));
-    const citation = `(${author}, ${year})`;
-    if (!isEditing) {
-      setIsEditing(true);
-      setTemporaryContent(`${selectedContent}${selectedContent ? ' ' : ''}${citation}`);
-    } else {
-      setTemporaryContent(prev => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}${citation}`);
+  const handleInsertCitationFromReference = (item: {reference: string}) => {
+    if (!citationAllowed) return;
+    const match = item.reference.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)/i);
+    if (!match) { toast.info('Check the author and date before citing this reference.'); return; }
+    const names = match[1].trim().replace(/\.$/, '');
+    const author = names.split(',')[0].trim();
+    if (names.includes('&') || /,\s*[A-Z][.].*,\s*[A-Z]/.test(names)) {
+      setCitationDraft(prev => ({...prev, author: '', year:match[2]}));
+      toast.info('Enter the author names for this multi-author work in Insert citation.');
+      return;
     }
-    toast.success(`Inserted citation ${citation}`);
+    const insert = (value: string) => appendManualCitation(value, author, match[2]);
+    setTemporaryContent(insert(isEditing ? temporaryContent : selectedContent));
+    setIsEditing(true);
+    setReviewed(false);
+    changeEditorArea('write');
+    toast.success('Citation added. Check it against the source before saving.');
   };
 
   const handleLookupReference = async () => {
@@ -1857,7 +1748,7 @@ const ProjectEdit = () => {
 
   const handleDeleteSource = (id: string) => {
     syncSourceItems(sourceItems.filter((source: any) => source.id !== id));
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
   const handleAddSourceToReferences = (source: any) => {
@@ -1866,11 +1757,12 @@ const ProjectEdit = () => {
 
   const handleInsertSourceCitation = (source: any) => {
     const citation = source.citationText || makeCitationText(source);
+    setReviewed(false);
     if (!isEditing) {
       setIsEditing(true);
-      setTemporaryContent(`${selectedContent}${selectedContent ? ' ' : ''}${citation}`);
+      setTemporaryContent(`${selectedContent} ${escapeHtml(citation)}`);
     } else {
-      setTemporaryContent(prev => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}${citation}`);
+      setTemporaryContent(prev => `${prev} ${escapeHtml(citation)}`);
     }
     appendReference(source.apaReference || buildApaFromSource(source), source.sourceType, source.acceptedOld, false);
     toast.success(`Inserted ${citation} with its matching reference. Save the project to keep both.`);
@@ -1921,7 +1813,7 @@ const ProjectEdit = () => {
     }));
     setAssetDraft({ type: assetDraft.type, title: '', objectiveKey: assetDraft.objectiveKey, note: '', imageName: '' });
     toast.success(`${item.number} added.`);
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
   const handleRemoveTableFigure = (id: string) => {
@@ -1932,7 +1824,7 @@ const ProjectEdit = () => {
         _tableFigureRegister: tableFigureItems.filter((item: any) => item.id !== id)
       }
     }));
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
   const handleInsertAssetCaption = (item: any) => {
@@ -2047,7 +1939,7 @@ const ProjectEdit = () => {
       ]
     });
     toast.success('Chapter 4 result added with percentages.');
-    toast.info('Remember to click Save Changes when you are done.');
+    toast.info('Save the project to keep your changes.');
   };
 
   const getPageMeta = () => {
@@ -2152,35 +2044,25 @@ const ProjectEdit = () => {
   });
   const selectedSectionLabel = selectedComponentMeta?.label || getSectionLabel(selectedSection);
   const evidenceSearchStrings = generateEvidenceSearchStrings(formData.title || projectData?.title || '', selectedSectionLabel);
-  const documentChecks = runUhpabChecks(projectData, formData, citationKeys, missingReferenceKeys, oldReferenceEntries, tableFigureItems);
-  const checkSummary = {
-    passed: documentChecks.filter((check) => check.status === 'Passed').length,
-    attention: documentChecks.filter((check) => check.status === 'Needs attention').length,
-    missing: documentChecks.filter((check) => check.status === 'Missing').length
-  };
+  const citationAllowed = selectedSection.startsWith('chapter') && !fixedSection && !isCurrentComponentAutoFilled && guide.citationPolicy !== 'none';
   const showEvidenceTools = sourcesView || selectedSection === 'references' || selectedSection === 'chapter5';
   const showSpecialSupportTools = selectedSection === 'references' || (selectedSection === 'chapter4' && projectData?.type === 'report');
   const shouldShowSupportPanel = sourcesView || showSpecialSupportTools || (showEvidenceTools && supportPanelOpen);
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="space-y-6">
+      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="space-y-3">
         <ProjectWorkspaceNav project={{ id: projectId!, title: formData.title, type: projectData.type }} active={sourcesView ? 'sources' : 'write'}
           busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
           onEditorArea={changeEditorArea}/>
-        {/* Header */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex w-full min-w-0 items-start gap-3">
-            <Button variant="ghost" size="icon" disabled={pendingChanges || pendingEvidence || isSaving || isGenerating} aria-label="Project overview" title="Project overview" onClick={() => navigate(`/projects/${projectId}`)}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div className="min-w-0 flex-1">
-              <h1 className="mb-3 text-2xl font-semibold">{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
-              <details className="mb-3 min-w-0 rounded-md border bg-card px-3 py-2">
-              <summary className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
-                <span className="min-w-0 flex-1 truncate" title={formData.title}>{formData.title}</span>
-                <span className="flex shrink-0 items-center gap-1.5 text-primary"><Pencil size={14} aria-hidden="true" />Edit title</span>
-              </summary>
+        <header className="min-w-0">
+          <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
+          <details className="min-w-0">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate font-medium" title={formData.title}>{formData.title || 'Untitled project'}</span>
+              <span className="flex shrink-0 items-center gap-1.5 text-primary"><Pencil size={14} aria-hidden="true" />Title &amp; export</span>
+            </summary>
+            <div className="space-y-3 rounded-lg border bg-card p-3">
               <WorkspaceTextField
                 id="editor-project-title"
                 label="Project title"
@@ -2190,39 +2072,16 @@ const ProjectEdit = () => {
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 className="min-h-40 sm:min-h-28"
               />
-              </details>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <span>{projectData?.type === 'proposal' ? 'Research Proposal' : 'Final Report'}</span>
-                <span>-</span>
-                <span>Overall Progress: {getAverageProgress()}%</span>
-              <span role="status">{isSaving ? 'Saving...' : pendingChanges || pendingEvidence ? 'Unsaved changes' : projectSaveLabel(user?.id || '', isSupabaseConfigured)}</span>
-              </div>
+              <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
+                disabled={planBusy || pendingChanges || isEditing}
+                disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
             </div>
-          </div>
-          
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            {projectData?.type === 'proposal' && <Button variant="outline" disabled={isSaving || pendingChanges || pendingEvidence || isEditing} title={pendingChanges || pendingEvidence ? 'Save your project before creating slides' : 'Create slides from your saved proposal'} onClick={() => navigate(`/defence-slides?project=${projectId}`)} className="gap-2"><Presentation size={16} />Defence slides</Button>}
-            {!isEditing && (documentArtifactCount > 0 || missingReferenceKeys.length > 0) && (
-              <Button variant="outline" onClick={handleRepairDocument} disabled={isSaving || isDownloading || isGenerating} className="gap-2 bg-white">
-                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand className="h-4 w-4" />}
-                Repair document
-              </Button>
-            )}
-            
-            {(pendingChanges || pendingEvidence) && <Button onClick={handleSave} disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} variant="outline" className="gap-2">
-              {isSaving ? 'Saving...' : 'Save project'}
-              <Save className="h-4 w-4" />
-            </Button>}
-          </div>
-        </div>
+          </details>
+        </header>
 
         <ManuscriptCorrectionDialog open={correctionOpen} onOpenChange={setCorrectionOpen} project={{ ...formData, type: projectData.type }}
           onApply={chapters => { setFormData(previous => ({ ...previous, chapters })); setReviewed(false); toast.success('Corrections placed in your working draft. Review them, then save the project.'); }}
           onEdit={(section, component) => { setSelectedSection(section); setSelectedComponent(component); }} />
-        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
-          disabled={isSaving || pendingChanges || pendingEvidence || isEditing || isGenerating || toolsBusy || appendixBusy || !!pendingDraft}
-          disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
-
         {error && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
@@ -2272,7 +2131,7 @@ const ProjectEdit = () => {
           </Alert>
         )}
 
-        {selectedSection === 'references' && (
+        {selectedSection === 'references' && !isEditing && (
           <Alert>
             <BookText className="h-4 w-4" />
             <AlertTitle>Reference tracker</AlertTitle>
@@ -2332,7 +2191,8 @@ const ProjectEdit = () => {
                   ? 'Tables, charts, and result helpers appear here only while you are working on Chapter 4.'
                   : 'Evidence tools appear here only while you are writing sections that need sources.'}
             </p>
-          <fieldset disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} className="min-w-0"><Accordion
+          {selectedSection === 'references' && isEditing && <p role="status">Save or cancel your References edit in Write before changing sources.</p>}
+          <fieldset disabled={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft || (selectedSection === 'references' && isEditing)} className="min-w-0"><Accordion
             type="multiple"
             key={selectedSection}
             value={openEvidenceSections}
@@ -2366,23 +2226,10 @@ const ProjectEdit = () => {
                   </div>
 
                   <div className="rounded-lg border bg-muted/20 p-3">
-                    <p className="font-medium">UHPAB checker</p>
-                    <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                      <span className="rounded-full bg-emerald-100 px-2 py-1 font-medium text-emerald-700">{checkSummary.passed} passed</span>
-                      <span className="rounded-full bg-amber-100 px-2 py-1 font-medium text-amber-800">{checkSummary.attention} attention</span>
-                      <span className="rounded-full bg-destructive/10 px-2 py-1 font-medium text-destructive">{checkSummary.missing} missing</span>
-                    </div>
-                    <div className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1">
-                      {documentChecks.filter((check) => check.status !== 'Passed').slice(0, 8).map((check) => (
-                        <div key={`${check.section}-${check.label}`} className="rounded-md border bg-white p-2 text-sm">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium">{check.label}</span>
-                            <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", check.status === 'Missing' ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-800")}>{check.status}</span>
-                          </div>
-                          <p className="text-xs text-muted-foreground">{check.detail}</p>
-                        </div>
-                      ))}
-                    </div>
+                    <p className="font-medium">Check sources before submission</p>
+                    <p className="mt-2 text-sm">Open the roadmap in Write for a list of citations to check and links back to your text.</p>
+                    <button type="button" className="min-h-11 text-sm font-medium text-primary underline"
+                      onClick={() => { changeEditorArea('write'); setRoadmapVisible(true); }}>Open roadmap</button>
                   </div>
                 </div>
 
@@ -2446,7 +2293,7 @@ const ProjectEdit = () => {
                       {source.notes && <p className="mt-2 text-xs">{source.notes}</p>}
                       <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{source.apaReference}</p>
                       <div className="mt-3 flex flex-wrap gap-1">
-                        <Button size="sm" variant="outline" disabled={!selectedSection.startsWith('chapter') || isCurrentComponentAutoFilled} title={!selectedSection.startsWith('chapter') ? 'Open the writing section that needs this citation first' : 'Insert in the current writing section'} onClick={() => handleInsertSourceCitation(source)}>
+                        <Button size="sm" variant="outline" disabled={!citationAllowed} title={!selectedSection.startsWith('chapter') ? 'Open the writing section that needs this citation first' : 'Insert in the current writing section'} onClick={() => handleInsertSourceCitation(source)}>
                           <Quote className="mr-1 h-3 w-3" />
                           Cite
                         </Button>
@@ -2489,16 +2336,19 @@ const ProjectEdit = () => {
                     </div>
                     <div className="space-y-2">
                       <Input
+                        aria-label="Citation author or organisation"
                         value={citationDraft.author}
                         onChange={(event) => setCitationDraft(prev => ({ ...prev, author: event.target.value }))}
                         placeholder="WHO or Ministry of Health"
                       />
                       <Input
+                        aria-label="Citation year"
                         value={citationDraft.year}
                         onChange={(event) => setCitationDraft(prev => ({ ...prev, year: event.target.value }))}
                         placeholder="2021 or n.d."
                       />
-                      <Button onClick={handleInsertCitation} className="w-full gap-2">
+                      <p className="text-xs text-muted-foreground">{citationAllowed ? 'Add to ' + selectedSectionLabel : 'Open a writing section that uses citations to insert one.'}</p>
+                      <Button disabled={!citationAllowed} onClick={handleInsertCitation} className="w-full gap-2">
                         <Quote className="h-4 w-4" />
                         Insert citation
                       </Button>
@@ -2632,7 +2482,7 @@ const ProjectEdit = () => {
                             <div className="space-y-2">
                               <p className="line-clamp-3">{item.reference}</p>
                               <div className="flex flex-wrap gap-1">
-                                <Button size="sm" variant="outline" onClick={() => handleInsertCitationFromReference(item)}>
+                                <Button size="sm" variant="outline" disabled={!citationAllowed || /\[\[/.test(item.reference)} onClick={() => handleInsertCitationFromReference(item)}>
                                   <Quote className="mr-1 h-3 w-3" />
                                   Cite
                                 </Button>
@@ -2879,7 +2729,7 @@ const ProjectEdit = () => {
           <div ref={sectionBarRef} className="sticky z-30 flex items-center justify-between gap-2 border-y bg-background px-1 py-1 sm:gap-3 sm:px-3 sm:py-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
             <div className="min-w-0 flex-1 text-sm">
               <p className="truncate font-medium" title={getSectionLabel(selectedSection)}>{getSectionLabel(selectedSection)}</p>
-              <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {getAverageProgress()}% reviewed</p>
+              <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {plan.percent}% reviewed</p>
             </div>
             <Button ref={roadmapTriggerRef} variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
               onClick={() => { setRoadmapSection(selectedSection); setRoadmapOpen(true); setRoadmapVisible(true); }}>
@@ -2887,7 +2737,7 @@ const ProjectEdit = () => {
             </Button>
           </div>
           <Sheet open={roadmapVisible} onOpenChange={setRoadmapVisible}>
-            <SheetContent className="flex w-full flex-col sm:max-w-md" onCloseAutoFocus={event => {
+            <SheetContent className="flex h-[100dvh] w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
               event.preventDefault();
               const selected = roadmapSelectionPending.current;
               roadmapSelectionPending.current = false;
@@ -2898,9 +2748,14 @@ const ProjectEdit = () => {
             }}>
               <SheetHeader className="shrink-0 pr-6 text-left">
                 <SheetTitle>Research roadmap</SheetTitle>
-                <SheetDescription>{getAverageProgress()}% reviewed · {currentStepIndex + 1} of {workflowSteps.length} sections</SheetDescription>
+                <SheetDescription>{pendingChanges ? 'Save your edits to update the checks.' : 'Choose a section or check your draft before submission.'}</SheetDescription>
               </SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
+                <details className="my-2 border-b open:pb-4">
+                  <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold">Submission checks</summary>
+                  <StudentChecks plan={plan} open={openPlanStep} disabled={planBusy} />
+                </details>
                 {getWorkflowOrder(projectData?.type || 'proposal')
                   .filter(section => structure[section as keyof typeof structure])
                   .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}
@@ -2962,15 +2817,19 @@ const ProjectEdit = () => {
                     onResolveRequirements={() => { setPreparationExpanded(true); setShowPreparationErrors(true); }}
                     fixedSection={fixedSection}
                     reviewed={reviewed}
+                    checkPrompt={guide.check}
+                    referenceText={formData.chapters.references?.content || ''}
+                    onReferences={() => { changeEditorArea('sources'); setOpenEvidenceSections(['references-manager']); window.scrollTo({ top: 0 }); }}
+                    evidenceExpected={guide.citationPolicy === 'evidence'}
                     onReview={setReviewed}
                     nextLabel={upcoming && upcoming.section !== selectedSection && upcoming.label !== upcoming.sectionLabel
                       ? upcoming.sectionLabel + ' · ' + upcoming.label : upcoming?.label}
                     sectionKey={selectedSection + '.' + selectedComponent}
                     preparation={writingWorkspace && (!fixedSection || selectedComponent === 'researchQuestions' || currentNeeds.length > 0) ? (
                       <div className="space-y-4">
-                      {(currentNeeds.length > 0 || ['studyDesign', 'sampleSize', 'samplingMethod', 'specificObjectives', 'researchQuestions'].includes(selectedComponent)) && <Accordion key={`${selectedSection}-${selectedComponent}`} type="single" collapsible value={preparationExpanded || currentNeeds.length > 0 ? 'prepare' : ''} onValueChange={value => setPreparationExpanded(value === 'prepare')}>
+                      {(currentNeeds.length > 0 || ['studyDesign', 'sampleSize', 'samplingMethod', 'specificObjectives', 'researchQuestions'].includes(selectedComponent)) && <Accordion key={`${selectedSection}-${selectedComponent}`} type="single" collapsible value={preparationExpanded ? 'prepare' : ''} onValueChange={value => setPreparationExpanded(value === 'prepare')}>
                         <AccordionItem value="prepare" className="border-y">
-                          <AccordionTrigger className="min-h-12 text-left">{['specificObjectives', 'researchQuestions'].includes(selectedComponent) ? 'Number of objectives' : 'Your methodology decisions'}{currentNeeds.length ? ` · ${currentNeeds.length} needed` : ''}</AccordionTrigger>
+                          <AccordionTrigger className="min-h-12 text-left">{['specificObjectives', 'researchQuestions'].includes(selectedComponent) ? 'Number of objectives' : 'Study details for this section'}{currentNeeds.length ? ` · ${currentNeeds.length} needed` : ''}</AccordionTrigger>
                           <AccordionContent className="space-y-4">
                             {!['specificObjectives', 'researchQuestions'].includes(selectedComponent) && <p className="text-xs text-muted-foreground"><span className="font-semibold text-red-600 dark:text-red-400">*</span> Required for draft generation</p>}
                             <ChapterStudyDetails embedded showErrors={showPreparationErrors} workspace={writingWorkspace} sectionId={selectedComponent} disabled={isSaving || isGenerating} onChange={updateStudyWorkspace} />
@@ -3044,7 +2903,7 @@ const ProjectEdit = () => {
                     onSaveAndNext={handleSaveAndNext}
                     isAutoFilled={isCurrentComponentAutoFilled}
                     isDeferredFinalPage={!!currentStep?.deferred}
-                    allowCitation={!fixedSection && !isCurrentComponentAutoFilled && guide.citationPolicy !== 'none'}
+                    allowCitation={citationAllowed}
                     pageMeta={pageMeta}
                   /></>
                 )}

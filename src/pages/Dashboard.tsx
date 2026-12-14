@@ -1,3 +1,4 @@
+import { savedProgress as projectProgress } from '@/lib/studentPlan';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Archive, BookOpen, FileSearch, FileText, HelpCircle, Lightbulb, PenLine, Plus } from 'lucide-react';
@@ -12,11 +13,7 @@ import { savedWritingSection } from '@/lib/projectSectionNavigation';
 import type { Project } from '@/types';
 import { savedMarkingSummary } from '@/lib/markingPresentation';
 
-const projectProgress = (project: Project) => {
-  const values = Object.values(project.progress || {}).filter((value): value is number =>
-    typeof value === 'number' && Number.isFinite(value));
-  return values.length ? Math.max(0, Math.min(100, Math.round(values.reduce((sum, value) => sum + value, 0) / values.length))) : 0;
-};
+
 
 const dateLabel = (value: string) => {
   const date = new Date(value);
@@ -95,7 +92,7 @@ const Dashboard = () => {
                   <div className="mt-4 max-w-md">
                     <div className="mb-2 flex flex-wrap justify-between gap-3 text-xs text-muted-foreground">
                       <span className="capitalize">{activeProject.type} - Updated {dateLabel(activeProject.updatedAt)}</span>
-                      <span>{projectProgress(activeProject)}% complete</span>
+                      <span>{projectProgress(activeProject)}% self-reviewed</span>
                     </div>
                     <Progress value={projectProgress(activeProject)} className="research-progress h-1.5" aria-label="Project progress" />
                   </div>
@@ -147,7 +144,7 @@ const Dashboard = () => {
                 <li key={project.id}>
                   <Link to={`/projects/${project.id}`} className="flex min-h-20 items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <FileText size={19} className="shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1"><h3 className="line-clamp-2 break-words text-sm font-medium">{project.title}</h3><p className="mt-1 text-xs capitalize text-muted-foreground">{project.type} - {projectProgress(project)}% complete - {dateLabel(project.updatedAt)}</p></div>
+                    <div className="min-w-0 flex-1"><h3 className="line-clamp-2 break-words text-sm font-medium">{project.title}</h3><p className="mt-1 text-xs capitalize text-muted-foreground">{project.type} - {projectProgress(project)}% self-reviewed - {dateLabel(project.updatedAt)}</p></div>
                     <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
                   </Link>
                 </li>

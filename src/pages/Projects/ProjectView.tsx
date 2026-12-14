@@ -1,3 +1,5 @@
+import { studentPlan, type PlanStep } from '@/lib/studentPlan';
+import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -16,10 +18,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+
 import { useProjects } from '@/contexts/ProjectContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { MoreVertical, Edit, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2, Presentation, FileSearch } from 'lucide-react';
+import { MoreVertical, Edit, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,17 +139,9 @@ const ProjectView = () => {
     }
   };
 
-  // Calculate average progress
-  const getAverageProgress = () => {
-    if (!projectData || !projectData.progress) return 0;
-    
-    const values = Object.values(projectData.progress) as number[];
-    if (values.length === 0) return 0;
-    
-    const sum = values.reduce((a: number, b: number) => a + b, 0);
-    const average = sum / values.length;
-    return Math.round(average); // Return a rounded integer percentage
-  };
+  const plan = React.useMemo(() => projectData ? studentPlan(projectData, projectData.type) : null, [projectData]);
+  const openStep = ({ section, component }: PlanStep) =>
+    navigate('/projects/' + projectId + '/edit?' + new URLSearchParams({ section, component }));
 
   // Format date to readable format
   const formatDate = (dateString: string) => {
@@ -214,8 +208,6 @@ const ProjectView = () => {
                 <Edit className="h-4 w-4" />
                 Continue writing
               </Button>
-              {projectData?.type === 'proposal' && <Button variant="outline" className="gap-2" onClick={() => navigate(`/defence-slides?project=${projectId}`)}><Presentation size={16} />Defence slides</Button>}
-              <Button variant="outline" className="gap-2" onClick={() => navigate(`/document-analysis?project=${projectId}`, { state: { projectReviewId: projectId } })}><FileSearch size={16} />Check saved text</Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" aria-label="More project actions" title="More project actions">
@@ -257,24 +249,16 @@ const ProjectView = () => {
               </DropdownMenu>
             </>
           }
-          aside={
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <Badge variant="outline" className="capitalize">{projectData?.type}</Badge>
-                  <p className="mt-3 text-3xl font-bold">{getAverageProgress()}%</p>
-                  <p className="text-sm text-muted-foreground">self-reviewed sections</p>
-                </div>
-                <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <FileText className="h-5 w-5" />
-                </span>
-              </div>
-              <Progress value={getAverageProgress()} className="h-2" />
-            </div>
-          }
+          aside={plan && <NextTask plan={plan} open={openStep} disabled={isDeleting} />}
         />
 
-        <ManuscriptDownload projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
+        {plan && <section aria-label="Writing plan" className="space-y-3">
+
+          <details className="rounded-xl border bg-card px-4 open:pb-4">
+            <summary className="min-h-12 cursor-pointer py-3 font-semibold">Submission checks</summary>
+            <StudentChecks plan={plan} open={openStep} disabled={isDeleting} />
+          </details>
+        </section>}
 
         {error && (
           <WorkspaceStatusNote
@@ -308,7 +292,8 @@ const ProjectView = () => {
           <p className="mt-1 text-sm text-muted-foreground">Your section checklist is not a marking-guide score. Drafts stay saved before you tick sections reviewed.</p>
           <div className="mt-2 grid gap-x-6 md:grid-cols-2">
             {projectSectionLinks(projectData).map(({ section, title, to }) => {
-              const savedProgress = projectData.progress?.[section];
+              const steps = plan?.steps.filter(s => s.section === section) || [];
+              const savedProgress = steps.length ? Math.round(steps.filter(s => s.checked).length * 100 / steps.length) : 0;
               const value = typeof savedProgress === 'number' && Number.isFinite(savedProgress) ? Math.max(0, Math.min(100, savedProgress)) : 0;
               return (
                 <Link key={section} to={to} aria-label={`Open ${title}`} className="min-w-0 border-b py-4 transition-colors hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
