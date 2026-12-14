@@ -183,7 +183,7 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
 
 export function ResearchReview(props:Props) {
   const [expanded,setExpanded]=useState(false);
-  return <details className="min-w-0 rounded-xl border bg-card px-3 text-sm" onToggle={e=>{if(e.target===e.currentTarget)setExpanded(e.currentTarget.open)}}>
+  return <details data-submission-review className="min-w-0 scroll-mt-24 rounded-lg border bg-card px-3 text-sm" onToggle={e=>{if(e.target===e.currentTarget)setExpanded(e.currentTarget.open)}}>
     <summary className="min-h-12 cursor-pointer py-3 font-semibold"><ClipboardCheck className="mr-1 inline h-4 w-4" aria-hidden="true"/>Prepare for submission</summary>
     {expanded && (props.pending ? <p className="pb-4">Save your edits and finish adding sources to update this review.</p> : <ReviewBody key={props.revision} {...props}/>)}
   </details>;

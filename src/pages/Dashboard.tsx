@@ -120,13 +120,21 @@ const Dashboard = () => {
                   </p>
                 )}
                 {resumeLabel && <p className="mt-4 break-words text-sm">Resume at <strong>{resumeLabel}</strong></p>}
-                <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                {!activeProject && <ol aria-label="Research journey" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                  {['Topic','Proposal','Data collection','Report','Defence'].map((step,i)=>
+                    <li key={step} aria-current={i===Number(hasTopic)?'step':undefined}
+                      className="text-muted-foreground aria-[current=step]:font-semibold aria-[current=step]:text-primary">{i+1}. {step}</li>)}
+                </ol>}
+                <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <Button asChild className="research-primary min-h-11 gap-2 shadow-sm">
                   <Link to={nextAction.route} state={!activeProject && hasTopic ? { prefillTitle: user?.researchTopic } : undefined}>
                   {activeProject ? <PenLine size={17} /> : hasTopic ? <Plus size={17} /> : <Lightbulb size={17} />}
                   {nextAction.label}<ArrowRight size={16} /></Link>
                 </Button>
                 {activeProject && !completed && <Button asChild variant="ghost"><Link to={`/projects/${activeProject.id}`}>Project overview</Link></Button>}
+                {activeProject && <Button asChild variant="outline" className="min-h-11">
+                  <Link to={`/projects/${activeProject.id}?prepare=1`}>Prepare for submission</Link>
+                </Button>}
                 {!activeProject && !hasTopic && (
                   <Button variant="ghost" size="sm" asChild><Link to="/projects/new?type=proposal">I already have a topic</Link></Button>
                 )}

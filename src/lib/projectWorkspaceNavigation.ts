@@ -43,7 +43,7 @@ export function projectWorkspaceLinks(project: ProjectIdentity, reviewInputId: s
     { area: 'write', label: 'Write', to: `${base}/edit` },
     { area: 'sources', label: 'Sources', to: `${base}/edit?open=sources` },
     { area: 'review', label: 'Review', to: `/document-analysis?project=${project.id}` },
-    ...(project.type === 'proposal' ? [{ area: 'defence' as const, label: 'Defence', to: `/defence-slides?project=${project.id}` }] : []),
+    { area: 'defence', label: 'Defence', to: `/defence-slides?${project.type==='report'?'report':'project'}=${project.id}` },
   ].map(item => ({ ...item, to: item.area === 'defence' ? item.to : withProjectReviewInput(item.to, reviewInputId) })) as ProjectWorkspaceLink[];
 }
 

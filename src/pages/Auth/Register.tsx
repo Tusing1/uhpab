@@ -166,7 +166,9 @@ const Register = () => {
         setGeminiApiKey('');
         return;
       }
-      navigate(topicMode === 'generate-topic' ? '/research-topic-generator?from=signup&type=proposal' : '/getting-started');
+      if (topicMode === 'generate-topic') navigate('/research-topic-generator?from=signup&type=proposal');
+      else if (researchTopic.trim()) navigate('/projects/new?type=proposal', {state:{prefillTitle:researchTopic.trim()}});
+      else navigate('/getting-started');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create your account. Check your connection and try again.');
     } finally {

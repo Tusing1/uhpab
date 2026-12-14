@@ -180,7 +180,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
           {isEditing ? 'Editing' : reviewed && activeHasContent ? <><Check className="h-4 w-4 text-teal-700" aria-hidden="true" />Reviewed</> : activeHasContent ? 'Ready to review' : isDeferredFinalPage ? 'Finish later' : 'Not started'}
         </span>
       </div>
-      <ol hidden={focused} aria-label="Writing steps" className="grid grid-cols-3 gap-1 text-xs font-medium">
+      <ol hidden={focused || isAutoFilled} aria-label="Writing steps" className="grid grid-cols-3 gap-1 text-xs font-medium [&[hidden]]:hidden">
         {['Plan', 'Write', 'Check'].map((name, i) => {
           const stage = isEditing ? 1 : activeHasContent ? 2 : 0;
           return <li key={name} aria-current={stage === i ? 'step' : undefined}
@@ -199,7 +199,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
 
       <div hidden={focused} ref={preparationRef} className="[&:has(>div:empty)]:hidden empty:hidden">{preparation}</div>
 
-      {!focused && generationBlocked && !requirementsRequested && <p className="text-xs text-muted-foreground">Still needed before generation · {generationRequirements.length || 1} study details. You can write now.</p>}
+      {!focused && generationBlocked && !requirementsRequested && <p className="text-sm text-muted-foreground">Still needed before generation: {generationRequirements.length || 1} study {generationRequirements.length > 1 ? 'details' : 'detail'}. You can write your own text now.</p>}
       {!focused && generationBlocked && requirementsRequested && <div role={requirementsRequested ? 'alert' : 'status'} className="border-l-2 border-primary pl-4 text-sm">
         <p className="font-medium">Still needed before generation</p>
         <ul className="mt-1 list-disc space-y-1 pl-4">{(generationRequirements.length ? generationRequirements : ['Required study details']).map(need => <li key={need}>{need}</li>)}</ul>
@@ -232,18 +232,8 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
         <details key={sectionKey} className="group">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">Review and improve</summary>
           {showPolishActions && <p className="mb-2 text-sm">Choose one change at a time. Check the suggested wording and sources before saving.</p>}
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex min-w-0 flex-wrap justify-end gap-1 sm:gap-2">
-              {!isEditing && savedReview}
-              {!isEditing && showPolishActions && <Button variant="outline" size="sm" onClick={() => requestDraft()}>Regenerate draft</Button>}
-              {!isEditing && showPolishActions && polishActions.filter(action => action.id !== 'humanize').map((action) => (
-                <Button key={action.id} onClick={() => requestDraft(action.id)} variant="outline" size="sm" className="gap-2 bg-card">
-                  <Wand className="h-3.5 w-3.5" />
-                  {action.label}
-                </Button>
-              ))}
-            </div>
-          </div>
+          {showPolishActions && <WritingAction key={sectionKey} actions={polishActions} run={requestDraft} blocked={generationBlocked}/>}
+          {savedReview}
         </details>
       )}
 
@@ -317,7 +307,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
       <div ref={actionBarRef} data-workspace-action-bar aria-label="Section save and navigation" hidden={toolsOpen} className="fixed inset-x-0 bottom-0 z-40 space-y-1 border-t bg-background px-2 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:space-y-2 sm:py-3 sm:sticky sm:inset-x-auto sm:z-20 sm:px-0">
         <div className="flex flex-wrap items-center justify-between gap-1">
           {saveStatus && <p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>}
-          {isEditing && <span className="text-xs tabular-nums text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</span>}
+          {activeHasContent && <span className="text-xs tabular-nums text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</span>}
         </div>
         <div className="flex min-w-0 items-center justify-between gap-1 sm:flex-wrap sm:gap-2">
           <Button onClick={onPrevious} variant="ghost" aria-label="Previous section" title="Previous section" className="min-h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-4" disabled={!canPrevious}>
@@ -325,7 +315,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
             <span className="hidden sm:inline">Previous</span>
           </Button>
           <div className="flex min-w-0 flex-wrap gap-1 sm:gap-2">
-          {isEditing && <Button type="button" variant="ghost" className="min-h-11 px-2" aria-pressed={focused} onClick={() => setFocusKey(focused ? null : sectionKey || label)}>{focused ? 'Exit focus' : 'Focus'}</Button>}
+          {isEditing && <Button type="button" variant="ghost" className="min-h-11 px-2" aria-pressed={focused} aria-label={focused?'Exit focus':'Focus'} onClick={() => setFocusKey(focused ? null : sectionKey || label)}>{focused ? 'Exit focus' : 'Focus'}</Button>}
           {canNext && onSaveProject && <Button onClick={onSaveProject} disabled={busy || !canSaveProject} aria-label={saving ? 'Saving project' : 'Save project'} title="Save project without moving" variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4"><Save className="h-4 w-4" />{saving ? 'Saving...' : <><span className="sm:hidden">Save</span><span className="hidden sm:inline">Save project</span></>}</Button>}
           <Button onClick={canNext ? (isEditing ? onSaveAndNext : onNext) : (onSaveProject || saveContent)} disabled={!canNext && !!onSaveProject && !canSaveProject} variant={activeHasContent ? 'default' : 'outline'} className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4">
             {saving ? 'Saving...' : !canNext && onSaveProject ? 'Save project' : activeHasContent ? (canNext ? <><span className="sm:hidden">Save &amp; next</span><span className="hidden sm:inline">Save and Next</span></> : 'Save section') : 'Finish later'}
@@ -338,6 +328,23 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
     </fieldset>
   );
 };
+
+function WritingAction({actions,run,blocked}:{actions:{id:string;label:string}[];run:(action:string)=>void;blocked:boolean}) {
+  const options=[...actions.filter(a=>a.id!=='humanize'),{id:'draft',label:'Regenerate draft'}];
+  const [choice,choose]=React.useState(options[0].id);
+  const selected=options.find(a=>a.id===choice) || options[0];
+  return <div className="mb-3 flex min-w-0 flex-wrap items-end gap-2">
+    <label className="min-w-0 flex-[1_1_14rem] text-sm font-medium">Writing assistance
+      <select value={selected.id} onChange={e=>choose(e.target.value)}
+        className="mt-1 block min-h-11 w-full rounded-md border bg-background px-3 text-base">
+        {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
+      </select>
+    </label>
+    <Button type="button" className="min-h-11 gap-2" onClick={()=>run(selected.id)}>
+      <Wand size={16} aria-hidden="true"/>{blocked?'Review requirements':'Get suggestion'}
+    </Button>
+  </div>;
+}
 
 function InlineCitation({ onInsert }: { onInsert: (author: string, year: string) => void }) {
   const panel = React.useRef<HTMLDetailsElement>(null);

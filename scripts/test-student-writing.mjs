@@ -117,6 +117,11 @@ check('Empty and populated sections have distinguishable primary actions and a s
   const populated = render({ currentValue: '<p>Existing draft.</p>' });
   assert.doesNotMatch(populated, /Generate draft/);
   assert.match(populated, /Edit section/);
+  const assistance=render({currentValue:'Existing text',aiActions:[{id:'shorten',label:'Shorten'},{id:'academic',label:'Make academic'}]});
+  assert.match(assistance,/Writing assistance/);
+  assert.match(assistance,/option value="shorten"/);
+  assert.equal((assistance.match(/Get suggestion/g)||[]).length,1);
+  assert.doesNotMatch(render({currentValue:'Title',isAutoFilled:true}),/Get suggestion/);
   assert.equal((populated.match(/Save and Next/g) || []).length, 1);
   const editing = render({ isEditing: true, temporaryContent: '<p>Current edit.</p>' });
   assert.match(editing, /Cancel editing/);

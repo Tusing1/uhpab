@@ -7,7 +7,7 @@ import { studentPlan, type PlanStep } from '@/lib/studentPlan';
 import { NextTask } from '@/components/projects/StudentChecks';
 import { revisionKey } from '@/lib/submissionWorkspace';
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import { ProjectWorkspaceNav } from '@/components/projects/ProjectWorkspaceNav';
@@ -27,13 +27,12 @@ import {
 
 import { useProjects } from '@/contexts/ProjectContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { MoreVertical, Edit, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2 } from 'lucide-react';
+import { MoreVertical, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -114,9 +113,15 @@ const ProjectView = () => {
 
   const projectData: Project | null = projectId && user?.id ? projects.find(p => p.id === projectId && p.userId === user.id) || null : null;
 
-  const handleEdit = () => {
-    navigate(`/projects/${projectId}/edit`);
-  };
+  const {search}=useLocation();
+  useEffect(()=>{
+    if(!projectData || isLoading || new URLSearchParams(search).get('prepare')!=='1') return;
+    const panel = document.querySelector<HTMLDetailsElement>('[data-submission-review]');
+    if (!panel) return;
+    panel.open = true;
+    panel.querySelector('summary')?.focus({preventScroll:true});
+    panel.scrollIntoView({block:'start'});
+  },[search,projectData?.id,isLoading]);
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -245,14 +250,10 @@ const ProjectView = () => {
           tone="info"
           icon={<FileText size={14} />}
           title={projectData?.title || 'Research project'}
-          description="Review the project status, continue writing, organize evidence, or download the editable research file."
+          description={projectData.type==='proposal'?'Proposal workspace · Chapters 1 to 3':'Report workspace · Chapters 1 to 5'}
           actions={
             <>
-              <Button onClick={handleEdit} className="gap-2">
-                <Edit className="h-4 w-4" />
-                Continue writing
-              </Button>
-              <DropdownMenu>
+              {documentDeletionEnabled && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" aria-label="More project actions" title="More project actions">
                     <MoreVertical className="h-4 w-4" />
@@ -260,10 +261,6 @@ const ProjectView = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>Project actions</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={handleEdit}>
-                    <Edit className="mr-2 h-4 w-4" /> Edit project
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
                   <AlertDialog open={openDeleteAlert} onOpenChange={setOpenDeleteAlert}>
                     <AlertDialogTrigger asChild>
                       <DropdownMenuItem disabled={!documentDeletionEnabled} title={documentDeletionNotice} onSelect={(event) => {
@@ -290,7 +287,7 @@ const ProjectView = () => {
                     </AlertDialogContent>
                   </AlertDialog>
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
             </>
           }
           aside={plan && <NextTask plan={plan} open={openStep} disabled={isDeleting} />}

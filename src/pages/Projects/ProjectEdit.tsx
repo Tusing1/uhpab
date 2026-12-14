@@ -99,7 +99,7 @@ import { AIContentGenerator } from '@/components/projects/AIContentGenerator';
 import ChapterStudyDetails from '@/components/research/ChapterStudyDetails';
 import ChapterSupportingMaterial from '@/components/research/ChapterSupportingMaterial';
 import { assistedChapterDraft } from '@/lib/assistedChapterDraft';
-import ResearchProjectTools from '@/components/research/ResearchProjectTools';
+const ResearchProjectTools = React.lazy(()=>import('@/components/research/ResearchProjectTools'));
 import { sectionGuidance } from '@/lib/sectionGuidance';
 import LiteratureNotes from '@/components/research/LiteratureNotes';
 import FrameworkEditor from '@/components/research/FrameworkEditor';
@@ -641,6 +641,7 @@ const ProjectEdit = () => {
   const [reviewed, setReviewed] = useState(false);
   const [roadmapOpen, setRoadmapOpen] = useState(true);
   const [roadmapVisible, setRoadmapVisible] = useState(false);
+  const [sectionSearch,setSectionSearch] = useState('');
   const roadmapTriggerRef = React.useRef<HTMLButtonElement>(null);
   const roadmapSelectionPending = React.useRef(false);
   const [preparationExpanded, setPreparationExpanded] = useState(false);
@@ -648,6 +649,7 @@ const ProjectEdit = () => {
   const [draftNotices, setDraftNotices] = useState<string[]>([]);
   const [toolsBusy, setToolsBusy] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsLoaded, setToolsLoaded] = useState(false);
   const [pendingDraft, setPendingDraft] = useState<{project:string;section:string;component:string;current:string;proposed:string;workspace?:ChapterWorkspace;notices:string[];fingerprint:string} | null>(null);
   const [showPreparationErrors, setShowPreparationErrors] = useState(false);
   const [roadmapSection, setRoadmapSection] = useState('preliminaryPages');
@@ -695,7 +697,30 @@ const ProjectEdit = () => {
     const frame=requestAnimationFrame(focusTitle);
     return () => cancelAnimationFrame(frame);
   }, [projectData?.id, titleRequested]);
-  const pendingChanges = Boolean(savedSnapshot.current && JSON.stringify(formData) !== savedSnapshot.current) || isEditing || reviewed !== sectionReviewed(formData, selectedSection, selectedComponent);
+  const formSnapshot = React.useMemo(()=>JSON.stringify(formData),[formData]);
+  const pendingChanges = isEditing || Boolean(savedSnapshot.current && formSnapshot !== savedSnapshot.current) || reviewed !== sectionReviewed(formData, selectedSection, selectedComponent);
+  const chapterWords = React.useMemo(()=>new Map(plan.steps.map(step=>[
+    step.section+'.'+step.component, estimateWords(getComponentContent(formData.chapters,step.section,step.component))
+  ])),[plan,formData.chapters]);
+  const savedCitations = React.useMemo(()=>plan.steps.filter(step=>step.section!=='references')
+    .map(step=>({section:step.section,component:step.component,citations:extractResearchCitations(step.text)})),[plan]);
+  const editingCitationText = React.useDeferredValue(isEditing && (sourcesView || selectedSection==='chapter5') ? temporaryContent : null);
+  const citationKeys = React.useMemo(()=>[...new Set(savedCitations.flatMap(step=>{
+    const citations=editingCitationText!==null && step.section===selectedSection && step.component===selectedComponent
+      ? extractResearchCitations(stripHtmlWithBreaks(editingCitationText)) : step.citations;
+    return citations.map(c=>normalizeCitationAuthor(c.author)+' '+c.year.replace(/\s+/g,''));
+  }))].sort(),[savedCitations,editingCitationText,selectedSection,selectedComponent]);
+  const missingReferenceKeys = React.useMemo(()=>{
+    const bibliography=stripHtmlWithBreaks(formData.chapters?.references?.content || '');
+    return citationKeys.filter(key=>{
+      const {author,year}=splitCitationKey(key);
+      return !hasReadableResearchReference(bibliography,author,year);
+    });
+  },[citationKeys,formData.chapters?.references?.content]);
+  const referenceEntries = React.useMemo(()=>bibliographyRows(formData.chapters?.references?.content || '',
+    Array.isArray(formData.chapters?.references?.items) ? formData.chapters.references.items : []),[formData.chapters?.references]);
+  const mappedReferences = React.useMemo(()=>sourcesView || selectedSection==='references' || selectedSection==='chapter5'
+    ? referenceMap(referenceEntries,plan.steps) : [],[sourcesView,selectedSection,referenceEntries,plan]);
   const hasUnaddedSource = ['title','authors','year','doi','url','apaReference','notes'].some(key => sourceDraft[key as keyof typeof sourceDraft].trim());
   const originalReference = Array.isArray(formData.chapters.references?.items)
     ? formData.chapters.references.items.find((item: { id?: string; reference?: string } | null) => item?.id === editingReferenceId)?.reference : undefined;
@@ -853,7 +878,7 @@ const ProjectEdit = () => {
       if(isEditing && !recovery.pending)recovery.discard();
       setFormData(next); setIsEditing(false); setTemporaryContent(''); setReviewed(sectionReviewed(next, selectedSection, selectedComponent));
       if (reviewNotice) { setError(reviewNotice); toast.warning('Draft saved. Check the section before continuing.'); return baseData !== formData; }
-      toast.success(projectSaveLabel(user?.id || '', isSupabaseConfigured)); return true;
+      toast.success(projectSaveLabel(user?.id || '', isSupabaseConfigured), {id:'project-saved',duration:1600}); return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Save failed. Your text is still here.');
       return false;
@@ -1411,6 +1436,11 @@ const ProjectEdit = () => {
     (step) => step.section === selectedSection && step.component === selectedComponent
   );
   const currentStep = currentStepIndex >= 0 ? workflowSteps[currentStepIndex] : workflowSteps[0];
+  const searchWords=sectionSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchingSteps=searchWords.length ? workflowSteps.filter(step=>{
+    const text=[step.sectionLabel,step.label,step.component,step.section].join(' ').toLowerCase();
+    return searchWords.every(word=>text.includes(word));
+  }) : [];
   const guide = sectionGuidance(writingWorkspace ? workspaceWritingContext(writingWorkspace,selectedComponent) : {projectTitle:formData.title,projectType:projectData?.type || 'proposal',sectionKey:selectedSection,componentId:selectedComponent,componentLabel:selectedComponentMeta?.label || '',guidelines:getGuidelineForComponent(selectedComponent)});
   const upcoming = currentStepIndex >= 0 ? workflowSteps[currentStepIndex + 1] : undefined;
   const canPreviousStep = currentStepIndex > 0;
@@ -1872,13 +1902,12 @@ const ProjectEdit = () => {
     for (const step of workflowSteps) {
       if (step.section === selectedSection && step.component === selectedComponent) break;
       if (step.section === 'preliminaryPages') continue;
-      const content = getComponentContent(formData.chapters, step.section, step.component);
-      if (step.section === selectedSection) wordsBefore += estimateWords(content);
+      if (step.section === selectedSection) wordsBefore += chapterWords.get(step.section+'.'+step.component) ?? 0;
     }
     for (const section of getWorkflowOrder(projectData?.type || 'proposal')) {
       if (section === selectedSection) break;
       if (section === 'preliminaryPages') continue;
-      currentChapterWords = getComponentsForSection(structure[section]).reduce((sum, comp) => sum + estimateWords(getComponentContent(formData.chapters, section, comp.id)), 0);
+      currentChapterWords = getComponentsForSection(structure[section]).reduce((sum, comp) => sum + (chapterWords.get(section+'.'+comp.id) ?? 0), 0);
       previousPages += Math.max(1, Math.ceil(currentChapterWords / 300));
     }
     const estimatedPage = previousPages + Math.max(1, Math.floor(wordsBefore / 300) + 1);
@@ -1898,21 +1927,7 @@ const ProjectEdit = () => {
   };
 
   const pageMeta = getPageMeta();
-  const citationKeys = [...new Set(workflowSteps
-    .filter(step => step.section !== 'references')
-    .flatMap(({section, component}) => {
-      const content = isEditing && section === selectedSection && component === selectedComponent
-        ? temporaryContent : getComponentContent(formData.chapters, section, component);
-      return extractResearchCitations(stripHtmlWithBreaks(content || ''))
-        .map(c => normalizeCitationAuthor(c.author) + ' ' + c.year.replace(/\s+/g, ''));
-    }))].sort();
-  const documentArtifactItems = Object.entries(formData.chapters || {})
-    .filter(([section]) => section !== 'references' && !section.startsWith('_'))
-    .flatMap(([, sectionData]: [string, any]) =>
-      Object.values(sectionData || {}).filter((value) => typeof value === 'string')
-    )
-    .filter((value: any) => hasDocumentArtifacts(value));
-  const documentArtifactSections = Object.entries(formData.chapters || {})
+  const documentArtifactSections = isEditing || !['references','appendices'].includes(selectedSection) ? [] : Object.entries(formData.chapters || {})
     .filter(([section]) => section !== 'references' && !section.startsWith('_'))
     .flatMap(([section, sectionData]: [string, any]) => {
       if (!sectionData || typeof sectionData !== 'object' || Array.isArray(sectionData)) return [];
@@ -1923,11 +1938,7 @@ const ProjectEdit = () => {
           return `${getSectionLabel(section)}: ${componentMeta?.label || component}`;
         });
     });
-  const documentArtifactCount = documentArtifactItems.length;
-  const referenceEntries = bibliographyRows(formData.chapters?.references?.content || '',
-    Array.isArray(formData.chapters?.references?.items) ? formData.chapters.references.items : []);
-  const mappedReferences = sourcesView || selectedSection === 'references' || selectedSection === 'chapter5'
-    ? referenceMap(referenceEntries,plan.steps) : [];
+  const documentArtifactCount = documentArtifactSections.length;
   const visibleReferences = mappedReferences.filter(({item,uses,warnings}) => item.id === editingReferenceId ||
     (item.reference.toLowerCase().includes(referenceSearch.trim().toLowerCase()) &&
       (referenceFilter==='all' || (referenceFilter==='issues' ? warnings.length : !uses.length))));
@@ -1939,10 +1950,6 @@ const ProjectEdit = () => {
   const oldReferenceEntries = referenceEntries.filter((item: any) => {
     const year = Number(item.year || getReferenceYear(item.reference));
     return year && year < researchYear - 10;
-  });
-  const missingReferenceKeys = citationKeys.filter((key) => {
-    const { author, year } = splitCitationKey(key);
-    return !hasReadableResearchReference(stripHtmlWithBreaks(formData.chapters?.references?.content || ''), author, year);
   });
   const selectedSectionLabel = selectedComponentMeta?.label || getSectionLabel(selectedSection);
   const evidenceSearchStrings = generateEvidenceSearchStrings(formData.title || projectData?.title || '', selectedSectionLabel);
@@ -2643,7 +2650,7 @@ const ProjectEdit = () => {
         <div ref={writingShellRef} className={cn("project-writing-shell mx-auto w-full max-w-5xl space-y-4", sourcesView && "hidden")}>
           <div ref={sectionBarRef} className="sticky z-30 flex items-center justify-between gap-2 border-y bg-background px-1 py-1 sm:gap-3 sm:px-3 sm:py-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
             <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate font-medium" title={getSectionLabel(selectedSection)}>{getSectionLabel(selectedSection)}</p>
+              <p className="truncate font-semibold" title={currentStep?.label}>{getSectionLabel(selectedSection)}</p>
               <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {plan.percent}% reviewed</p>
             </div>
             <Button ref={roadmapTriggerRef} variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
@@ -2651,7 +2658,7 @@ const ProjectEdit = () => {
               <ListChecks className="h-4 w-4" aria-hidden="true" />Roadmap
             </Button>
           </div>
-          <Sheet open={roadmapVisible} onOpenChange={setRoadmapVisible}>
+          <Sheet open={roadmapVisible} onOpenChange={open=>{setRoadmapVisible(open); if(!open)setSectionSearch('');}}>
             <SheetContent className="flex h-[100dvh] w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
               event.preventDefault();
               if (focusFilesAfterClose.current) {
@@ -2675,7 +2682,19 @@ const ProjectEdit = () => {
                 <SheetTitle>Research roadmap</SheetTitle>
                 <SheetDescription>{pendingChanges ? 'Save your edits to update the checks.' : 'Choose a section or check your draft before submission.'}</SheetDescription>
               </SheetHeader>
+              <input type="search" aria-label="Find a research section" placeholder="Find a section, e.g. sample size"
+                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring"
+                value={sectionSearch} onChange={e=>setSectionSearch(e.target.value)}/>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                {searchWords.length ? <>
+                  <p role="status" className="py-2 text-sm text-muted-foreground">{matchingSteps.length ? matchingSteps.length+' matching sections' : 'No matching section. Try a shorter phrase.'}</p>
+                  {matchingSteps.map(step=><button key={step.section+'.'+step.component} type="button" disabled={planBusy}
+                    className="block min-h-12 w-full border-b py-3 text-left text-sm hover:bg-muted"
+                    onClick={()=>void selectComponent(step.section,step.component).then(ok=>{if(ok)setSectionSearch('');})}>
+                    <span className="block font-medium">{step.label}</span>
+                    <span className="text-xs text-muted-foreground">{step.sectionLabel} · {getComponentStatus(step.section,step.component)}</span>
+                  </button>)}
+                </> : <>
                 <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
                 {!pendingChanges && !pendingEvidence && !isEditing &&
                   <ResearchCompanion chapters={formData.chapters} plan={plan} report={projectData.type==='report'} open={openPlanStep} disabled={planBusy}/>}
@@ -2690,19 +2709,26 @@ const ProjectEdit = () => {
                 {getWorkflowOrder(projectData?.type || 'proposal')
                   .filter(section => structure[section as keyof typeof structure])
                   .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}
+                </>}
               </div>
             </SheetContent>
           </Sheet>
 
           {/* Main Content Area */}
-          <div className="study-tools-panel"><ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
+          <div className="study-tools-panel flex min-w-0 flex-wrap items-center gap-x-5 border-b [&>details]:my-0 [&>details]:border-none [&>details[open]]:w-full [&_summary]:min-h-11 [&_summary]:py-3">
+            {!toolsLoaded ? <button type="button" className="min-h-11 text-sm font-medium text-primary"
+              onClick={()=>{setToolsLoaded(true);setToolsOpen(true);}}>Study tools</button> :
+            <React.Suspense fallback={<p role="status" className="py-3 text-sm">Loading study tools...</p>}>
+            <ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
             expanded={toolsOpen}
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
+            </React.Suspense>}
+            {!privateDraftFlow && <AcademicProfile study={study} />}
           </div>
           <div ref={editorPanelRef} className="project-editor-scroll-target min-w-0">
             {isEditing && !reviewed && !planBusy && !recovery.pending && draftKey &&
-              savedSnapshot.current===JSON.stringify(formData) &&
+              savedSnapshot.current===formSnapshot &&
               <div className="mb-3 flex flex-wrap items-center gap-x-3 text-sm [.project-writing-shell:has([data-writing-focus=true])_&]:hidden">
                 <Button type="button" variant="outline" disabled={recovery.status!=='Section backed up in this tab'} onClick={()=>{
                   try {
@@ -2742,7 +2768,6 @@ const ProjectEdit = () => {
             </details>}
             <section aria-label="Current section" className="min-w-0">
               <div className="relative min-h-[400px] py-2">
-                {!privateDraftFlow && <AcademicProfile study={study} />}
                 {privateDraftFlow && writingWorkspace && !fixedSection && <div className="mb-4 space-y-2 border-l-2 border-primary pl-3 text-sm">
                   <p className="font-medium">Protected AI draft · student-test proposal only</p>
                   <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={privateDraftConsent} onChange={event => setPrivateDraftConsent(event.target.checked)} disabled={isGenerating} />
@@ -2914,7 +2939,7 @@ const ProjectEdit = () => {
                       />}
                     </>}
                     supportingMaterial={writingWorkspace && (!fixedSection || selectedComponent === "researchQuestions" || currentNeeds.length > 0) ? <ChapterSupportingMaterial key={projectId} workspace={writingWorkspace} sectionId={selectedComponent} disabled={isSaving || isGenerating} onChange={updateStudyWorkspace} onReading={setReadingSupport} /> : null}
-                    savedReview={selectedContent?.trim() ? <Button variant="outline" size="sm" className="gap-2" disabled={pendingChanges || pendingEvidence || isEditing || isSaving || isGenerating || toolsBusy || !!pendingDraft || !selectedContent?.trim()} title={pendingChanges || isEditing ? 'Save this section first' : 'Review wording from the saved section'} onClick={() => navigate(`/content-improvement?${new URLSearchParams({ project: projectId!, section: selectedSection, component: selectedComponent })}`)}><Pencil size={16} />Review saved wording</Button> : null}
+                    savedReview={!isCurrentComponentAutoFilled && selectedContent?.trim() ? <Button variant="outline" size="sm" className="gap-2" disabled={pendingChanges || pendingEvidence || isEditing || isSaving || isGenerating || toolsBusy || !!pendingDraft || !selectedContent?.trim()} title={pendingChanges || isEditing ? 'Save this section first' : 'Review wording from the saved section'} onClick={() => navigate(`/content-improvement?${new URLSearchParams({ project: projectId!, section: selectedSection, component: selectedComponent })}`)}><Pencil size={16} />Review saved wording</Button> : null}
                     canPrevious={canPreviousStep}
                     canNext={canNextStep}
                     onPrevious={() => goToWorkflowStep(currentStepIndex - 1)}

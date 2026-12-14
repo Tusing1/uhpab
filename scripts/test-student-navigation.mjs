@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 
 const outdir = resolve('tmp/student-navigation-qa');
 await mkdir(outdir, { recursive: true });
-await build({ entryPoints: ['src/lib/projectSectionNavigation.ts', 'src/lib/projectReferences.ts', 'src/lib/projectWritingFlow.ts'], outdir,
+await build({ entryPoints: ['src/lib/projectSectionNavigation.ts', 'src/lib/projectWorkspaceNavigation.ts', 'src/lib/projectReferences.ts', 'src/lib/projectWritingFlow.ts'], outdir,
   bundle: true, platform: 'node', format: 'esm', packages: 'external', alias: { '@': resolve('src') } });
 const { projectSectionLinks, projectWritingTarget } = await import(pathToFileURL(resolve(outdir, 'projectSectionNavigation.js')));
 const { projectReferenceCount } = await import(pathToFileURL(resolve(outdir, 'projectReferences.js')));
@@ -15,6 +15,15 @@ let passed = 0;
 const check = (name, run) => { run(); passed++; console.log(`PASS ${name}`); };
 const project = { id: 'synthetic-student-nav', type: 'proposal' };
 const resume = { section: 'chapter1', component: 'background' };
+const {projectWorkspaceLinks}=await import(pathToFileURL(resolve(outdir,'projectWorkspaceNavigation.js')));
+check('Proposal and report workspaces open their own defence type without leaking the review ID',()=>{
+  for(const type of ['proposal','report']){
+    const links=projectWorkspaceLinks({...project,type},'a'.repeat(64));
+    assert.deepEqual(links.map(l=>l.area),['overview','write','sources','review','defence']);
+    assert.equal(links[4].to,'/defence-slides?'+(type==='report'?'report':'project')+'='+project.id);
+    assert.ok(links.slice(0,4).every(l=>l.to.includes('reviewInput=')));
+  }
+});
 
 check('An empty proposal has all six required navigation groups without needing saved chapters', () => {
   assert.deepEqual(projectSectionLinks(project).map(link => link.section), ['preliminaryPages', 'chapter1', 'chapter2', 'chapter3', 'references', 'appendices']);

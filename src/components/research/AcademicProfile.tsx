@@ -3,8 +3,8 @@ import PersonalWritingProvider from './PersonalWritingProvider';
 
 export default function AcademicProfile({ study }: { study: ReturnType<typeof academicProfile> }) {
   return <details className="mb-4 min-w-0 rounded-md border bg-background text-sm [.project-writing-shell:has([data-writing-focus=true])_&]:hidden">
-    <summary className="cursor-pointer p-3 font-semibold">Research profile &amp; AI settings
-      <span className="ml-2 inline-block font-normal text-muted-foreground">{study.objectives.length} objectives · {study.sources} linked sources</span>
+    <summary className="cursor-pointer font-medium text-primary">Profile &amp; AI settings
+      <span className="ml-2 hidden font-normal text-muted-foreground sm:inline-block">{study.objectives.length} objectives · {study.sources} linked sources</span>
     </summary>
     <div className="space-y-3 border-t p-3 [overflow-wrap:anywhere]">
       <dl className="grid gap-3 sm:grid-cols-2">{Object.entries(study.profile).filter(([,v])=>typeof v === 'string' && v).map(([key,v]) =>
