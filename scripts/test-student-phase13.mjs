@@ -164,6 +164,29 @@ await check('Weak title matches and guessed website details are rejected',()=>{
   assert.throws(()=>app.lookupRequest('www.example.invalid'));
   assert.equal(app.doiIn('https://doi.org/10.1000/a(b).'),'10.1000/a(b)');
 });
+await check('APA personal names preserve two authors and abbreviate three or more',()=>{
+  assert.equal(app.citationByline('Kato, J., & Auma, P. '),'Kato & Auma');
+  assert.equal(app.citationByline('Kato, J. K., Auma, P., & Okello, V.'),'Kato et al.');
+  assert.equal(app.citationByline('World Health Organization'),'');
+});
+await check('Reference intelligence separates repeated identifiers, ambiguous years and missing uses',()=>{
+  const refs=[record.reference,record.reference.replace('Sample','Another').replace(doi,'10.1234/other'),
+    'Musa, J. (2020). Third publication. '+doi,'Kato, B. (2022a). Regional comparison.','Kato, B. (2022b). District comparison.'];
+  const steps=['(Example, 2021; Kato, 2022a)','Example (2021)','(Musa, 2020)'].map((text,i)=>({section:i===2?'references':'chapter1',component:String(i),text}));
+  const rows=app.referenceMap(refs.map((reference,id)=>({id,reference})),steps);
+  assert.equal(rows[0].uses.length,2);
+  assert(rows[0].ambiguous && rows[1].ambiguous);
+  assert.match(rows[0].warnings[0],/Repeated DOI/);
+  assert.match(rows[1].warnings[0],/Same first author/);
+  assert.equal(rows[2].uses.length,0);
+  assert.equal(rows[3].uses.length,1);
+  assert(!rows[3].ambiguous);
+  assert.equal(rows[4].uses.length,0);
+  assert.deepEqual(rows.map(row=>row.item.reference),refs);
+});
+await check('A longer title is not an exact publication match',()=>{
+  assert.deepEqual(app.compareRecord(record.reference.replace('for testing','for testing at a different site'),record),['title']);
+});
 await check('Citation comparison reports differing metadata without changing the entry',()=>{
   assert.deepEqual(app.compareRecord(record.reference,record),[]);
   assert.deepEqual(app.compareRecord('Another, B. (2023). Some other title. '+doi,record),['title','year','first author']);

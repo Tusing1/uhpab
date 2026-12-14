@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 
 const configuration = loadEnv('production', process.cwd(), 'VITE_');
-process.env.UHPAB_APP_RELEASE = 'uhpab-2026.12.14-phase13.3';
+process.env.UHPAB_APP_RELEASE = 'uhpab-2026.12.14-phase13.4';
 if (!configuration.VITE_SUPABASE_URL?.startsWith('https://') || !configuration.VITE_SUPABASE_ANON_KEY) throw new Error('Set public Supabase URL and anon key before building.');
 const privateFields = ['VITE_GOOGLE_AI_API_KEY', 'VITE_GEMINI_API_KEY', 'VITE_OPENAI_API_KEY', 'VITE_DEEPSEEK_API_KEY'];
 const privateValues = privateFields.map(name => configuration[name]).filter(value => value?.length >= 8);

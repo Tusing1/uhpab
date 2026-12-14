@@ -108,18 +108,64 @@ export function checkDraftSources(before:string, after:string, bibliography:stri
 export function compareRecord(reference:string, record:SourceCandidate) {
   const text=stripHtmlWithBreaks(reference);
   const [byline, ...rest]=text.split(/\((?:19|20)\d\d[a-z]?\)/i);
-  const existing=normalized(rest.join(' ').replace(/https?:\/\/\S+|10\.\d{4,9}\/\S+/gi,''));
+  const titleParts=rest.join(' ').trim().replace(/^\.\s*/, '').split(/[.?!]\s+/);
+  const title=normalized(record.title);
+  const matchesTitle=title && titleParts.some((_,i)=>normalized(titleParts.slice(0,i+1).join(' '))===title);
   const first=normalized(record.author.split(/ et al\.| & /)[0]);
   const year=reference.match(/\(((?:19|20)\d\d)[a-z]?\)/i)?.[1];
   return [
     doiIn(reference)!==record.doi && 'DOI',
-    !existing.includes(normalized(record.title)) && 'title',
+    !matchesTitle && 'title',
     year!==record.year && 'year',
     !(' '+normalized(byline)+' ').startsWith(' '+first+' ') && 'first author'
   ].filter(Boolean);
 }
 
 export type ManagedEntry = {id:string;reference:string;acceptedOld?:boolean;year?:string};
+
+// Only automate unambiguous APA personal-name lists; organisations and
+// unfamiliar bylines stay on the existing manual path.
+export function citationByline(names:string) {
+  const personal = /^([\p{L}’' -]+),\s*(?:\p{Lu}\.\s*-?\s*)+$/u;
+  const parts = names.trim().split(/,\s*(?:&\s*)?(?=[\p{L}’' -]+,)/u);
+  const authors = parts.map(part=>part.match(personal)?.[1]?.trim());
+  if (!authors.every(Boolean)) return '';
+  return authors.length > 2 ? authors[0]+' et al.' : authors.join(' & ');
+}
+
+type Location = {section:string; component:string; label:string; text:string};
+export function referenceMap(items:ManagedEntry[], steps:Location[]) {
+  const locations = new Map<string,Location[]>();
+  for(const step of steps) {
+    if(step.section==='references' || !step.text) continue;
+    for(const citation of extractResearchCitations(step.text)){
+      const uses = locations.get(citation.key) || [];
+      uses.push(step);
+      locations.set(citation.key,uses);
+    }
+  }
+  const counts = new Map<string,number>();
+  const rows = items.map(item=>{
+    const text = plain(item.reference);
+    const key = parseResearchReferences(text)[0]?.key;
+    const doi = doiIn(text);
+    const identity = normalized(text);
+    for(const id of [key,doi,identity]) if(id) counts.set(id,(counts.get(id)||0)+1);
+    return {item,text,key,doi,identity};
+  });
+  const repeated = (value?:string)=>!!value && (counts.get(value)||0)>1;
+  return rows.map(({item,text,key,doi,identity})=>{
+    const uses = key ? locations.get(key) || [] : [];
+    const warnings:string[] = [];
+    if(!key || /\[\[|placeholder|unverified|details needed/i.test(text) || !/\)\s*\.\s*\S.{10,}/.test(text))
+      warnings.push('Check missing publication details');
+    if(repeated(doi)) warnings.push('Repeated DOI: compare both records');
+    else if(repeated(identity)) warnings.push('Possible duplicate reference');
+    else if(repeated(key)) warnings.push('Same first author and year: check authors and year suffixes');
+    if(!doi && /doi\.org\/|\bdoi\s*:|\b10\.\d{4,9}\//i.test(text)) warnings.push('Incomplete DOI');
+    return {item,uses,warnings,ambiguous:repeated(key)};
+  });
+}
 export function bibliographyRows(content:string, items:ManagedEntry[], query='') {
   const key=(v:string)=>stripHtmlWithBreaks(v).replace(/\s+/g,' ').trim().toLowerCase();
   const rows=items.filter(item=>item && typeof item.reference==='string').slice();

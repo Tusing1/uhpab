@@ -1,7 +1,7 @@
 import { parseResearchReferences } from '@/lib/researchCitations';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { CheckSavedDoi, SourceLookup } from '@/components/projects/SourceLookup';
-import { bibliographyRows, checkDraftSources, doiIn } from '@/lib/sourceReview';
+import { bibliographyRows, checkDraftSources, citationByline, doiIn, referenceMap } from '@/lib/sourceReview';
 import { legacySectionAliases } from '@/data/researchGuidelineRules';
 import { replaceReferenceEntry, referenceParagraph } from '@/lib/projectReferences';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
@@ -579,6 +579,7 @@ const ProjectEdit = () => {
   const [temporaryContent, setTemporaryContent] = useState('');
   const [citationDraft, setCitationDraft] = useState({ author: '', year: '' });
   const [referenceSearch,setReferenceSearch]=useState('');
+  const [referenceFilter,setReferenceFilter]=useState('all');
   useEffect(()=>setReferenceSearch(''),[projectId]);
   const [manualReference, setManualReference] = useState('');
   const [editingReferenceId, setEditingReferenceId] = useState<string | null>(null);
@@ -1280,6 +1281,7 @@ const ProjectEdit = () => {
     requestAnimationFrame(() => {
       editorPanelRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
+    return true;
   };
 
   const planBusy = isSaving || isGenerating || toolsBusy || appendixBusy || readingSupport || !!pendingDraft || pendingEvidence;
@@ -1567,8 +1569,9 @@ const ProjectEdit = () => {
     const match = item.reference.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)/i);
     if (!match) { toast.info('Check the author and date before citing this reference.'); return; }
     const names = match[1].trim().replace(/\.$/, '');
-    const author = names.split(',')[0].trim();
-    if (names.includes('&') || /,\s*[A-Z][.].*,\s*[A-Z]/.test(names)) {
+    const parsed = citationByline(match[1]);
+    const author = parsed || names.split(',')[0].trim();
+    if (!parsed && (names.includes('&') || /,\s*[A-Z][.].*,\s*[A-Z]/.test(names))) {
       setCitationDraft(prev => ({...prev, author: '', year:match[2]}));
       toast.info('Enter the author names for this multi-author work in Insert citation.');
       return;
@@ -1900,8 +1903,14 @@ const ProjectEdit = () => {
   const documentArtifactCount = documentArtifactItems.length;
   const referenceEntries = bibliographyRows(formData.chapters?.references?.content || '',
     Array.isArray(formData.chapters?.references?.items) ? formData.chapters.references.items : []);
-  const visibleReferences = referenceEntries.filter(item => item.id === editingReferenceId ||
-    item.reference.toLowerCase().includes(referenceSearch.trim().toLowerCase()));
+  const mappedReferences = sourcesView || selectedSection === 'references' || selectedSection === 'chapter5'
+    ? referenceMap(referenceEntries,plan.steps) : [];
+  const visibleReferences = mappedReferences.filter(({item,uses,warnings}) => item.id === editingReferenceId ||
+    (item.reference.toLowerCase().includes(referenceSearch.trim().toLowerCase()) &&
+      (referenceFilter==='all' || (referenceFilter==='issues' ? warnings.length : !uses.length))));
+  const openCitationSection = async (step: {section:string;component:string}) => {
+    if(await selectComponent(step.section,step.component)) changeEditorArea('write');
+  };
   const projectYear = new Date(projectData?.createdAt || Date.now()).getFullYear();
   const researchYear = Number(formData.chapters?._researchYear) || projectYear;
   const oldReferenceEntries = referenceEntries.filter((item: any) => {
@@ -2316,12 +2325,25 @@ const ProjectEdit = () => {
                   )}
                   <div className="space-y-2">
                     <p className="font-medium">References ({referenceEntries.length})</p>
+                    <p className="text-xs text-muted-foreground">Citation links use author and year, not proof of source support. Save section edits to refresh matches.</p>
+                    {plan.missing.length>0 && <details className="rounded-md border p-2">
+                      <summary className="cursor-pointer font-medium">Citations without a complete reference ({plan.missing.length})</summary>
+                      {plan.missing.map(({citation,step})=><button type="button" key={citation.key}
+                        className="block min-h-11 text-left text-primary underline [overflow-wrap:anywhere]" disabled={planBusy}
+                        onClick={()=>void openCitationSection(step)}>{citation.author}, {citation.year} · {step.label}</button>)}
+                    </details>}
+                    {!!referenceEntries.length && <select aria-label="Filter references" className="min-h-11 w-full rounded-md border bg-background px-2"
+                      value={referenceFilter} onChange={e=>setReferenceFilter(e.target.value)}>
+                      <option value="all">All references ({mappedReferences.length})</option>
+                      <option value="issues">Check details ({mappedReferences.filter(r=>r.warnings.length).length})</option>
+                      <option value="unused">No citation detected ({mappedReferences.filter(r=>!r.uses.length).length})</option>
+                    </select>}
                     {referenceEntries.length>0 && <Input aria-label="Search references" placeholder="Search author, title, year or DOI" value={referenceSearch} onChange={e=>setReferenceSearch(e.target.value)} />}
                     {referenceEntries.length>0 && !visibleReferences.length && <p>No matching references.</p>}
                     {referenceEntries.length === 0 ? (
                       <p className="text-muted-foreground">No references saved yet.</p>
                     ) : (
-                      visibleReferences.map((item: any) => (
+                      visibleReferences.map(({item,uses,warnings,ambiguous}) => (
                         <div key={item.id} className="rounded-md border p-2">
                           {editingReferenceId === item.id ? (
                             <div className="space-y-2">
@@ -2334,10 +2356,16 @@ const ProjectEdit = () => {
                           ) : (
                             <div className="space-y-2">
                               <p className="[overflow-wrap:anywhere]">{item.reference}</p>
+                              {warnings.map(w=><p key={w} className="font-medium text-amber-800 dark:text-amber-300">{w}</p>)}
+                              {uses.length ? <details>
+                                <summary className="cursor-pointer font-medium">{ambiguous?'Possible citation locations':'Cited sections'} ({uses.length})</summary>
+                                {uses.map(step=><button type="button" key={step.section+'.'+step.component} disabled={planBusy}
+                                  className="block min-h-11 text-left text-primary underline" onClick={()=>void openCitationSection(step)}>{step.label}</button>)}
+                              </details> : <p className="text-muted-foreground">No citation detected</p>}
                               <CheckSavedDoi key={item.reference} reference={item.reference}/>
                               {String(item.id).startsWith('legacy-') && <p className="text-xs text-muted-foreground">Edit pasted text directly in the References section.</p>}
                               <div className="flex flex-wrap gap-1">
-                                <Button size="sm" variant="outline" disabled={!citationAllowed || /\[\[/.test(item.reference)} onClick={() => handleInsertCitationFromReference(item)}>
+                                <Button size="sm" variant="outline" disabled={!citationAllowed || ambiguous || /\[\[/.test(item.reference)} onClick={() => handleInsertCitationFromReference(item)}>
                                   <Quote className="mr-1 h-3 w-3" />
                                   Cite
                                 </Button>

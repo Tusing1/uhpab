@@ -27,7 +27,8 @@ Built: ties literature wording, study notes, comparisons and research gaps to ob
 ## 13.4 Sources and citations
 
 Built: compares DOI metadata with Crossref, rejects weak matches, flags conflicting details and bibliography issues, and guards generated additions against unknown sources. Lookup uses public identifiers, not the manuscript.
-- [ ] Test a matching DOI, mismatch, unavailable provider and duplicate reference. Confirm original entries remain intact. Check a source against its full text separately; metadata does not verify a claim.
+- [x] Tested public DOI 10.1038/nature12373 against Crossref, plus synthetic conflicting metadata, unavailable provider, repeated identifiers, distinct year suffixes and unchanged entries.
+- [ ] Human check: compare a specific claim with the original full text. Metadata alone cannot verify support.
 
 ## 13.5 Methods and sample
 
@@ -95,6 +96,10 @@ Student suite, typecheck and synthetic production build passed. Local browser: c
 ## Phase 13.3 | Literature and gaps | 14 December 2026
 
 Chapter 2 > Compare studies by objective: inspect note status, select an earlier objective, preview the target and combined finding count, confirm or cancel, then Save project. Repeated targets need distinct wording before moving notes. No automatic reassignment. New reports now copy the proposal's literature notes alongside its sources; existing reports do not synchronise. No schema changes. Next: 13.4 Sources and citations.
+
+## Phase 13.4 | Source verification and citation intelligence | 14 December 2026
+
+Project sources > References manager: filter entries needing attention or without detected citations. Open cited sections and missing-reference locations. Repeated author-year keys are possible matches only; resolve ambiguity before using the entry's Cite button. Standard APA personal bylines support two authors and et al. Crossref comparisons check title boundaries. All new checks run in the editor; no migration or paid service. Next: 13.5 Methods and sample.
 
 ## Older resources: reference only
 
