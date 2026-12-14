@@ -1,3 +1,5 @@
+import { originId } from '@/lib/reportDraft';
+import { FilePlus2 } from 'lucide-react';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
 import { NextTask, StudentChecks } from '@/components/projects/StudentChecks';
@@ -44,6 +46,43 @@ import { runtimeConfig } from '@/lib/runtimeConfig';
 import { documentDeletionEnabled, documentDeletionNotice } from '@/lib/researchRetention';
 
 const ProjectReviewHistoryDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/ProjectReviewHistoryDevelopment')) : null;
+function ReportLink({source}: {source: Project}) {
+  const {projects, startReport} = useProjects();
+  const navigate = useNavigate();
+  const [busy,setBusy] = React.useState(false);
+  const [open,setOpen] = React.useState(false);
+  const linked = projects.find(p=>p.userId===source.userId && p.schoolId===source.schoolId &&
+    (source.type==='proposal' ? originId(p)===source.id : p.type==='proposal' && p.id===originId(source)));
+  if (linked) return <Button asChild variant="outline"><Link to={'/projects/'+linked.id}>Open linked {linked.type}</Link></Button>;
+  if (source.type!=='proposal') return null;
+  const create = async () => {
+    setBusy(true);
+    try {
+      const report = await startReport(source);
+      toast.success('Report ready. Your proposal is unchanged.');
+      navigate('/projects/'+report.id);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Reload your projects and try again.');
+    } finally { setBusy(false); }
+  };
+  return <AlertDialog open={open} onOpenChange={value=>{if(!busy)setOpen(value);}}>
+    <AlertDialogTrigger asChild><Button variant="outline"><FilePlus2 className="mr-2 h-4 w-4"/>Start report</Button></AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Create a separate report?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Your proposal stays unchanged. The report copies saved Chapters 1–3, references, sources and shared appendix text once. Later edits stay separate.
+          Update the methods to reflect what you actually did. Front matter, findings, discussion and review progress start fresh.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <Button disabled={busy} onClick={create}>{busy?'Creating report...':'Create report'}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
 const ProjectStudyJourneyDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/ProjectStudyJourneyDevelopment')) : null;
 
 const ProjectView = () => {
@@ -254,6 +293,7 @@ const ProjectView = () => {
         />
 
         {plan && projectData && <section aria-label="Writing plan" className="space-y-3">
+          <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
           <ResearchReview key={projectId} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
             editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
 

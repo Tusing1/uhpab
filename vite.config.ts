@@ -43,6 +43,8 @@ export default defineConfig(({ mode }) => ({
     port: 8080,
   },
   preview: { host: "127.0.0.1" },
+  // Discover the worker dependency before the first PDF export so Vite doesn't reload mid-download.
+  optimizeDeps: { include: ['pdfmake/build/pdfmake.js'] },
   // Keep the previous compilation target when upgrading the build tool.
   build: { target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"] },
   // PDF report dependencies contain optional imports; keep worker output self-contained.

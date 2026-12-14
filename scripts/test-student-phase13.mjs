@@ -7,7 +7,7 @@ import JSZip from 'jszip';
 
 mkdirSync('tmp/phase13-tests',{recursive:true});
 const outfile=resolve('tmp/phase13-tests/checks.mjs');
-await build({stdin:{contents:['sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
+await build({stdin:{contents:['reportDraft','sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
   .map(name=>'export * from "@/lib/'+name+'"').join('\n'),resolveDir:process.cwd()},
   outfile,bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',
   alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
@@ -25,6 +25,23 @@ const project={title,type:'proposal',chapters:{
 }};
 const review=p=>app.researchQuality(p,app.studentPlan(p,p.type));
 const original=JSON.stringify(project);
+await check('Conversion uses a stable separate ID, preserves sources and starts fresh results',()=>{
+  const saved={...structuredClone(project),id:'fiction',userId:'student',updatedAt:'v1',schoolId:'school'};
+  Object.assign(saved.chapters,{references:{content:'Example'},_sourcesLibrary:[{id:'source'}],chapter4:{results:'old'},_sectionReviews:{old:true}});
+  const before=JSON.stringify(saved);
+  const report=app.draftFromSavedProposal(saved,saved,'student');
+  assert.notEqual(report.id,saved.id);
+  assert.equal(report.id,app.draftFromSavedProposal(saved,saved,'student').id);
+  assert.equal(app.originId(report),saved.id);
+  assert.equal(report.schoolId,saved.schoolId);
+  for(const key of ['chapter1','chapter2','chapter3','references','_sourcesLibrary'])assert.deepEqual(report.chapters[key],saved.chapters[key]);
+  for(const key of ['chapter4','chapter5','_sectionReviews','preliminaryPages'])assert.deepEqual(report.chapters[key],{});
+  report.chapters.chapter1.specificObjectives='changed';
+  assert.equal(JSON.stringify(saved),before);
+  assert.throws(()=>app.draftFromSavedProposal(saved,saved,'other'));
+  assert.throws(()=>app.draftFromSavedProposal(saved,{...saved,updatedAt:'v2'},'student'));
+  assert.throws(()=>app.draftFromSavedProposal(report,report,'student'));
+});
 const result=review(project);
 const has=(pattern,r=result)=>r.advice.some(a=>pattern.test(a.title));
 await check('Topic identifies focus and population and flags feasibility questions',()=>{
@@ -66,6 +83,24 @@ await check('Qualitative design is not required to supply a proportion formula',
   const p=structuredClone(project);p.chapters.chapter3={studyDesign:'Qualitative study', sampleSize:'Recruit until saturation.'};
   assert(!has(/how the sample was determined/,review(p)));
 });
+await check('Explicit causal limits do not hide a separate causal claim',()=>{
+  const p=structuredClone(project);p.type='report';
+  for(const limit of ['This does not establish causation.', 'We cannot infer a causal effect.', 'Correlation does not imply causation.']){
+    p.chapters.chapter5={conclusions:limit};
+    assert(!has(/cause and effect/,review(p)));
+    p.chapters.chapter5.conclusions+=' Transport caused absenteeism.';
+    assert(has(/cause and effect/,review(p)));
+  }
+});
+await check('Three objectives and four questions flag the extra question without deleting it',()=>{
+  const p=structuredClone(project);
+  p.chapters._objectiveCount=3;
+  p.chapters.chapter1.specificObjectives+='\nTo identify timetable barriers.';
+  p.chapters.chapter1.researchQuestions='What transport barriers exist?\nWhat economic barriers exist?\nWhat timetable barriers exist?\nWhat else?';
+  const before=JSON.stringify(p);
+  assert(review(p).advice.some(a=>a.title==='Question 4' && a.priority==='Fix'));
+  assert.equal(JSON.stringify(p),before);
+});
 await check('Report conclusions with unmatched percentages direct students back to their evidence',()=>{
   const p=structuredClone(project);p.type='report';
   p.chapters.chapter4={objectiveFindings:'Objective 1: Transport was reported by 32%.'};
@@ -101,6 +136,15 @@ await check('Weak title matches and guessed website details are rejected',()=>{
 await check('Citation comparison reports differing metadata without changing the entry',()=>{
   assert.deepEqual(app.compareRecord(record.reference,record),[]);
   assert.deepEqual(app.compareRecord('Another, B. (2023). Some other title. '+doi,record),['title','year','first author']);
+});
+await check('Unavailable Crossref does not invent a match or retry',async()=>{
+  const saved=globalThis.fetch;
+  let calls=0;
+  try {
+    globalThis.fetch=async()=>{calls++;return new Response(null,{status:503});};
+    await assert.rejects(app.lookupSource(doi,new AbortController().signal),/Crossref could not/);
+    assert.equal(calls,1);
+  } finally {globalThis.fetch=saved;}
 });
 await check('Only the public identifier goes to the lookup service',async()=>{
   const saved=globalThis.fetch;

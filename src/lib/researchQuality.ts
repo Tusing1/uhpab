@@ -115,7 +115,13 @@ export function researchQuality(project:Project, plan:StudentPlan) {
   if(groups.some(g=>typeof g?.objective==='string'&&!objectives.some(o=>objectiveKey(o)===objectiveKey(g.objective))))
     add(2,'chapter2','body','Reconnect earlier notes','Some notes refer to an earlier objective.','Compare the old and new wording before reassigning any notes.');
   if (!design) add(4,'chapter3','studyDesign','Explain the design','This section is empty.','Name the design and explain why it fits the questions.',true);
-  if (/cross[- ]sectional/i.test(design) && /\b(?:causes?|caused|causation|causal effect)\b/i.test(title+' '+general+' '+text('chapter5','conclusions')))
+  // Remove only explicit limitations, not a whole sentence that may also make a causal claim.
+  const causalClaim = (value:string) => {
+    const remaining = value.replace(/\b(?:cannot|can not|could not|does not|did not|do not|will not|unable to|can['’]t)\s+(?:establish|prove|infer|demonstrate|determine|show)\s+(?:a\s+)?(?:causation|causal effects?)\b/gi, '')
+      .replace(/\b(?:association|correlation)\s*,?\s*(?:is\s+|does\s+)?not\s+(?:imply\s+)?causation\b/gi, '');
+    return /\b(?:causes?|caused|causation|causal effects?)\b/i.test(remaining);
+  };
+  if (/cross[- ]sectional/i.test(design) && [title,general,text('chapter5','conclusions')].some(causalClaim))
     add(5,'chapter3','studyDesign','Check cause and effect wording','The design mentions a cross-sectional study and the title, aim or conclusions mention causality.',
       'Check whether the evidence establishes time order. Discuss association wording with your supervisor.');
   if (!sample) add(4,'chapter3','sampleSize','Justify the sample','The sample-size section is empty.','Document the method, assumptions and sources, or explain the qualitative recruitment rationale.',true);

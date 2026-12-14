@@ -1,3 +1,4 @@
+import { sharedReportChapters } from '../reportDraft';
 import { z } from 'zod';
 import type { Project } from '@/types';
 import { projectFromDatabase, projectToDatabase, defaultProjectProgress } from '@/lib/projectPersistence';
@@ -51,14 +52,7 @@ export async function prepareReportTransition(displayed: Project, host: StudyJou
 
 function reportDraft(copy: ArchivedProjectRevision, plan: ReportTransitionPlan): Project {
   const source = projectFromDatabase(copy.snapshot.original as unknown as Parameters<typeof projectFromDatabase>[0]);
-  const chapters: Project['chapters'] = { preliminaryPages: {}, chapter4: {}, chapter5: {}, _sectionReviews: {}, _tableFigureRegister: [] };
-  for (const key of ['chapter1', 'chapter2', 'chapter3', 'references', '_sourcesLibrary']) if (source.chapters[key] !== undefined) chapters[key] = structuredClone(source.chapters[key]);
-  const context = source.chapters._studyContext;
-  chapters._studyContext = Object.fromEntries(['setting', 'population', 'objectives', 'design', 'sampling', 'objectiveCount'].flatMap(key => context && typeof context === 'object' && !Array.isArray(context) && typeof (context as Record<string, unknown>)[key] === 'string' ? [[key, (context as Record<string, string>)[key]]] : []));
-  chapters._objectiveCount = source.chapters._objectiveCount === 2 ? 2 : 3;
-  const sharedAppendices = Object.keys(reportStructure.appendices.sections || {}).filter(key => Object.prototype.hasOwnProperty.call(proposalStructure.appendices.sections || {}, key));
-  const appendix = source.chapters.appendices;
-  chapters.appendices = Object.fromEntries(sharedAppendices.flatMap(key => appendix && typeof appendix === 'object' && !Array.isArray(appendix) && Object.prototype.hasOwnProperty.call(appendix, key) ? [[key, structuredClone((appendix as Record<string, unknown>)[key])]] : []));
+  const chapters = sharedReportChapters(source);
   chapters._studyLink = linkSchema.parse({ schemaVersion: plan.schemaVersion, ownerId: plan.ownerId, proposalId: plan.proposalId, inputId: plan.inputId, policy: plan.policy });
   const report: Project = { id: plan.reportId, userId: source.userId, title: source.title, type: 'report', createdAt: plan.preparedAt, updatedAt: plan.preparedAt, progress: defaultProjectProgress('report'), chapters, ...(source.schoolId ? { schoolId: source.schoolId } : {}) };
   projectToDatabase(report);

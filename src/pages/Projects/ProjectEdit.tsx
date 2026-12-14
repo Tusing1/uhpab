@@ -481,9 +481,13 @@ const normalizeResultRows = (rows: Array<{ label: string; frequency: string | nu
 };
 
 const getResultInterpretation = (rows: Array<{ label: string; frequency: number; percentage: number }>, title: string) => {
-  if (!rows.length) return '[[Briefly interpret what this result shows.]]';
+  const total = rows.reduce((sum, row) => sum + row.frequency, 0);
+  if (!total) return 'No responses recorded. Percentages cannot be interpreted.';
   const highest = [...rows].sort((a, b) => b.frequency - a.frequency)[0];
-  return `Most respondents were in the "${highest.label}" category, with ${highest.frequency} (${highest.percentage}%), for ${title.toLowerCase()}.`;
+  const leaders = rows.filter(row => row.frequency === highest.frequency);
+  const count = `${highest.frequency} of ${total} (${highest.percentage}%)`;
+  if (leaders.length > 1) return `For ${title}, ${leaders.map(row => '"' + row.label + '"').join(', ')} tied for the highest count, each with ${count}.`;
+  return `For ${title}, "${highest.label}" had the highest count: ${count}.`;
 };
 
 const buildResultTableHtml = (item: any) => {

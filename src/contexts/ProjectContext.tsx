@@ -20,6 +20,7 @@ interface ProjectContextType {
   reloadProjects: () => void;
   createProject: (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null) => Promise<Project>;
   createReportFromProposal: (plan: ReportTransitionPlan, confirmedHash: string) => Promise<Project>;
+  startReport: (source: Project) => Promise<Project>;
   getProject: (id: string) => Project | null;
   readSavedProject: (id: string) => Promise<Project | null>;
   updateProject: (project: Project) => Promise<Project>;
@@ -207,6 +208,33 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return saved;
   };
 
+  const startReport = async (source: Project) => {
+    if (!user || source.userId !== user.id) throw Error('Open the proposal in its owner account.');
+    const { draftFromSavedProposal, originId } = await import('@/lib/reportDraft');
+    const draft = draftFromSavedProposal(source, await readSavedProject(source.id), user.id);
+    let saved: Project;
+    if (canUseRemoteProjects(user.id)) {
+      const {data,error} = await supabase!.from('projects').insert(convertToDbFormat(draft)).select('*').single();
+      if (error && error.code !== '23505') throw Error('Report save could not be confirmed. Reload your projects before retrying.');
+      const result = data ? convertToProjectType(data) : await readSavedProject(draft.id);
+      if (!result || result.userId !== user.id || originId(result) !== source.id) throw Error('Could not verify the linked report. Reload your projects.');
+      saved = result;
+    } else {
+      const next = await mutateStoredProjects(user.id, current => {
+        if (activeOwner.current !== user.id || !current.some(p=>p.id===source.id && p.updatedAt===source.updatedAt)) throw Error('Reload the saved proposal.');
+        return current.some(p=>p.id===draft.id) ? current : [draft,...current];
+      });
+      const result = next.find(p=>p.id===draft.id);
+      if (!result || originId(result)!==source.id) throw Error('Could not verify the linked report.');
+      saved = result;
+    }
+    if (activeOwner.current !== user.id) throw Error('Account changed. Reopen your projects.');
+    setProjects(current=>[saved,...current.filter(p=>p.id!==saved.id)]);
+    setCurrentProject(saved);
+    rememberCurrentProject(() => window.localStorage, saved.id);
+    return saved;
+  };
+
   const updateProject = async (project: Project): Promise<Project> => {
     try {
       if (!user?.id || user.id!==project.userId) throw new Error('Sign in to the project owner account before saving.');
@@ -352,6 +380,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         loadError: loadedOwner === user?.id ? loadError : null,
         reloadProjects,
         createProject,
+        startReport,
         createReportFromProposal,
         getProject,
         readSavedProject,

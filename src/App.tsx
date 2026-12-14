@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import AppErrorBoundary from "@/components/app/AppErrorBoundary";
 import RequireAuth from "@/components/app/RequireAuth";
@@ -11,7 +11,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { FeatureAccessProvider } from "@/contexts/FeatureAccessContext";
-import { ProjectProvider } from "@/contexts/ProjectContext";
 import { FeedbackProvider } from "@/contexts/FeedbackContext";
 
 const Index = lazy(() => import("./pages/Index"));
@@ -46,6 +45,7 @@ const SupervisorStudentReview = lazy(() => import("./pages/SupervisorStudentRevi
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Feedback = lazy(() => import("./pages/Feedback"));
+const ProjectProvider = lazy(() => import("./contexts/ProjectContext").then(module => ({ default: module.ProjectProvider })));
 
 const privateRoute = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
 const researcherRoute = (element: React.ReactNode) => (
@@ -80,6 +80,7 @@ const AppRoutes = () => (
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/school-signup" element={<SchoolSignup />} />
       <Route path="/contact-sales" element={<ContactSales />} />
+      <Route element={<ProjectProvider><Outlet /></ProjectProvider>}>
       <Route path="/dashboard" element={researcherRoute(<Dashboard />)} />
       <Route path="/getting-started" element={privateRoute(<GettingStarted />)} />
       <Route path="/chapter-work" element={privateRoute(<ChapterWork />)} />
@@ -105,6 +106,7 @@ const AppRoutes = () => (
       <Route path="/feedback" element={privateRoute(<Feedback />)} />
       <Route path="/content-improvement" element={privateRoute(<ContentImprovement />)} />
       <Route path="/humanizer" element={privateRoute(<Humanizer />)} />
+      </Route>
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="*" element={<NotFound />} />
@@ -120,13 +122,11 @@ const App = () => (
           <Toaster />
           <Sonner />
           <AuthProvider>
-            <ProjectProvider>
               <FeatureAccessProvider>
                 <BrowserRouter>
                   <FeedbackProvider><AppRoutes /></FeedbackProvider>
                 </BrowserRouter>
               </FeatureAccessProvider>
-            </ProjectProvider>
           </AuthProvider>
         </TooltipProvider>
       </QueryClientProvider>

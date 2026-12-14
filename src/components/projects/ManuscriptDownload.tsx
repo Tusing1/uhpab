@@ -37,11 +37,15 @@ export function ManuscriptDownload({ projectType, busy, disabled = false, disabl
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
   };
   return <section aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
-    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent><DialogHeader><DialogTitle>Times New Roman for PDF</DialogTitle><DialogDescription>Font files stay in this tab and are not uploaded. Choose the installed family or its four TTF files. DOCX already uses Times New Roman and needs no font setup.</DialogDescription></DialogHeader>
+    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0"><DialogHeader><DialogTitle>Times New Roman for PDF</DialogTitle><DialogDescription>
+      {installedFontAccessAvailable() ? 'Choose the installed family or its four TTF files.' : 'This browser cannot read installed fonts directly. Download Word without font setup, or choose all four Times New Roman files for PDF.'}
+      {' '}Font files stay in this tab and are not uploaded.
+    </DialogDescription></DialogHeader>
+      {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
       {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
       <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>
       {fontError && <p role="alert" className="text-sm text-destructive">{fontError}</p>}
-      <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>
+      {installedFontAccessAvailable() && <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
     </DialogContent></Dialog>
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-64">
