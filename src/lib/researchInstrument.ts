@@ -127,42 +127,76 @@ export function instrumentChecks(instrument: ResearchInstrument | null, form: Wr
     return checks;
 }
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-export function instrumentHtml(instrument: ResearchInstrument, objectives: string[]) {
+const printText = (value: string) => escape(value.trim()).replace(/\r\n?|\n/g, '<br/>');
+// Non-breaking spaces keep the tick box open in both HTML and Word.
+const box = '[\u00a0\u00a0\u00a0]';
+const writingLine = '.'.repeat(126);
+
+function responseHtml(question: InstrumentQuestion, interview: boolean) {
+    if (interview || question.response === 'text') {
+        const label = interview ? 'Interviewer notes' : 'Response';
+        return '<em>' + label + ':</em>' + ('<br/>' + writingLine).repeat(interview ? 5 : 2);
+    }
+    if (question.response === 'number')
+        return '<em>Number:</em> ' + '.'.repeat(30);
+
+    const multiple = question.response === 'multiple';
+    const choices = question.options.map(option => {
+        const other = /^other\b/i.test(option.trim()) && !/[_.]{3}/.test(option);
+        const exclusive = multiple && /^(?:none(?: of (?:these|the above))?|not applicable|n\/a)[.!]?$/i.test(option.trim());
+        return box + ' ' + printText(option) + (other ? ' ' + '.'.repeat(40) : '') +
+            (exclusive ? ' <em>(tick this option only)</em>' : '');
+    });
+    return ['<em>' + (multiple ? 'Tick all that apply.' : 'Tick one option.') + '</em>', ...choices].join('<br/>');
+}
+
+function printableInstrument(instrument: ResearchInstrument, objectives: string[], standalone: boolean) {
+    const interview = instrument.kind === 'interview';
+    const title = interview ? 'Interview guide' : 'Questionnaire';
+    const lines = [
+        '<h3 style="text-align:center">' + (standalone ? title.toUpperCase() + ' - DRAFT' : title) + '</h3>',
+        '<p style="text-align:left"><strong>Instructions and consent</strong><br/>' + printText(instrument.instructions) + '</p>',
+    ];
+    // Preserve an existing printable decision rather than asking for consent twice.
+    const markedChoices = instrument.instructions.match(/(?:\[\s*\]|\(\s*\)|\u2610|\u25a1)/g);
+    if (!markedChoices || markedChoices.length < 2 || !/\byes\b/i.test(instrument.instructions) || !/\bno\b/i.test(instrument.instructions)) {
+        lines.push('<p style="text-align:left;break-inside:avoid"><strong>Consent to participate:</strong> ' +
+            box + ' Yes\u00a0\u00a0\u00a0\u00a0' + box + ' No<br/><em>Continue only if Yes is selected.</em></p>');
+    }
+
     let number = 0;
-    const lines = [`<h2>${instrument.kind === 'interview' ? 'Interview guide' : 'Questionnaire'}</h2>`, `<p>${escape(instrument.instructions)}</p>`];
+    let section = 0;
     for (let group = 0; group <= objectives.length; group++) {
         const questions = instrument.questions.filter(q => q.objective === group);
-        if (!questions.length)
-            continue;
-        lines.push(`<h3>${group === 0 ? 'Respondent characteristics' : `Objective ${group}: ${escape(objectives[group - 1])}`}</h3>`);
-        for (const q of questions) {
-            lines.push(`<p>${++number}. ${escape(q.text)}</p>`);
-            if (['single', 'multiple'].includes(q.response))
-                lines.push(`<ul>${q.options.map(o => `<li>[ ] ${escape(o)}</li>`).join('')}</ul>`);
-            else
-                lines.push('<p>Response: __________________________________________________</p>');
+        if (!questions.length) continue;
+        const label = group === 0 ? 'Respondent characteristics' : 'Objective ' + group + ': ' + printText(objectives[group - 1]);
+        lines.push('<p style="text-align:left;break-after:avoid"><strong>Section ' + String.fromCharCode(65 + section++) + '. ' + label + '</strong></p>');
+        for (const question of questions) {
+            // One paragraph per item keeps the response with the prompt in the manuscript parser.
+            lines.push('<p style="text-align:left;padding-left:22pt;text-indent:-22pt;break-inside:avoid;overflow-wrap:anywhere;line-height:2">' +
+                '<strong>' + (++number) + '. ' + printText(question.text) + '</strong><br/>' +
+                responseHtml(question, interview) + '</p>');
         }
     }
     return lines.join('');
 }
+
+export function instrumentHtml(instrument: ResearchInstrument, objectives: string[]) {
+    return printableInstrument(instrument, objectives, false);
+}
+
 export async function buildInstrumentDocx(instrument: ResearchInstrument, objectives: string[]) {
-    const { Document, Packer, Paragraph, TextRun } = await import('docx');
-    const paragraph = (text: string, bold = false) => new Paragraph({ children: [new TextRun({ text, bold, font: 'Times New Roman', size: 24 })], spacing: { line: 480, after: 0 } });
-    const children = [paragraph(instrument.kind === 'interview' ? 'INTERVIEW GUIDE - DRAFT' : 'QUESTIONNAIRE - DRAFT', true), paragraph(instrument.instructions)];
-    let number = 0;
-    for (let objective = 0; objective <= objectives.length; objective++) {
-        const questions = instrument.questions.filter(q => q.objective === objective);
-        if (!questions.length)
-            continue;
-        children.push(paragraph(objective === 0 ? 'Respondent characteristics' : `Objective ${objective}: ${objectives[objective - 1]}`, true));
-        for (const q of questions) {
-            children.push(paragraph(`${++number}. ${q.text}`));
-            if (['single', 'multiple'].includes(q.response))
-                for (const option of q.options)
-                    children.push(paragraph(`[ ] ${option}`));
-            else
-                children.push(paragraph('Response: __________________________________________________'));
-        }
-    }
-    return Packer.toBlob(new Document({ styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 480, after: 0 } } } } }, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } } }, children }] }));
+    const { Document, Footer, Packer, PageNumber, Paragraph, TextRun } = await import('docx');
+    const { chapterManuscriptBlocks } = await import('./chapterManuscriptDocx');
+    const children = chapterManuscriptBlocks(printableInstrument(instrument, objectives, true), '');
+    const run = { font: 'Times New Roman', size: 24 };
+    const footer = new Footer({ children: [new Paragraph({
+        alignment: 'center',
+        children: [new TextRun({ ...run, children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] })],
+    })] });
+    const page = { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } };
+    return Packer.toBlob(new Document({
+        styles: { default: { document: { run, paragraph: { keepLines: true, spacing: { line: 480, after: 0 } } } } },
+        sections: [{ properties: { page }, footers: { default: footer }, children }],
+    }));
 }

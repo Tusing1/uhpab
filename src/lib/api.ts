@@ -228,12 +228,27 @@ const referenceContentOrPlaceholder = (content: string, citations: ReturnType<ty
     : [paragraph(entry, { italics: !hasRealContent || entry.includes('[['), hanging: true })]);
 };
 
-const conceptualFrameworkPlaceholder = (text: string) => {
-  const plain = cleanExportText(text);
-  if (!/conceptual framework|theoretical framework/i.test(plain)) return null;
-  if (!/[|_]{2,}|-{6,}/.test(stripHtml(text))) return null;
-  return 'Conceptual framework: [[Insert the approved conceptual framework figure here, showing independent variables, intervening variables, and the dependent variable. Explain the diagram in the paragraph below.]]';
-};
+import { frameworkImage, readFramework } from './studyFramework';
+
+function frameworkBlocks(project: any) {
+  const data = readFramework(project.chapters?._conceptualFramework);
+  if (!data.enabled) return [];
+  const chapter = Object.values(project.chapters.chapter2 || {}).join(' ');
+  const used = new Set(Array.from(chapter.matchAll(/Figure\s+2\.(\d+)\b/gi), m=>Number(m[1])));
+  let n = 1;
+  while (used.has(n)) n++;
+  const caption = 'Figure 2.' + n + ': Conceptual framework';
+  const image = frameworkImage(data);
+  return [
+    new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 180, line: 240 }, children: [
+      new ImageRun({type:'png', data: Uint8Array.from(atob(image.url.split(',')[1]), c=>c.charCodeAt(0)),
+        transformation: {width:image.width, height:image.height},
+        altText:{ name:caption, title:caption, description:[data.factors,data.outcome,data.context].filter(Boolean).join('; ') } }),
+    ] }),
+    new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:240,after:120},children:[textRun(caption,{bold:true})]}),
+    ...data.explanation.trim().split(/\r?\n/).filter(Boolean).map(line=>paragraph(line)),
+  ];
+}
 
 import { chartPng, resultData } from './resultPresentation';
 const tableFigureItems = (projectData: any) =>
@@ -313,6 +328,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     for (const [id, section] of selected) {
       if (id === 'generalObjective' && !scope.sectionIds.includes('researchObjectives')) children.push(heading('1.3 Research Objectives', HeadingLevel.HEADING_2));
       addSection(children, projectData, section.title, [scope.chapterKey, id], section.description, options.structuredSections);
+      if (scope.chapterKey === 'chapter2' && id === 'body') children.push(...frameworkBlocks(projectData));
     }
     const references = getNestedValue(projectData?.chapters, ['references', 'content']);
     const citations = manuscriptCitations(projectData, projectType, scope);
@@ -347,7 +363,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const saved = getTemplateContent(projectData, ['preliminaryPages', key]);
     if (key === 'tableOfContents') prelim.push(new TableOfContents('', { hyperlink: true, headingStyleRange: '1-3' }));
     else if (key === 'listOfTables') {
-      const hasCaptions = tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
+      const hasCaptions = readFramework(projectData.chapters?._conceptualFramework).enabled || tableFigureItems(projectData).length > 0 || appendixImages.length > 0 || Object.entries(projectData?.chapters || {})
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
@@ -376,6 +392,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       if (field === 'researchObjectives') main.push(heading(section.title, HeadingLevel.HEADING_2));
       else addSection(main, projectData, section.title, [key, field], section.description, options.structuredSections);
     }
+    if (key === 'chapter2') main.push(...frameworkBlocks(projectData));
     if (key === 'chapter4') addRegisteredChapter4Assets(main, projectData);
   }
   const savedReferences = getNestedValue(projectData?.chapters, ['references', 'content']);

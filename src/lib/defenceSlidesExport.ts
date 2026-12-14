@@ -101,7 +101,7 @@ export interface DefenceSlideExportLayout {
   bodyFontSize: number;
   autoFitted: boolean;
   composition: 'cover' | 'matrix' | 'objectives' | 'split' | 'sequence' | 'classic';
-  surfaces: { x: number; y: number; w: number; h: number; fill: string }[];
+  surfaces: { x: number; y: number; w: number; h: number; fill: string; name?: string }[];
   issues: string[];
 }
 
@@ -198,15 +198,15 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
   };
   const brand = { x: layout.width - layout.marginX - layout.logoSize, y: layout.titleY, w: layout.logoSize, h: layout.logoSize };
   const divider = { x: layout.marginX, y: Math.max(title.y + title.h, brand.y + brand.h) + layout.dividerGap, w: width };
-  const rawBullets = Array.isArray(slide?.bullets) ? slide.bullets : [];
+  const rawBullets = Array.isArray(slide?.bullets) ? slide.bullets.map(text => typeof text === 'string' ? text : '') : [];
   if (!Array.isArray(slide?.bullets)) issues.push(`${label}: use a list of text points for the slide body.`);
-  const classicBullets = (size: number) => {
+  const classicBullets = (size: number, columnWidth = width) => {
     let y = divider.y + layout.bodyGap;
     return rawBullets.map((value): DefenceSlideTextLayout => {
       const text = typeof value === 'string' ? value : '';
-      const measured = measureText(text, width - (cover ? 0 : layout.bulletIndent / 72), size, false);
+      const measured = measureText(text, columnWidth - (cover ? 0 : layout.bulletIndent / 72), size, false);
       const item = {
-        text, x: layout.marginX, y, w: width,
+        text, x: layout.marginX, y, w: columnWidth,
         h: measured.lines * size * 1.25 / 72 + layout.textHeightPadding,
         lines: measured.lines, fontSize: size,
         lineSpacing: size * 1.25, bold: false, bullet: !cover,
@@ -224,23 +224,36 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
       : slide.role === 'objectives' && rawBullets.length >= 2 ? 'objectives'
         : ['questions-scope', 'literature-value'].includes(slide.role) ? 'split'
           : ['background', 'execution-ethics', 'closing'].includes(slide.role) ? 'sequence' : 'classic';
-  const item = (text: string, x: number, y: number, w: number, size: number): DefenceSlideTextLayout => {
+  const boundary = slide.role === 'questions-scope' ? rawBullets.findIndex(text => /^(?:Content|Place|Period):|^\[(?:Add|Review) (?:content|place|period)\b/i.test(text)) : 1;
+  if (composition === 'split' && (boundary <= 0 || boundary >= rawBullets.length)) composition = 'classic';
+  const item = (text: string, x: number, y: number, w: number, size: number, bold = false): DefenceSlideTextLayout => {
     const label = !cover ? text.match(/^(?:Ideal situation|Current situation|Gap|Consequence\/study need|Study design|Study setting|Study population|Eligibility criteria|Sample size and justification|Sampling procedure|Research instruments|Study variables|Data collection|Quality control|Data management and analysis|Ethical arrangements|General objective|Literature review and gap|Why the study is needed|Who benefits and how|Wider context|Local context|Study gap|Content|Place|Period):\s*/i)?.[0] : undefined;
-    const measured = measureText(label ? text.slice(label.length) : text, w, size, false);
-    const count = measured.lines + (label ? 1 : 0);
+    const measured = measureText(label ? text.slice(label.length) : text, w, size, bold);
+    const count = measured.lines + (label ? measureText(label, w, 11, true).lines : 0);
     return { text, ...(label ? { label } : {}), x, y, w, h: count * size * 1.25 / 72 + layout.textHeightPadding,
-      lines: count, fontSize: size, lineSpacing: size * 1.25, bold: false, bullet: false };
+      lines: count, fontSize: size, lineSpacing: size * 1.25, bold, bullet: false };
   };
   const placeComposition = (size: number, kind: Composition) => {
     if (kind === 'classic') return classicBullets(size);
     const gutter = 0.45, half = (width - gutter) / 2;
-    if (kind === 'cover') {
-      const rowHeight = bodyHeight / Math.ceil(Math.max(1, rawBullets.length) / 2);
-      return rawBullets.map((text, i) => item(text, layout.marginX + i % 2 * (half + gutter), bodyTop + Math.floor(i / 2) * rowHeight, half - 0.2, size));
-    }
-    if (kind === 'matrix') {
-      const cellHeight = bodyHeight / Math.ceil(Math.max(1, rawBullets.length) / 2);
-      return rawBullets.map((text, i) => item(text, layout.marginX + i % 2 * (half + gutter) + 0.22, bodyTop + Math.floor(i / 2) * cellHeight + 0.2, half - 0.44, size));
+    if (kind === 'cover' || kind === 'matrix') {
+      // Each row takes the height of its longer entry. The last odd entry spans both columns.
+      const inset = cover ? 0.08 : 0.19;
+      const points = rawBullets.map((text, i) => {
+        const span = i % 2 === 0 && i === rawBullets.length - 1;
+        return item(text, layout.marginX + i % 2 * (half + gutter) + inset, 0,
+          (span ? width : half) - 2 * inset, size, cover && i === 0);
+      });
+      const heights = points.filter((_, i) => i % 2 === 0).map((point, i) => Math.max(point.h, points[i * 2 + 1]?.h || 0));
+      const gap = cover ? 0.12 : 0.16;
+      const slack = bodyHeight - heights.reduce((sum, h) => sum + h, 0) - gap * (heights.length - 1);
+      const padding = Math.max(cover ? 0.04 : 0.12, slack / (2 * Math.max(1, heights.length)));
+      let y = bodyTop + padding;
+      points.forEach((point, i) => {
+        point.y = y;
+        if (i % 2) y += heights[Math.floor(i / 2)] + gap + 2 * padding;
+      });
+      return points;
     }
     if (kind === 'objectives') {
       const lead = item(rawBullets[0], layout.marginX + 0.24, bodyTop + 0.14, width - 0.48, size);
@@ -248,8 +261,6 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
       return [lead, ...rawBullets.slice(1).map(text => { const point = item(text, layout.marginX + 0.35, y, width - 0.35, size); y += point.h + 0.2; return point; })];
     }
     if (kind === 'split') {
-      const boundary = slide.role === 'questions-scope' ? rawBullets.findIndex(text => /^(?:Content|Place|Period):|^\[(?:Add|Review) (?:content|place|period)\b/i.test(text)) : 1;
-      if (boundary <= 0 || boundary >= rawBullets.length) return classicBullets(size);
       const mainWidth = slide.role === 'questions-scope' ? width * 0.58 : half;
       const secondaryX = layout.marginX + mainWidth + gutter;
       let leftY = bodyTop + 0.2, rightY = bodyTop + 0.2;
@@ -264,24 +275,52 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
     return rawBullets.map(text => { const point = item(text, layout.marginX + 0.3, y + 0.12, width - 0.6, size); y += point.h + 0.32; return point; });
   };
   const fitsComposition = (items: DefenceSlideTextLayout[], kind: Composition) => {
-    if (bottomOf(items) > layout.bodyBottom + 0.0001 || items.some(point => measureText(point.text, point.w, point.fontSize, false).wideToken)) return false;
-    if (kind === 'cover' || kind === 'matrix') {
-      const rowHeight = bodyHeight / Math.ceil(Math.max(1, items.length) / 2);
-      return items.every(point => point.h + (kind === 'matrix' ? 0.4 : 0.12) <= rowHeight);
-    }
-    return true;
+    const inset = kind === 'cover' ? 0.04 : kind === 'matrix' || kind === 'split' ? 0.12 : 0;
+    return bottomOf(items) + inset <= layout.bodyBottom + 0.0001
+      && items.every(point => !measureText(point.text, point.w - (point.bullet ? layout.bulletIndent / 72 : 0), point.fontSize, point.bold).wideToken);
   };
   const sizes = slide.bodyFontSize === undefined ? [24, 22, 20, 18] : [slide.bodyFontSize];
   let bodyFontSize = sizes.find(size => [18, 20, 22, 24].includes(size) && fitsComposition(placeComposition(size, composition), composition));
-  if (bodyFontSize === undefined && composition !== 'classic') {
+  if (composition !== 'classic' && (bodyFontSize === undefined || bodyFontSize <= 20)) {
     // Dense supplied wording keeps the full-width layout rather than losing content.
-    composition = 'classic';
-    bodyFontSize = sizes.find(size => [18, 20, 22, 24].includes(size) && fitsComposition(classicBullets(size), 'classic'));
+    const full = sizes.find(size => [18, 20, 22, 24].includes(size) && fitsComposition(classicBullets(size), 'classic'));
+    if (bodyFontSize === undefined || (full && full > bodyFontSize)) {
+      composition = 'classic';
+      bodyFontSize = full;
+    }
   }
   bodyFontSize ??= sizes[sizes.length - 1];
   const safeSize = [18, 20, 22, 24].includes(bodyFontSize) ? bodyFontSize : layout.bodyFontSize;
   if (safeSize !== bodyFontSize) issues.push(`${label}: choose Auto, 18, 20, 22 or 24 points for the text size.`);
-  const bullets = placeComposition(safeSize, composition);
+  let bullets = placeComposition(safeSize, composition);
+  // Only explicit category/percentage lists share a scale. Never parse narrative
+  // statistics, ranges, inequalities, citation years or missing values as bars.
+  const percentages = rawBullets.map(text => text.match(/^\s*([^:\n%<>=]{1,55}):\s*(\d{1,3}(?:\.\d+)?)\s*%\s*$/));
+  const chartWidth = width * 0.46;
+  let chart = false;
+  if (!cover && percentages.length >= 2 && percentages.length <= 6
+    && percentages.every(match => match && match[1].trim() && Number(match[2]) <= 100)
+    && new Set(percentages.map(match => match![1].trim().toLowerCase())).size === percentages.length) {
+    const labels = classicBullets(safeSize, width - chartWidth - 0.35);
+    if (fitsComposition(labels, 'classic')) {
+      composition = 'classic';
+      bullets = labels;
+      chart = true;
+    }
+  }
+  // Use spare vertical space between points, without changing the fit decision.
+  const balance = (points: DefenceSlideTextLayout[], reserve = 0) => {
+    if (!points.length) return;
+    const spare = Math.max(0, layout.bodyBottom - reserve - bottomOf(points));
+    const extraGap = Math.min(chart ? 0.78 : 0.38, spare / (points.length + 1));
+    const top = Math.min(chart ? 1.1 : 0.45, (spare - extraGap * (points.length - 1)) / 2);
+    points.forEach((point, i) => { point.y += top + i * extraGap; });
+  };
+  if (composition === 'split') {
+    balance(bullets.slice(0, boundary), 0.12);
+    balance(bullets.slice(boundary), 0.12);
+  } else if (composition === 'objectives') balance(bullets.slice(1));
+  else if (composition === 'sequence' || composition === 'classic') balance(bullets);
   rawBullets.forEach((value, bulletIndex) => {
     const text = typeof value === 'string' ? value : '';
     if (!text.trim()) issues.push(`${label}, point ${bulletIndex + 1}: add text or remove the empty point.`);
@@ -301,21 +340,58 @@ export function defenceSlideLayout(slide: DefenceSlide, index: number): DefenceS
   if ([titleText, ...bullets.map(item => item.text)].some(invalidXmlText)) {
     issues.push(`${label}: remove invalid control characters from the title or points before exporting.`);
   }
-  const surfaces: DefenceSlideExportLayout['surfaces'] = [{ x: 0, y: 0, w: 0.12, h: layout.height, fill: layout.accentColor }];
-  if (composition === 'cover') surfaces.push({ x: layout.marginX - 0.22, y: bodyTop - 0.18, w: width + 0.44, h: bodyHeight + 0.18, fill: 'F0F6F4' });
-  if (composition === 'matrix') {
-    const cellHeight = bodyHeight / Math.ceil(Math.max(1, bullets.length) / 2);
-    bullets.forEach(point => surfaces.push({ x: point.x - 0.22, y: point.y - 0.2, w: point.w + 0.44, h: cellHeight - 0.14, fill: 'F0F6F4' }));
+  const surfaces: DefenceSlideExportLayout['surfaces'] = [];
+  const rect = (x: number, y: number, w: number, h: number, fill: string, name?: string) => {
+    if (w > 0 && h > 0) surfaces.push({ x, y, w, h, fill, ...(name ? { name } : {}) });
+  };
+  const ink = '173E50', teal = layout.accentColor, pale = 'ECF5F4', rule = 'CDDDDF';
+  const left = layout.marginX;
+  rect(0, 0, layout.width, cover ? 0.13 : 0.055, ink);
+  rect(left, divider.y - 0.045, cover ? 2.3 : 1.15, 0.055, teal);
+  const footerRule = layout.footerY - 0.13;
+  rect(left, footerRule, width, 0.016, rule);
+  rect(left, footerRule, width * (index + 1) / layout.slideCount, 0.028, teal, 'Defence progress');
+  if (composition === 'cover') {
+    rect(left - 0.18, bodyTop, width + 0.36, bodyHeight, pale);
+    rect(left - 0.18, bodyTop, 0.055, bodyHeight, teal);
+    bullets.forEach((point, i) => {
+      if (i >= 2 && i % 2 === 0) {
+        const previous = bottomOf(bullets.slice(i - 2, i));
+        rect(left + 0.08, (previous + point.y) / 2, width - 0.16, 0.012, rule);
+      }
+    });
   }
-  if (composition === 'objectives' && bullets.length) surfaces.push({ x: layout.marginX, y: bodyTop, w: width, h: bullets[0].h + 0.28, fill: 'EAF3F1' });
+  if (composition === 'matrix' && bullets.length) {
+    const padding = bullets[0].y - bodyTop;
+    bullets.forEach((point, i) => {
+      const start = i - i % 2;
+      const height = Math.max(bullets[start].h, bullets[start + 1]?.h || 0) + padding * 2;
+      const x = point.x - 0.19, y = point.y - padding;
+      rect(x, y, point.w + 0.38, height, i % 2 ? 'F1F5F7' : pale);
+      rect(x, y, 0.045, height, i % 2 ? ink : teal);
+    });
+  }
+  if (composition === 'objectives' && bullets.length) {
+    rect(left, bodyTop, width, bullets[0].h + 0.28, pale);
+    rect(left, bodyTop, 0.055, bullets[0].h + 0.28, teal);
+    bullets.slice(1).forEach(point => rect(left + 0.04, point.y + point.lineSpacing / 144 - 0.055, 0.11, 0.11, teal));
+  }
   if (composition === 'split') {
-    const boundary = slide.role === 'questions-scope' ? rawBullets.findIndex(text => /^(?:Content|Place|Period):|^\[(?:Add|Review) (?:content|place|period)\b/i.test(text)) : 1;
-    if (boundary > 0 && boundary < bullets.length) {
-      const right = bullets[boundary];
-      surfaces.push({ x: right.x - 0.2, y: bodyTop, w: layout.width - layout.marginX - right.x + 0.2, h: bodyHeight, fill: 'F0F6F4' });
-    }
+    const right = bullets[boundary];
+    rect(right.x - 0.2, bodyTop, layout.width - left - right.x + 0.2, bodyHeight, pale);
+    rect(right.x - 0.2, bodyTop, 0.035, bodyHeight, teal);
   }
-  if (composition === 'sequence') bullets.forEach(point => surfaces.push({ x: layout.marginX, y: point.y, w: 0.055, h: point.h, fill: layout.accentColor }));
+  if (composition === 'sequence' && bullets.length) {
+    const center = (point: DefenceSlideTextLayout) => point.y + point.lineSpacing / 144;
+    const first = center(bullets[0]);
+    rect(left + 0.06, first, 0.02, center(bullets[bullets.length - 1]) - first, rule);
+    bullets.forEach((point, i) => rect(left, center(point) - 0.07, 0.14, 0.14, i ? teal : ink));
+  }
+  if (chart) bullets.forEach((point, i) => {
+    const x = left + width - chartWidth, y = point.y + point.h / 2 - 0.11;
+    rect(x, y, chartWidth, 0.22, 'DFEBED', 'Percentage scale ' + (i + 1));
+    rect(x, y, chartWidth * (Number(percentages[i]![2]) / 100), 0.22, teal, 'Percentage bar ' + (i + 1));
+  });
   return { title, bullets, divider, logo: brand, bodyFontSize: safeSize, autoFitted: slide.bodyFontSize === undefined && safeSize < layout.bodyFontSize, composition, surfaces, issues };
 }
 
@@ -455,11 +531,14 @@ export async function buildDefencePptx(deck: DefenceDeck): Promise<Blob> {
   pptx.title = deck.slides[0].title;
   pptx.company = 'UHPAB Study';
   pptx.theme = { headFontFace: layout.fontFace, bodyFontFace: layout.fontFace };
+  const draft = defenceDeckIsWorkingDraft(deck);
   deck.slides.forEach((sourceSlide, index) => {
     const slide = pptx.addSlide();
     const planned = layouts[index];
     slide.background = { color: layout.backgroundColor };
-    planned.surfaces.forEach((surface, i) => slide.addShape(pptx.ShapeType.rect, { ...surface, fill: { color: surface.fill }, line: { color: surface.fill, transparency: 100 }, objectName: `Layout surface ${i + 1}` }));
+    planned.surfaces.forEach(({ name, fill, ...box }, i) => slide.addShape(pptx.ShapeType.rect, {
+      ...box, fill: { color: fill }, line: { color: fill, transparency: 100 }, objectName: name || `Layout surface ${i + 1}`,
+    }));
     slide.addImage({ data: DEFENCE_LOGO_DATA, ...planned.logo, altText: 'UHPAB Study logo', objectName: 'UHPAB Study logo' });
     addText(slide, planned.title, index === 0 ? 'Exact study topic' : 'Slide title');
     slide.addShape(pptx.ShapeType.line, {
@@ -473,8 +552,8 @@ export async function buildDefencePptx(deck: DefenceDeck): Promise<Blob> {
       breakLine: false, valign: 'top' as const, fit: 'none' as const,
       paraSpaceBefore: 0, paraSpaceAfter: 0, charSpacing: 0, lang: 'en-GB',
     };
-    slide.addText(`UHPAB Study${deck.testData ? '   TEST VERSION' : ''}${defenceDeckIsWorkingDraft(deck) ? '   WORKING DRAFT' : ''}`, {
-      ...footerOptions, x: layout.marginX, w: 4.5, objectName: 'Study footer',
+    slide.addText(`UHPAB Study${deck.testData ? '   TEST VERSION' : ''}${draft ? '   WORKING DRAFT' : ''}`, {
+      ...footerOptions, x: layout.marginX, w: layout.width - layout.marginX * 2 - 1.2, objectName: 'Study footer',
     });
     slide.addText(`${index + 1} / ${layout.slideCount}`, {
       ...footerOptions, x: layout.width - layout.marginX - 1, w: 1,

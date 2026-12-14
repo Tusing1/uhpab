@@ -4,7 +4,7 @@ export const MANUSCRIPT_PDF_VERSION = 'whole-manuscript-pdf-1';
 export const MANUSCRIPT_PDF_LIMITS = { characters: 1_000_000, blocks: 6000, pages: 500, bytes: 25_000_000 };
 export type ManuscriptRun = { text: string; bold?: boolean; italics?: boolean; underline?: boolean; linkToDestination?: string; link?: string; color?: string };
 type Base = { id: string; region: 'cover' | 'preliminary' | 'main'; breakBefore?: boolean };
-export type ManuscriptParagraph = Base & { kind: 'paragraph'; bookmarks?: string[]; runs: ManuscriptRun[]; level: number; caption: boolean; alignment: 'left' | 'right' | 'center' | 'justify'; single: boolean; hanging: boolean; spaceAfter?: number };
+export type ManuscriptParagraph = Base & { kind: 'paragraph'; bookmarks?: string[]; runs: ManuscriptRun[]; level: number; caption: boolean; alignment: 'left' | 'right' | 'center' | 'justify'; single: boolean; hanging: boolean; indentPoints?: number; keepNext?: boolean; keepLines?: boolean; spaceAfter?: number };
 export type ManuscriptBlock = ManuscriptParagraph
   | Base & { kind: 'table'; rows: ManuscriptParagraph[][][]; headerRows: number; columnWidths?: number[]; cellFills?: (string | undefined)[][] }
   | Base & { kind: 'image'; data: string; width: number; height: number }
@@ -58,6 +58,8 @@ export async function manuscriptPdfModel(blob: Blob, title: string): Promise<Man
     const spacing = props && child(props, 'w:spacing'), indent = props && child(props, 'w:ind');
     return { ...base(), kind: 'paragraph', bookmarks: all(node, 'w:bookmarkStart').map(item => item.getAttribute('w:name') || '').filter(Boolean), runs, level: /^Heading[1-3]$/.test(style) ? Number(style.slice(-1)) : 0,
       caption: style === 'ResearchCaption', alignment: alignment === 'center' || alignment === 'right' || alignment === 'left' ? alignment : 'justify',
+      indentPoints: Math.min(72, Number(indent?.getAttribute('w:hanging') || 0) / 20),
+      keepNext: enabled(props && child(props,'w:keepNext')), keepLines: enabled(props && child(props,'w:keepLines')),
       single: spacing?.getAttribute('w:line') === '240', hanging: Number(indent?.getAttribute('w:hanging')) > 0, spaceAfter: Math.max(0, Math.min(24, Number(spacing?.getAttribute('w:after') || 0) / 20)) };
   };
   const push = (block: ManuscriptBlock) => { block.id = `manuscript-${blocks.length}`; blocks.push(block); pendingBreak = false; };

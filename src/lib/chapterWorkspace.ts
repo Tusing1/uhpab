@@ -137,8 +137,11 @@ export function sanitizeChapterHtml(html: string): string {
     const align = (el as HTMLElement).style.textAlign;
     const indent = (el as HTMLElement).style.textIndent;
     const padding = (el as HTMLElement).style.paddingLeft;
+    const { breakInside, breakAfter } = (el as HTMLElement).style;
     for (const attr of Array.from(el.attributes)) el.removeAttribute(attr.name);
     const style = (el as HTMLElement).style;
+    if (breakInside === 'avoid') style.breakInside = 'avoid';
+    if (breakAfter === 'avoid') style.breakAfter = 'avoid';
     if (['left', 'center', 'right', 'justify'].includes(align)) style.textAlign = align;
     if (/^-?[\d.]+(?:in|px|pt|em)$/.test(indent)) style.textIndent = indent;
     if (/^[\d.]+(?:in|px|pt|em)$/.test(padding)) style.paddingLeft = padding;

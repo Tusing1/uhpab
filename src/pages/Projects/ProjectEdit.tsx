@@ -97,6 +97,7 @@ import { assistedChapterDraft } from '@/lib/assistedChapterDraft';
 import ResearchProjectTools from '@/components/research/ResearchProjectTools';
 import { sectionGuidance } from '@/lib/sectionGuidance';
 import LiteratureNotes from '@/components/research/LiteratureNotes';
+import FrameworkEditor from '@/components/research/FrameworkEditor';
 import { resultData, parseCounts, plannedPhrases } from '@/lib/resultPresentation';
 import { reviewObjectives, type ReviewGroup } from '@/lib/literatureNotes';
 import SectionExplanation from '@/components/research/SectionExplanation';
@@ -2859,6 +2860,11 @@ const ProjectEdit = () => {
                         section={selectedSection} component={selectedComponent}
                         disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft || pendingEvidence}
                         onNavigate={(section, component) => void selectComponent(section, component)}
+                      />}
+                      {selectedSection === 'chapter2' && <FrameworkEditor key={projectId}
+                        value={formData.chapters._conceptualFramework}
+                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
+                        onChange={value => setFormData(previous => ({...previous, chapters: {...previous.chapters, _conceptualFramework: value}}))}
                       />}
                       {selectedSection === 'chapter2' && <LiteratureNotes
                         key={projectId}

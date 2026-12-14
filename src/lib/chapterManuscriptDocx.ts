@@ -1,7 +1,7 @@
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
-import { AlignmentType, HeadingLevel, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, TableLayoutType, Bookmark, InternalHyperlink, ExternalHyperlink } from 'docx';
+import { AlignmentType, HeadingLevel, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, TableLayoutType, Bookmark, InternalHyperlink, ExternalHyperlink, VerticalAlign } from 'docx';
 import { manuscriptCitationSpans, type ManuscriptReferenceLink } from './manuscriptCitationLinks';
-import { manuscriptColumnWidths } from './manuscriptTableLayout';
+import { ganttPanels, ganttPeriods, manuscriptColumnWidths } from './manuscriptTableLayout';
 
 const text = (value: string, bold = false, italics = false, underline = false) => new TextRun({ text: value, font: 'Times New Roman', color: '000000', size: 24, bold, italics, underline: underline ? {} : undefined });
 export const hasStructuredManuscriptContent = (html: string) => /<(?:table|ol|ul|strong|em|b|i|u|img|h[1-6])\b/i.test(html);
@@ -16,7 +16,7 @@ function inline(nodes: DOMNode[], bold = false, italics = false, underline = fal
 }
 const inlineText = (nodes: DOMNode[]): string => nodes.map(node => node instanceof Text ? node.data
   : node instanceof Element && !['script', 'style', 'iframe', 'object'].includes(node.name) ? inlineText(node.children as DOMNode[]) : '').join('');
-function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold = false, references: ManuscriptReferenceLink[] = [], bibliography = false, tableCell = false) {
+function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold = false, references: ManuscriptReferenceLink[] = [], bibliography = false, tableCell = false, linkRow = false) {
   const style = element?.attribs.style || '';
   const alignment = style.match(/text-align:\s*(left|center|right|justify)/i)?.[1];
   const length = (property: string) => {
@@ -54,8 +54,8 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
   return new Paragraph({
     heading: isHeading ? HeadingLevel.HEADING_3 : undefined,
     style: isCaption ? 'ResearchCaption' : undefined,
-    keepNext: isHeading || isCaption ? true : undefined,
-    keepLines: isHeading || isCaption || bibliography ? true : undefined,
+    keepNext: isHeading || isCaption || linkRow || /break-after:\s*avoid/i.test(style) ? true : undefined,
+    keepLines: isHeading || isCaption || bibliography || /break-inside:\s*avoid/i.test(style) ? true : undefined,
     alignment: ({ left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED })[alignment || (tableCell || bibliography ? 'left' : 'justify')],
     spacing: { line: tableCell ? 240 : 480, after: tableCell || isHeading || isCaption ? 0 : 120 },
     widowControl: true,
@@ -91,19 +91,61 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
       const sourceRows = tableRows(node).filter(row => row.children.some(child => child instanceof Element && ['td', 'th'].includes(child.name)));
       const columnCount = sourceRows[0]?.children.filter(child => child instanceof Element && ['td', 'th'].includes(child.name)).length || 0;
       if (!columnCount || sourceRows.some(row => row.children.filter(child => child instanceof Element && ['td', 'th'].includes(child.name)).length !== columnCount)) throw new Error('Table columns do not align. Review the table before downloading; no values were removed.');
-      const columnWidths = manuscriptColumnWidths(sourceRows.map(row=>row.children.filter(child=>child instanceof Element && ['td','th'].includes(child.name)).map(cell=>inlineText((cell as Element).children as DOMNode[]))));
-      const values = sourceRows.map(row => row.children.filter(child=>child instanceof Element && ['td','th'].includes(child.name)).map(cell=>inlineText((cell as Element).children as DOMNode[]).trim()));
-      const gantt = columnCount >= 3 && /^(activity|task)$/i.test(values[0][0]) && values[0].slice(1).every(value=>/^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?$/i.test(value)) && values.slice(1).every(row=>row.slice(1).every(value=>!value || /^x$/i.test(value)));
-      const rows = sourceRows.map((row,rowIndex) => new TableRow({ cantSplit: true, tableHeader: options.preserveTableHeaders ? row.children.filter(child => child instanceof Element).every(child => child instanceof Element && child.name === 'th') : undefined, children: row.children.filter(child => child instanceof Element && ['td', 'th'].includes(child.name)).map((cell,column) => {
-        const element = cell as Element;
-        const active = gantt && rowIndex > 0 && column > 0 && /^x$/i.test(values[rowIndex][column]);
-        const children = active ? [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: 240, after: 0 }, children: [new TextRun({ text: 'X', font: 'Times New Roman', size: 24, color: 'FFFFFF', bold: true })] })] : blocks(element.children as DOMNode[], !!options.preserveTableHeaders && element.name === 'th', true);
-        return new TableCell({ width: { size: columnWidths[column], type: WidthType.DXA }, shading: active ? { fill: '222222' } : undefined, children: children.length ? children : [paragraph([], undefined, '', false, [], false, true)], margins: { top: 80, bottom: 80, left: 100, right: 100 } });
-      }) }));
-      // Word requires a paragraph after a table; keep that structural marker tiny
-      // so a table ending near the margin does not create an empty final page.
-      const tableEnd = new Paragraph({ spacing: { line: 20, before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] });
-      return rows.length ? [new Table({ width: { size: 9026, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED, rows }), tableEnd] : [];
+      const cells = sourceRows.map(row => row.children.filter((child): child is Element =>
+        child instanceof Element && ['td', 'th'].includes(child.name)));
+      const values = cells.map(row => row.map(cell => inlineText(cell.children as DOMNode[])));
+      const periods = ganttPeriods(values.map(row => row.map(value => value.trim())));
+      const table = (columnWidths: number[], rows: TableRow[]) => [
+        new Table({ width: { size: 9026, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED, rows }),
+        // Word needs a paragraph between tables; avoid an empty trailing page.
+        new Paragraph({ spacing: { line: 20, before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] }),
+      ];
+      const content = (element: Element, bold: boolean, linkRow = false) => {
+        if (linkRow && element.children.every(item=>item instanceof Text))
+          return [paragraph(element.children as DOMNode[], undefined, '', bold, [], false, true, true)];
+        const children = blocks(element.children as DOMNode[], bold, true);
+        return children.length ? children : [paragraph([], undefined, '', false, [], false, true)];
+      };
+      if (periods) {
+        const compact = cells.length <= 10 && values.every(row=>row[0].length <= 60);
+        return ganttPanels(periods).flatMap(({ start, headers, widths }) => {
+          const rows = cells.map((row, index) => {
+            const header = index === 0;
+            return new TableRow({
+              cantSplit: true, tableHeader: header,
+              children: widths.map((size, column) => {
+                const active = !header && column > 0 && !!values[index][start + column].trim();
+                const lines = header && column ? headers[column - 1] : [];
+                return new TableCell({
+                  width: { size, type: WidthType.DXA },
+                  verticalAlign: VerticalAlign.CENTER,
+                  margins: { top: 80, bottom: 80, left: column ? 30 : 100, right: column ? 30 : 100 },
+                  shading: active ? { fill: '222222' } : header ? { fill: 'F2F2F2' } : undefined,
+                  children: column === 0 ? content(row[0], header, header || compact && index < cells.length-1) : [new Paragraph({
+                    alignment: AlignmentType.CENTER, keepNext: header || compact && index < cells.length-1,
+                    spacing: { line: 240, before: 0, after: 0 },
+                    children: active
+                      ? [new TextRun({ text: 'X', font: 'Times New Roman', size: 24, color: 'FFFFFF', bold: true })]
+                      : lines.map((line, i) => new TextRun({ text: line, font: 'Times New Roman', size: 24, bold: true, break: i })),
+                  })],
+                });
+              }),
+            });
+          });
+          return table(widths, rows);
+        });
+      }
+      const columnWidths = manuscriptColumnWidths(values);
+      return table(columnWidths, cells.map((row,index) => new TableRow({
+        cantSplit: true,
+        tableHeader: options.preserveTableHeaders ? row.every(cell => cell.name === 'th') : undefined,
+        children: row.map((cell, column) => new TableCell({
+          width: { size: columnWidths[column], type: WidthType.DXA },
+          shading: cell.name === 'th' ? {fill:'F2F2F2'} : undefined,
+          children: content(cell, (!!options.preserveTableHeaders && cell.name === 'th') || /^total$/i.test(values[index][0].trim()), cell.name === 'th'),
+          margins: { top: 80, bottom: 80, left: 100, right: 100 },
+        })),
+      })));
     }
     if (['ol', 'ul'].includes(node.name)) return node.children.filter(child => child instanceof Element && child.name === 'li').map((child, index) => makeParagraph((child as Element).children as DOMNode[], child as Element, node.name === 'ol' ? `${index + 1}. ` : '\u2022 '));
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li'].includes(node.name)) return [makeParagraph(node.children as DOMNode[], node, '', forceBold)];

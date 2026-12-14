@@ -1,3 +1,37 @@
+function periodLines(value: string): string[] | undefined {
+  const month = value.match(/^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s+(\d{4}))?$/i);
+  if (month) {
+    const name = month[1][0].toUpperCase() + month[1].slice(1, 3).toLowerCase();
+    return month[2] ? [name, month[2]] : [name];
+  }
+  const numbered = value.match(/^(week|wk|w|month|mo|m|quarter|q)\s*(\d{1,2})(?:\s+(\d{4}))?$/i);
+  if (!numbered) return;
+  const unit = numbered[1][0].toUpperCase();
+  const label = unit + numbered[2];
+  return numbered[3] ? [label, numbered[3]] : [label];
+}
+
+export function ganttPeriods(rows: string[][]): string[][] | undefined {
+  if (rows.length < 2 || rows[0].length < 2 || !/^(activity|activities|tasks?)$/i.test(rows[0][0])) return;
+  if (!rows.slice(1).every(row => row.slice(1).every(value => !value || /^x$/i.test(value)))) return;
+  const periods = rows[0].slice(1).map(periodLines);
+  if (periods.every((lines): lines is string[] => !!lines)) return periods;
+}
+
+// At 12 pt the PDF needs at least 24 pt per year after cell padding.
+// Balance wide calendars across panels so there is no one-month tail.
+export function ganttPanels(periods: string[][], total = 9026) {
+  const count = Math.ceil(periods.length / 8);
+  return Array.from({ length: count }, (_, index) => {
+    const start = Math.floor(index * periods.length / count);
+    const end = Math.floor((index + 1) * periods.length / count);
+    const size = end - start;
+    const periodWidth = Math.floor(total * (size === 8 ? 0.62 : 0.55) / size);
+    const widths = [total - size * periodWidth, ...Array<number>(size).fill(periodWidth)];
+    return { start, headers: periods.slice(start, end), widths };
+  });
+}
+
 /** Give descriptive labels room while keeping short numeric/calendar columns stable. */
 export function manuscriptColumnWidths(rows: string[][], total = 9026): number[] {
   const columns = rows[0]?.length || 1;

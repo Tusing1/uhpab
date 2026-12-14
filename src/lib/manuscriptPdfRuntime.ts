@@ -60,7 +60,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
     return { ...run, linkToDestination: targets?.length === 1 ? targets[0] : undefined, decoration: run.underline ? 'underline' as const : undefined };
   });
   const p = (block: ManuscriptParagraph): ContentText & { id: string } => ({ id: block.id, text: inline(block.runs), bold: !!block.level, headlineLevel: block.level || undefined,
-    alignment: block.alignment, lineHeight: block.single ? 1 : 1.7, margin: [block.hanging ? 36 : 0, block.level ? 10 : 0, 0, block.level ? 3 : block.spaceAfter || 0], leadingIndent: block.hanging ? -36 : undefined });
+    alignment: block.alignment, lineHeight: block.single ? 1 : 1.7, margin: [block.hanging ? block.indentPoints || 36 : 0, block.level ? 10 : 0, 0, block.level ? 3 : block.spaceAfter || 0], leadingIndent: block.hanging ? -(block.indentPoints || 36) : undefined });
   // Measure cover blocks with the embedded font, then distribute the remaining
   // vertical space between them instead of inserting blank paragraphs.
   const cover = model.blocks.filter((block): block is ManuscriptParagraph => block.region === 'cover' && block.kind === 'paragraph');
@@ -92,9 +92,11 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       if (block.kind === 'paragraph') {
         if (block.caption && model.blocks[index + 1]?.kind === 'table') continue;
         const next = model.blocks[index + 1];
-        if (block.level && next?.kind === 'paragraph' && !next.level && !next.caption && !next.breakBefore && paragraphText(next).length <= 600) {
+        if ((block.level || block.keepNext) && next?.kind === 'paragraph' && !next.level && !next.caption && !next.breakBefore && paragraphText(next).length <= 600) {
           value = { stack: [p(block), p(next)], unbreakable: true };
           consumed.add(next.id);
+        } else if (block.keepLines && paragraphText(block).length <= 600 && paragraphText(block).split('\n').length <= 14) {
+          value = { stack: [p(block)], unbreakable: true };
         } else value = p(block);
       }
       else if (block.kind === 'toc') {

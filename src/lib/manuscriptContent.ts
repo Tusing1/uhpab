@@ -73,7 +73,9 @@ export function cleanManuscriptSection(content: string, title: string, section =
     if (name === 'td' || name === 'th') if (['colspan', 'rowspan'].some(key => node.attribs[key] && node.attribs[key] !== '1')) problems.push({ code: 'merged-table', message: 'Merged table cells need review before export. Use a simple editable table.' });
     const align = node.attribs.style?.match(/(?:^|;)\s*text-align\s*:\s*(left|center|right|justify)\b/i)?.[1];
     const indents = [...(node.attribs.style || '').matchAll(/(?:^|;)\s*(text-indent|padding-left)\s*:\s*(-?[\d.]+(?:pt|px|in|em))\b/gi)].map(match => `${match[1]}:${match[2]}`);
-    const styles = [...(align ? [`text-align:${align}`] : []), ...indents].join(';');
+    const breaks = [...(node.attribs.style || '').matchAll(/(?:^|;)\s*(break-inside|break-after)\s*:\s*avoid\s*(?=;|$)/gi)]
+      .map(match => match[1].toLowerCase() + ':avoid');
+    const styles = [...(align ? [`text-align:${align}`] : []), ...indents, ...breaks].join(';');
     return name === 'br' ? '<br/>' : `<${name}${styles ? ` style="${styles}"` : ''}>${body || '<br/>'}</${name}>`;
   };
   const html = nodes.map(serialize).join('');
