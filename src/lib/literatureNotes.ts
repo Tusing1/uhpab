@@ -26,6 +26,17 @@ export function usableStudies(group: ReviewGroup, sources: ChapterSource[]) {
   }
   return unique.size;
 }
+export function noteStatus(group: ReviewGroup | undefined, sources: ChapterSource[]) {
+  if (!group) return 'No notes yet';
+  const count = usableStudies(group, sources);
+  if (group.findings.some(row => !sources.some(s => s.id === row.sourceId) || !row.location.trim() || !row.finding.trim()))
+    return 'Check incomplete findings';
+  if (count < 2) return count ? 'One study noted' : 'No linked findings';
+  if (!group.comparison.trim()) return 'Compare studies';
+  if (!group.gap.trim()) return 'Describe the gap';
+  return 'Comparison and gap noted';
+}
+
 export function storeGroup(groups: ReviewGroup[], previous: string, next: ReviewGroup) {
   const others = groups.filter(g => objectiveKey(g.objective) !== objectiveKey(previous));
   if (!next.findings.length && !next.comparison && !next.gap) return others;

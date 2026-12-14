@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import { noteStatus } from '@/lib/literatureNotes';
 import type { ChapterSource } from '@/lib/chapterWorkspace';
 import { blankFinding, blankGroup, objectiveKey, sourceLabel, storeGroup, usableStudies, type Finding, type ReviewGroup } from '@/lib/literatureNotes';
 
@@ -19,6 +20,7 @@ const selectStyle = 'mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-md bo
 
 export default function LiteratureNotes({objectives, sources, groups, onChange, onSources, onObjectives, disabled}: Props) {
   const [selected, setSelected] = useState('');
+  const [move, setMove] = useState<{from:string; to:string} | null>(null);
   const [removing,setRemoving] = useState<number | null>(null);
   const panel = useRef<HTMLDetailsElement>(null);
   const focusNext = useRef<string | null>(null);
@@ -38,30 +40,50 @@ export default function LiteratureNotes({objectives, sources, groups, onChange, 
   const update = (patch: Partial<ReviewGroup>) => onChange(storeGroup(groups,objective,{...group,...patch}));
   const edit = (at: number, patch: Partial<Finding>) => update({findings: group.findings.map((row,i) => i === at ? {...row,...patch} : row)});
   const count = usableStudies(group,sources);
+  const target = old && move?.from === objective && objectives.includes(move.to) ? move.to : '';
+  const existing = groups.find(g => objectiveKey(g.objective) === objectiveKey(target));
+  function choose(text:string) {
+    setSelected(objectiveKey(text));
+    setMove(null);
+    setRemoving(null);
+  }
   const ordered = [...sources].sort((a,b) => Number(b.intendedUse === 'objective' + (index+1)) - Number(a.intendedUse === 'objective' + (index+1)));
   return <details ref={panel} className="min-w-0 [&_select]:scroll-my-40 [&_button]:scroll-my-40 [&_input]:scroll-my-40 [&_textarea]:scroll-my-40 max-w-full text-sm [overflow-wrap:anywhere]">
-    <summary className="cursor-pointer font-medium text-primary">Compare studies by objective</summary>
+    <summary className="cursor-pointer font-medium text-primary">Compare studies by objective{earlier.length > 0 && ' · Earlier notes: '+earlier.length}</summary>
     <fieldset disabled={disabled} className="min-w-0 space-y-3 border-l-2 border-primary/40 pl-3">
       <p className="text-muted-foreground">Use Save project to keep these notes. They stay out of your manuscript.</p>
       {!objectives.length && <div><p>Start with your specific objectives in Chapter One.</p>
         <Button type="button" variant="link" className="px-0" onClick={onObjectives}>Open specific objectives</Button></div>}
       {new Set(keys).size < keys.length && <p role="alert">Repeated objectives share notes. Give each one a distinct focus in Chapter One.</p>}
-      {!!earlier.length && <p>Earlier notes are available in the list below. Check them against your revised objectives.</p>}
+      {!!choices.length && <div className="divide-y rounded-md border" role="group" aria-label="Literature notes by objective">
+        {choices.map((item,i) => {
+          const notes = groups.find(g => objectiveKey(g.objective) === objectiveKey(item));
+          return <button type="button" key={i} aria-pressed={i===index} onClick={()=>choose(item)}
+            className="grid w-full gap-1 p-3 text-left hover:bg-muted aria-pressed:bg-primary/10 sm:grid-cols-[1fr_auto]">
+            <span><strong>{i<objectives.length ? 'Objective '+(i+1) : 'Earlier objective '+(i-objectives.length+1)}</strong> · {item}</span>
+            <span className="text-xs font-medium">{noteStatus(notes,sources)}</span>
+          </button>;
+        })}
+      </div>}
       {objective && <>
-        <label className="block">Choose an objective
-          <select data-objectives className={selectStyle} value={index} onChange={e=>{setRemoving(null);setSelected(objectiveKey(choices[Number(e.target.value)]));}}>
-            {choices.map((item,i)=><option key={i} value={i}>{i < objectives.length ? 'Objective ' + (i+1) : 'Earlier objective ' + (i-objectives.length+1)} · {item}</option>)}
-          </select>
-        </label>
-        <p className="font-medium">{objective}</p>
+        <p data-objectives tabIndex={-1} className="font-medium">{objective}</p>
         {old && !!objectives.length && <label className="block">Move these notes to a revised objective
-          <select className={selectStyle} value="" onChange={e=>{
-            if (!e.target.value) return;
-            const target=objectives[Number(e.target.value)-1];
-            if (!window.confirm('Move these notes to “' + target + '”? Existing notes will be kept.')) return;
-            focusNext.current='[data-objectives]';update({objective:target});setSelected(objectiveKey(target));setRemoving(null);
-          }}><option value="">Keep with earlier objective</option>{objectives.map((item,i)=><option key={i} value={i+1}>{i+1}. {item}</option>)}</select>
+          <select className={selectStyle} value={target} onChange={e=>setMove({from:objective,to:e.target.value})}>
+            <option value="">Keep with earlier objective</option>
+            {objectives.map((item,i)=><option key={i} value={item} disabled={keys.indexOf(keys[i])!==keys.lastIndexOf(keys[i])}>{i+1}. {item}</option>)}
+          </select>
         </label>}
+        {target && <div className="space-y-2 rounded-md border p-3">
+          <p role="status">Move to: <strong>{target}</strong>. Findings after move: {existing?.findings.length || 0} existing + {group.findings.length} earlier. Comparisons and gaps will be kept together. Chapter text stays unchanged.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={()=>{
+              focusNext.current='[data-objectives]';
+              update({objective:target});
+              choose(target);
+            }}>Confirm move</Button>
+            <Button type="button" variant="outline" onClick={()=>setMove(null)}>Cancel</Button>
+          </div>
+        </div>}
         {group.findings.map((row,i)=>{
           const source = sources.find(s=>s.id===row.sourceId);
           return <fieldset key={i} className="min-w-0 space-y-2 border-t py-2">

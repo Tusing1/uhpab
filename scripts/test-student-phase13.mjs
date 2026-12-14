@@ -7,7 +7,7 @@ import JSZip from 'jszip';
 
 mkdirSync('tmp/phase13-tests',{recursive:true});
 const outfile=resolve('tmp/phase13-tests/checks.mjs');
-await build({stdin:{contents:['resultPresentation','reportDraft','sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
+await build({stdin:{contents:['literatureNotes','resultPresentation','reportDraft','sourceReview','researchQuality','studentPlan','api','projectSectionNavigation','writingFailure']
   .map(name=>'export * from "@/lib/'+name+'"').join('\n'),resolveDir:process.cwd()},
   outfile,bundle:true,packages:'external',platform:'node',format:'esm',jsx:'automatic',
   alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
@@ -43,6 +43,8 @@ await check('Conversion uses a stable separate ID, preserves sources and starts 
   assert.equal(report.schoolId,saved.schoolId);
   for(const key of ['chapter1','chapter2','chapter3','references','_sourcesLibrary'])assert.deepEqual(report.chapters[key],saved.chapters[key]);
   for(const key of ['chapter4','chapter5','_sectionReviews','preliminaryPages'])assert.deepEqual(report.chapters[key],{});
+  assert.deepEqual(report.chapters._literatureNotes,saved.chapters._literatureNotes);
+  report.chapters._literatureNotes[0].gap='Report only';
   report.chapters.chapter1.specificObjectives='changed';
   assert.equal(JSON.stringify(saved),before);
   assert.throws(()=>app.draftFromSavedProposal(saved,saved,'other'));
@@ -70,6 +72,28 @@ await check('Review detects stale notes and preserves manuscript content',()=>{
   const changed=structuredClone(project);
   changed.chapters.chapter1.specificObjectives=objectives[1];
   assert(has(/Reconnect earlier notes/,review(changed)));assert.equal(JSON.stringify(project),original);
+});
+await check('Renamed objective merges locations, comparisons and gaps without changing the original notes',()=>{
+  const sources=[{id:'a',title:'First'},{id:'b',title:'Second'}];
+  const groups=sources.map((source,i)=>({objective:objectives[i],findings:[{sourceId:source.id,location:'p. '+i,finding:source.title}],comparison:'compare '+i,gap:'gap '+i}));
+  const before=structuredClone(groups);
+  const merged=app.storeGroup(groups,objectives[0],{...groups[0],objective:objectives[1]});
+  assert.deepEqual(groups,before);
+  assert.equal(merged.length,1);
+  assert.deepEqual(merged[0].findings,[...groups[1].findings,...groups[0].findings]);
+  assert.equal(merged[0].comparison,'compare 1\n\ncompare 0');
+  assert.equal(merged[0].gap,'gap 1\n\ngap 0');
+  assert.equal(app.noteStatus(merged[0],sources),'Comparison and gap noted');
+  assert.equal(app.noteStatus(merged[0],sources.slice(1)),'Check incomplete findings');
+  assert.equal(app.noteStatus({...merged[0],gap:' '},sources),'Describe the gap');
+  assert.equal(app.noteStatus(undefined,sources),'No notes yet');
+});
+await check('Manuscript wording and missing notes remain independent',()=>{
+  const p=structuredClone(project);
+  p.chapters._literatureNotes=[];
+  assert.equal(review(p).rows[0].coverage,'Wording found');
+  assert.equal(review(p).rows[0].studies,0);
+  assert(!has(/Develop notes/,review(p)));
 });
 await check('Sample calculations round up and reject malformed percentages',()=>{
   assert.equal(app.sampleArithmetic('50','5','95').n,385);
@@ -192,6 +216,7 @@ await check('Real DOCX output excludes note-only and out-of-scope citations',asy
 await check('Whole DOCX preserves styled references, flags missing ones and excludes private notes',async()=>{
   const p={title,chapters:{chapter2:{body:'<p>Read (Example, 2021; Another, 2022).</p>'},_studyContext:{notes:'(PrivateNotes, 2024)'},
     references:{content:'<p>Example, J. (2021). <em>Sample publication for testing</em>. Example Press.</p>'}}};
+  p.chapters._literatureNotes=[{objective:objectives[0],gap:'PrivateNotes gap',comparison:'PrivateNotes comparison',findings:[]}];
   const file=await app.buildTemplateDocx('proposal',p);
   const xml=await (await JSZip.loadAsync(await file.arrayBuffer())).file('word/document.xml').async('string');
   assert.match(xml,/Missing reference for Another, 2022/);

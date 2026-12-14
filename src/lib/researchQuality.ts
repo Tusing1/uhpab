@@ -108,7 +108,7 @@ export function researchQuality(project:Project, plan:StudentPlan) {
     if(body && terms.length && !covered) add(2,'chapter2','body','Literature for objective '+n,
       'I did not find “'+terms.slice(0,3).join('”, “')+'” in the review body.','Locate the relevant studies or explain equivalent terminology. A shared word alone cannot establish coverage.');
     if(group && (studies<2 || !group.comparison?.trim() || !group.gap?.trim())) add(2,'chapter2','body','Develop notes for objective '+n,
-      studies+' distinct sources with a finding and location in your notes.',
+      'Notes only, not manuscript evidence. Sources with a finding and location: '+studies+'.',
       studies<2?'Use Compare studies by objective to record findings from different sources you read.':!group.comparison?.trim()?'Compare the findings and explain differences in setting or method.':'Describe what remains uncertain and why your study matters.');
     return {...row,studies,coverage:covered?'Wording found':terms.length?'Check coverage':'Read together'};
   });

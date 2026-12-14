@@ -6,6 +6,7 @@ import { defaultProjectProgress, projectToDatabase } from './projectPersistence'
 export function sharedReportChapters(source: Project) {
   const chapters: Project['chapters'] = { preliminaryPages: {}, chapter4: {}, chapter5: {}, _sectionReviews: {}, _tableFigureRegister: [] };
   for (const key of ['chapter1', 'chapter2', 'chapter3', 'references', '_sourcesLibrary']) if (source.chapters[key] !== undefined) chapters[key] = structuredClone(source.chapters[key]);
+  if (Array.isArray(source.chapters._literatureNotes)) chapters._literatureNotes = structuredClone(source.chapters._literatureNotes);
   const context = source.chapters._studyContext;
   chapters._studyContext = Object.fromEntries(['setting', 'population', 'objectives', 'design', 'sampling', 'objectiveCount'].flatMap(key => context && typeof context === 'object' && !Array.isArray(context) && typeof (context as Record<string, unknown>)[key] === 'string' ? [[key, (context as Record<string, string>)[key]]] : []));
   chapters._objectiveCount = source.chapters._objectiveCount === 2 ? 2 : 3;

@@ -78,7 +78,7 @@ function ReviewBody({project, plan, open, editTitle, disabled}:Props) {
           <strong>{row.number}. {row.objective || 'Missing objective'}</strong>
           <p>{row.question || 'Missing question'}</p>
           <p>Measures · {row.missingMeasure?'Check link':'Wording found'}<br/>Analysis · {row.missingAnalysis?'Check link':'Wording found'}</p>
-          <p>Literature · {row.coverage}. {row.studies} distinct studies with located findings in notes.</p>
+          <p>Chapter 2 wording: {row.coverage}. {row.studies ? 'Distinct sources with located findings in notes: '+row.studies+'.' : 'No linked findings in notes. This does not mean evidence is missing from your chapter.'}</p>
         </li>)}</ol>
         <p className="pb-3 text-muted-foreground">Compare concepts directly. Similar terms can have different meanings.</p>
       </details>}

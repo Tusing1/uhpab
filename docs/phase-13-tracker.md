@@ -21,7 +21,8 @@ Built: compares aim with title, detects missing, repeated or mismatched objectiv
 ## 13.3 Literature and gaps
 
 Built: ties literature wording, study notes, comparisons and research gaps to objectives. Flags notes tied to previous objectives without rewriting the manuscript.
-- [ ] Rename an objective, recover its notes and confirm no findings disappear or silently move. Verify students can distinguish an absent note from absent evidence in their text.
+- [x] Local tests: renamed objective, merge preserving findings and locations, independent chapter wording and note status, and private-note exclusion from DOCX. Component rendering checked with renamed, removed and repeated objectives.
+- [ ] Live student follow-up: confirm a move, save, reload on a phone and verify the combined notes.
 
 ## 13.4 Sources and citations
 
@@ -90,6 +91,10 @@ Student suite, typecheck and synthetic production build passed. Local browser: c
 - 13.1 (363b4c4): linked proposal and report, checked both directions and Word download with the synthetic student account.
 - 13.2: Chapter 4 accepts pasted category counts for mutually exclusive groups. Table, pie, bar and combined outputs use the same counts. Review planned wording against actual methods before submission. Word tables are editable; charts are embedded images generated from saved rows at export. No database migration.
 - Regression case: save 15/9 attendance and 14/10 shifts, reload, export both formats, check total 24, 62.5% attendance and each figure's caption on its own graph page.
+
+## Phase 13.3 | Literature and gaps | 14 December 2026
+
+Chapter 2 > Compare studies by objective: inspect note status, select an earlier objective, preview the target and combined finding count, confirm or cancel, then Save project. Repeated targets need distinct wording before moving notes. No automatic reassignment. New reports now copy the proposal's literature notes alongside its sources; existing reports do not synchronise. No schema changes. Next: 13.4 Sources and citations.
 
 ## Older resources: reference only
 
