@@ -1,0 +1,39 @@
+import { supabase } from '@/integrations/supabase/client';
+import { getKeyOwner, getKeyRevision } from './aiKeys';
+
+type Usage = {remaining:number;limit:number;primary?:string;fallback?:boolean;provider?:string;code:string;day:string};
+const messages:Record<string,string>={
+  login:'Sign in again to use project drafting.',
+  student_required:'A verified student account is required.',
+  daily_limit:'Daily writing limit reached. Try again after midnight in Kampala.',
+  shared_limit:'The shared writing budget is used up for today. Try again after midnight in Kampala.',
+  wait:'Wait ten seconds between draft requests.',
+  length:'Shorten the section or notes. The full request must fit within 32,000 characters.',
+  incomplete:'The response was incomplete. No draft was inserted.',
+  interrupted:'The connection was interrupted. No automatic retry was made.',
+  unconfigured:'The school writing service is not configured.',
+  usage_unavailable:'Usage could not be checked. No draft was requested.',
+};
+export const usageChanged='student-writing-changed';
+
+export async function studentWriting(prompt?:string):Promise<Usage & {text?:string}> {
+  const revision=getKeyRevision();
+  const owner=getKeyOwner();
+  if(!supabase || !owner) throw Error(messages.login);
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!session || session.user.id!==owner || revision!==getKeyRevision()) throw Error(messages.login);
+  if(prompt!==undefined && (!prompt.trim() || prompt.length>32000)) throw Error(messages.length);
+  const {data,error}=await supabase.functions.invoke('student-writing',{
+    body:prompt===undefined?{action:'status'}:{action:'draft',prompt},
+    headers:{Authorization:'Bearer '+session.access_token}
+  });
+  if(revision!==getKeyRevision() || owner!==getKeyOwner()) throw Error('Account changed. Draft discarded.');
+  const failure=error?.context instanceof Response?await error.context.json().catch(()=>null):null;
+  if(prompt!==undefined) window.dispatchEvent(new CustomEvent(usageChanged,{detail:{owner,provider:data?.provider}}));
+  if(error) throw Error(messages[failure?.code] || (error.context?.status===401?messages.login:'Writing service unavailable. No automatic retry was made.'));
+  if(prompt!==undefined && !data?.text?.trim()) throw Error(messages.incomplete);
+  return data;
+}
+
+export { isSupabaseConfigured as managedWriting } from './runtimeConfig';
+export const writingNotice=(u:Usage)=>messages[u.code] || (u.remaining+' of '+u.limit+' requests left today. Resets at midnight in Kampala.');

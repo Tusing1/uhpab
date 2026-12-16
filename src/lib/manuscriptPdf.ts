@@ -2,7 +2,8 @@ import { manuscriptPdfModel, MANUSCRIPT_PDF_LIMITS } from './manuscriptPdfModel'
 import type { ManuscriptPdfResult, ManuscriptFonts } from './manuscriptPdfRuntime';
 import { currentManuscriptFonts } from './manuscriptPdfFonts';
 
-export async function createManuscriptPdf(docx: Blob, title: string, onProgress?: (message: string) => void): Promise<Blob> {
+export async function createManuscriptPdf(docx: Blob, title: string, onProgress?: (message: string) => void,
+  onRendered?: (model:Awaited<ReturnType<typeof manuscriptPdfModel>>, result:ManuscriptPdfResult)=>void): Promise<Blob> {
   onProgress?.('Reading the complete saved manuscript...');
   const model = await manuscriptPdfModel(docx, title);
   const fonts: ManuscriptFonts = currentManuscriptFonts();
@@ -24,6 +25,7 @@ export async function createManuscriptPdf(docx: Blob, title: string, onProgress?
             const start = await result.blob.slice(0,5).text();
             const tail = await result.blob.slice(-1024).text();
             if (start !== '%PDF-' || !/%%EOF\s*$/.test(tail)) throw new Error('Incomplete PDF');
+            onRendered?.(model,result);
             finish(undefined, result.blob);
           } catch { finish(new Error('The PDF appears incomplete. Try again or download the Word version.')); }
         }

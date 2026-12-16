@@ -1,10 +1,47 @@
-import { useRef, useState } from 'react';
+import { managedWriting, studentWriting, usageChanged, writingNotice } from '@/lib/studentWriting';
+import { getKeyOwner } from '@/lib/aiKeys';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getKeyRevision } from '@/lib/aiKeys';
 import { hasPersonalDeepSeek, setPersonalDeepSeek } from '@/lib/personalWritingProvider';
 
+function ManagedWriting() {
+  const [message,setMessage]=useState('Checking daily allowance...');
+  const [provider,setProvider]=useState('');
+  const [last,setLast]=useState('');
+  useEffect(()=>{
+    let version=0;
+    async function refresh(event?:Event){
+      const detail=(event as CustomEvent | undefined)?.detail;
+      if(detail?.owner && detail.owner!==getKeyOwner()) return;
+      if(detail?.provider) setLast(detail.provider);
+      const check=++version;
+      try {
+        const usage=await studentWriting();
+        if(check!==version)return;
+        setProvider(usage.primary+(usage.fallback?' with Gemini fallback':''));
+        setMessage(writingNotice(usage));
+      } catch(e) {
+        if(check===version)setMessage(e instanceof Error?e.message:'Usage unavailable.');
+      }
+    }
+    void refresh();
+    window.addEventListener(usageChanged,refresh);
+    return ()=>{version++;window.removeEventListener(usageChanged,refresh)};
+  },[]);
+  return <section className="space-y-2 border-t pt-3 text-sm">
+    <p className="font-medium">Project drafting{provider && ': '+provider}</p>
+    <p role="status">{last && 'Last draft: '+last+'. '}{message}</p>
+    <p className="text-muted-foreground">Each request counts, including unsuccessful attempts. Drafting sends relevant study text, notes and sources to the provider. Remove identifying details before generating.</p>
+  </section>;
+}
+
 export default function PersonalWritingProvider() {
+  return managedWriting ? <ManagedWriting/> : <PersonalKey/>;
+}
+
+function PersonalKey() {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [, refresh] = useState(0);

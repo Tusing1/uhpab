@@ -141,13 +141,15 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
         });
       }
       const columnWidths = manuscriptColumnWidths(values);
+      const compactComparison = values[0][0]==='Measure' && values[0][1]==='Valid n'
+        && values.length<=7 && values.every(row=>row[0].length<=55 && row.slice(1).every(value=>value.length<=24));
       return table(columnWidths, cells.map((row,index) => new TableRow({
         cantSplit: true,
         tableHeader: options.preserveTableHeaders ? row.every(cell => cell.name === 'th') : undefined,
         children: row.map((cell, column) => new TableCell({
           width: { size: columnWidths[column], type: WidthType.DXA },
           shading: cell.name === 'th' ? {fill:'F2F2F2'} : undefined,
-          children: content(cell, (!!options.preserveTableHeaders && cell.name === 'th') || /^total$/i.test(values[index][0].trim()), cell.name === 'th'),
+          children: content(cell, (!!options.preserveTableHeaders && cell.name === 'th') || /^total$/i.test(values[index][0].trim()), cell.name === 'th' || compactComparison && index < cells.length-1),
           margins: { top: 80, bottom: 80, left: 100, right: 100 },
         })),
       })));

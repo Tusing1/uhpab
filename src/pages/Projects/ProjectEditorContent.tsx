@@ -37,6 +37,7 @@ interface ProjectEditorContentProps {
   isDeferredFinalPage?: boolean;
   allowCitation?: boolean;
   checkPrompt?: string;
+  lengthHint?: string;
   referenceText?: string;
   evidenceExpected?: boolean;
   onReferences?: () => void;
@@ -85,7 +86,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
   onSaveAndNext,
   isAutoFilled = false,
   isDeferredFinalPage = false,
-  allowCitation, checkPrompt, referenceText = "", evidenceExpected, onReferences,
+  allowCitation, checkPrompt, lengthHint, referenceText = "", evidenceExpected, onReferences,
   aiActions = [
     { id: 'draft', label: 'Draft starter' },
     { id: 'improve', label: 'Improve' },
@@ -190,6 +191,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
         })}
       </ol>
       {!focused && description && <p className="max-w-3xl text-sm leading-6">{!isEditing && activeHasContent && checkPrompt ? checkPrompt : description}</p>}
+      {!focused && lengthHint && <p className="text-sm text-muted-foreground">{lengthHint}</p>}
       {(guidance || supportingMaterial) && (
         <div hidden={focused} className="flex flex-wrap items-start gap-x-6 border-y [&>details]:mb-0 [&>details]:min-w-0 [&>details]:border-0 [&>details]:py-0 [&>details[open]]:w-full [&>details[open]]:pb-3 [&_summary]:min-h-11 [&_summary]:py-3">
           {guidance}

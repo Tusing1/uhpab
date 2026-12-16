@@ -590,7 +590,7 @@ const ProjectEdit = () => {
   const [selectedSection, setSelectedSection] = useState('preliminaryPages');
   const [selectedComponent, setSelectedComponent] = useState('titlePage');
   const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'docx' | 'doc'>('docx');
-  const [lastDownload, setLastDownload] = useState<{ url: string; fileName: string } | null>(null);
+  const [lastDownload, setLastDownload] = useState<{ url: string; fileName: string; warnings?:string[] } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [temporaryContent, setTemporaryContent] = useState('');
   const [citationDraft, setCitationDraft] = useState({ author: '', year: '' });
@@ -952,7 +952,7 @@ const ProjectEdit = () => {
         setDownloadProgress(100);
         setDownloadStatus(`${format.toUpperCase()} download started.`);
         triggerBrowserDownload(report.url, fileName, { notify: false });
-        setLastDownload({ url: report.url, fileName });
+        setLastDownload({ url: report.url, fileName, warnings: report.warnings });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         toast.success('Download started', {
           id: downloadToastId,
@@ -1040,6 +1040,12 @@ const ProjectEdit = () => {
             knownSources: Array.isArray(formData.chapters._sourcesLibrary) ? formData.chapters._sourcesLibrary : [],
             requireEvidence: true,
             studyContext: JSON.stringify({ studyProfile: study.profile, actualStudyData: actualStudyData ? { provenance: 'Student-entered anonymized summary; not independently verified', summary: actualStudyData } : undefined }) };
+      if (selectedSection === 'chapter4' && selectedComponent === 'introduction') {
+        const { currentAnalysis } = await import('@/lib/responseAnalysis');
+        const first = currentAnalysis(formData.chapters)[0];
+        if (first) writingContext.analysedRecords = first.total + (first.skipped ?? 0);
+        else toast.info('Add your actual analysed sample size and presentation methods to the preview. The planned sample was not used.');
+      }
       const contract = getUhpabSectionContract(writingContext);
       const generated = contract.mode === 'deterministic'
         ? contract.fallback(writingContext)
@@ -1800,7 +1806,7 @@ const ProjectEdit = () => {
   };
 
   const resultRows = resultData(resultDraft.rows);
-  const planned = projectData?.type==='report' && ['chapter1','chapter3'].includes(selectedSection)
+  const planned = projectData?.type==='report' && ['chapter1','chapter2','chapter3'].includes(selectedSection)
     ? plannedPhrases((isEditing ? temporaryContent : selectedContent) || '') : [];
   const objectiveTexts = reviewObjectives(formData.chapters);
   const resultTotal = resultRows.reduce((sum, row) => sum + row.frequency, 0);
@@ -2021,6 +2027,7 @@ const ProjectEdit = () => {
               <a href={lastDownload.url} download={lastDownload.fileName} className="font-medium text-primary underline">
                 {lastDownload.fileName}
               </a>
+              {lastDownload.warnings?.map(note=><p className="mt-2 font-medium" key={note}>{note}</p>)}
             </AlertDescription>
           </Alert>
         )}
@@ -2833,6 +2840,7 @@ const ProjectEdit = () => {
                     fixedSection={fixedSection}
                     reviewed={reviewed}
                     checkPrompt={guide.check}
+                    lengthHint={guide.regionalHint || undefined}
                     referenceText={formData.chapters.references?.content || ''}
                     onReferences={() => { changeEditorArea('sources'); setOpenEvidenceSections(['references-manager']); window.scrollTo({ top: 0 }); }}
                     evidenceExpected={guide.citationPolicy === 'evidence'}

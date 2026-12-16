@@ -35,6 +35,7 @@ try {
   });
   const provider = {};
   const mocks = {
+    './studentWriting': {managedWriting:false},
     './aiKeys': { getKeyRevision: () => revision },
     '@/integrations/gemini': { generateContent: async prompt => { gemini++; return prompt; } },
   };

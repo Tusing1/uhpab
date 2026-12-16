@@ -24,6 +24,9 @@ clean.chapter3.studyVariables='Score A1-A2. Exclude blanks.';
 clean.appendices.tools='In the past four weeks. Blanks are excluded. '+table([['A1','Question'],['A2','Question']])+' A1:Y A2:N';
 clean.appendices.informationSheets='The previous 4 weeks.';
 assert.deepEqual(run(clean),[]);
+const displays=['Table','Figure','Table'].map(type=>({type,objectiveKey:'objective2'}));
+assert.ok(run({_tableFigureRegister:displays},'report').includes('objective-displays'));
+assert.ok(!run({_tableFigureRegister:displays.slice(0,2)},'report').includes('objective-displays'));
 for(const [field,value,rule] of [['budget',cost('7,000','7,000'),'budget'],['budget',cost('8,000','7,000'),'budget'],['budget',cost('unknown','8,000'),'budget-format'],['informationSheets','Within the last six weeks','window'],['tools',table([['A1'],['A1'],['A2']]),'instrument']]){
   assert.deepEqual(run({...clean,appendices:{...clean.appendices,[field]:value}}),[rule]);
 }
@@ -32,4 +35,10 @@ assert.ok(run({chapter1:{specificObjectives:'1. To describe attendance.\n2. To a
 assert.deepEqual(run({chapter3:{studyDesign:'Descriptive survey'},chapter1:{specificObjectives:'To prove the effect of attendance.'}},'report'),['causality']);
 assert.deepEqual(run({chapter3:{studyDesign:'Descriptive survey'},chapter1:{specificObjectives:'To describe attendance.'}},'report'),[]);
 assert.deepEqual(run({}),[]);
+const planned={chapter2:{body:'The study will assess students. A review of training.'}};
+assert.ok(run(planned,'report').includes('proposal-language'));
+assert.ok(!run(planned,'proposal').includes('proposal-language'));
+assert.ok(run(planned,'report').includes('local-gap'));
+assert.ok(run(planned,'report').includes('literature-comparison'));
+assert.ok(!run({chapter2:{body:'Future research will compare these results.'}},'report').includes('proposal-language'));
 console.log('Academic consistency checks passed');

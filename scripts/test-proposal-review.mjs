@@ -8,6 +8,11 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/researchCitations";',
   'export * from "@/lib/manuscriptContent";',
   'export * from "@/lib/manuscriptTableLayout";',
+  'export * from "@/lib/sectionGuidance";',
+  'export {proposalStructure,reportStructure} from "@/data/uhpabGuidelines";',
+  'export * from "@/lib/uhpabWritingEngine";',
+  'export * from "@/lib/regionalWriting";',
+  'export * from "@/lib/sectionDraftBudgets";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
 const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDraft,proposalGroups}=await import(pathToFileURL(output));
@@ -17,11 +22,55 @@ for(const [text,author] of [
   ['Although Twinomugisha et al. (2026)','Twinomugisha et al.'],
   ['Bülbül Maraş and Kocaçal (2024)','Bülbül Maraş and Kocaçal']
 ]) assert.equal(extractResearchCitations(text)[0]?.author,author);
+assert.equal(extractResearchCitations('Knowledge of Hand Hygiene Indications\r\n\r\nLabrague et al. (2018)')[0].key,'labrague:2018');
+assert.equal(extractResearchCitations('Ministry of\nHealth (2025)')[0].key,'ministryofhealth:2025');
 assert.throws(()=>readNotesDraft(proposalGroups[0],'{}','',[]));
+const {notesPrompt,getUhpabLocalStarterDraft,sectionDraftBudget,previewAdvice}=await import(pathToFileURL(output));
+for (const i of [0,2]) {
+  const group={...proposalGroups[i],fields:{introduction:proposalGroups[i].fields.introduction}};
+  const fields=Object.fromEntries(Object.keys(group.fields).map(id=>[id,'<p>This proposal outlines a study.</p>']));
+  const intro=readNotesDraft(group,JSON.stringify(fields),'',[]).find(x=>x.id==='introduction').html;
+  assert.match(intro,i===0?/background.*problem.*objectives.*questions.*scope/:/design.*population.*sampling.*ethical.*dissemination/);
+  assert.doesNotMatch(intro,/This proposal/);
+  assert.deepEqual(previewAdvice(group.section,intro),[]);
+}
+const {sectionGuidance,proposalStructure,reportStructure,buildUhpabGenerationPrompt}=await import(pathToFileURL(output));
+for(const [projectType,structure] of Object.entries({proposal:proposalStructure,report:reportStructure})){
+  let count=0;
+  for(const [sectionKey,section] of Object.entries(structure)){
+    for(const [componentId,item] of Object.entries(section.sections || {content:section})){
+      if(componentId==='researchObjectives')continue; // grouping only
+      const context={sectionKey,componentId,projectType,componentLabel:item.title,projectTitle:'Knowledge of hygiene among nursing students in Kampala'};
+      const tip=sectionGuidance(context);
+      assert.ok(tip.regionalHint,sectionKey+'.'+componentId);
+      if(!['specificObjectives','generalObjective','researchQuestions','introduction'].includes(componentId)){
+        assert.ok(buildUhpabGenerationPrompt(context,'draft').includes(tip.regionalHint),componentId);
+      }
+      count++;
+    }
+  }
+  console.log('Checked '+count+' '+projectType+' sections');
+}
+assert.match(notesPrompt(proposalGroups[1],'Topic','Notes'),/five pages and twenty in-text citations/);
+assert.match(notesPrompt(proposalGroups[1],'Topic','Notes'),/Begin with the actual outcome/);
+assert.ok(previewAdvice('chapter1','This proposal outlines the topic.').length);
+const start=(n,extra={})=>getUhpabLocalStarterDraft({projectType:'report',sectionKey:'chapter'+n,componentId:'introduction',componentLabel:'Introduction',...extra});
+assert.match(start(3),/methods used/);
+assert.doesNotMatch(start(4,{studyContext:'Planned sample of 150'}),/150/);
+assert.ok(previewAdvice('chapter4',start(4)).length);
+assert.match(start(4,{analysedRecords:97,projectTitle:'Simulation only'}),/97 simulated records/);
+for (const n of [1,3,4,5]) {
+  const budget=sectionDraftBudget('chapter'+n,'introduction');
+  const body=start(n,{projectTitle:'Simulation only'}).replace(/<[^>]+>/g,'');
+  assert.ok(body.length<=budget.maxCharacters && body.split(/\s+/).length<=budget.maxWords);
+}
 assert.throws(()=>readNotesDraft(proposalGroups[1],JSON.stringify({introduction:'<script>alert(1)</script>',body:'text'}),'',[]));
 assert.ok(draftWarnings('blank missing','incorrect/blank (0)').length);
 assert.ok(draftWarnings('within preceding four weeks','shifts preceding the last four weeks').length);
 assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]);
+const comparisonWidths=manuscriptColumnWidths([['Measure','Valid n','Never n (%)','Sometimes n (%)','Often n (%)','Every time n (%)']]);
+assert.equal(comparisonWidths.reduce((a,b)=>a+b),9026);
+assert.ok(comparisonWidths[3]>comparisonWidths[2] && comparisonWidths[1]<comparisonWidths[2]);
 const widths=manuscriptColumnWidths([['Item','Question','Y','N','U'],['K1','Before touching a patient','','','']]);
 assert.equal(widths.reduce((n,w)=>n+w),9026);
 assert.ok(widths[1]>widths[2]*4);

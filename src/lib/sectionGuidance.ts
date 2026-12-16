@@ -1,3 +1,4 @@
+import { previews, regionalHint } from './regionalWriting';
 import { getUhpabSectionContract, sectionCitationPolicy, type UhpabWritingContext } from './uhpabWritingEngine';
 
 type Tip = readonly [task: string, check: string];
@@ -77,18 +78,20 @@ const tips: Record<string, Record<string, Tip>> = {
 export function sectionGuidance(context: UhpabWritingContext) {
   const { sectionKey, componentId, projectType } = context;
   const contract = getUhpabSectionContract(context);
-  const tip = tips[sectionKey]?.[componentId];
+  const preview = componentId === 'introduction' ? previews[sectionKey] : undefined;
+  const tip = preview ? [preview.task,preview.check] : tips[sectionKey]?.[componentId];
   const policy = sectionCitationPolicy(sectionKey, componentId);
   const citationPolicy = sectionKey === 'references' || sectionKey === 'chapter4'
     || (sectionKey === 'preliminaryPages' && componentId !== 'definitions') ? 'none' : policy;
   const limits = [
-    contract.maxWords && `Up to ${contract.maxWords} words`,
+    preview ? 'Typical: '+preview.words+' words ('+preview.chars+' characters)' : contract.maxWords && `Up to ${contract.maxWords} words`,
     contract.maxParagraphs && `${contract.maxParagraphs} paragraph${contract.maxParagraphs === 1 ? '' : 's'} maximum`,
     contract.listItems && ((context.objectiveCount || contract.listItems.min === contract.listItems.max) ? `${context.objectiveCount || contract.listItems.min} aligned items` : `${contract.listItems.min}–${contract.listItems.max} items`),
   ].filter(Boolean);
   return {
     purpose: tip?.[0] || context.guidelines?.requirements?.[0] || contract.purpose,
     check: tip?.[1] || 'Does this section match your study and the information you can verify?',
+    regionalHint: preview ? limits.join(' · ') : regionalHint(componentId),
     length: limits.join(' · '),
     citationPolicy,
     tense: sectionKey === 'chapter3'

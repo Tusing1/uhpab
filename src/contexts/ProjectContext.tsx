@@ -33,7 +33,9 @@ const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const canUseRemoteProjects = (userId?: string) => Boolean(supabase && userId && uuidPattern.test(userId));
+// Exercise authenticated services against device-only manuscripts in local QA.
+const localManuscripts = import.meta.env.DEV && import.meta.env.VITE_DEVICE_ONLY_PROJECTS === 'true';
+const canUseRemoteProjects = (userId?: string) => !localManuscripts && Boolean(supabase && userId && uuidPattern.test(userId));
 const getRemoteSchoolId = (schoolId?: string | null) => (schoolId && uuidPattern.test(schoolId) ? schoolId : null);
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) return error.message;

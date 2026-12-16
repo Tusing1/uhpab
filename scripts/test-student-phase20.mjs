@@ -9,9 +9,21 @@ import {unzipSync,strFromU8} from 'fflate';
 
 const out=resolve('tmp/phase20');
 const modules=['api','researchInstrument','instrumentBridge','studyData','reportDraft','responseBatch','responseAnalysis','researchSynthesis','reportDefence','projectWritingFlow','projectPersistence','academicProfile','manuscriptPdfModel','manuscriptPdfRuntime'];
-modules.push('researchCompanion','studentPlan','manuscriptCorrection','surveyStatistics');
+modules.push('researchCompanion','studentPlan','manuscriptCorrection','surveyStatistics','renderedGuidance','objectiveDisplays');
 await build({stdin:{contents:modules.map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile:out+'/study.mjs',bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
 const a=await import(pathToFileURL(out+'/study.mjs'));
+const practice=[91,93,89,93,92].map((total,i)=>({type:'Table',title:'Moment '+(i+1),number:'Table 4.'+(i+1),objectiveKey:'objective2',total,
+  rows:[{label:'Never',frequency:total-42},{label:'Always',frequency:42}],note:'Explanation '+i}));
+const beforeMerge=structuredClone(practice);
+const combo=a.objectiveDisplays(practice,'');
+assert.equal(combo.hidden.size,4);
+assert.deepEqual(combo.combined.get(practice[0]).rows[0],['Moment 1','91','49 (53.8%)','42 (46.2%)']);
+assert.equal(combo.combined.get(practice[0]).notes.length,5);
+assert.deepEqual(practice,beforeMerge);
+assert.equal(a.objectiveDisplays(practice,'See Table 4.3').hidden.size,0);
+for(const change of [{total:20},{rows:[]},{rows:practice[0].rows.slice().reverse()}]){
+  assert.equal(a.objectiveDisplays([{...practice[0],...change},...practice.slice(1)],'').hidden.size,0);
+}
 globalThis.DOMParser=DOMParser;
 globalThis.document={createElement(tag){assert.equal(tag,'canvas');return createCanvas(1,1)}};
 const title='Session attendance and scheduling barriers among trainees at fictional Luma College';
@@ -190,6 +202,12 @@ for(const source of [project,saved]){
  if(process.argv.includes('--pdf')){
    const fonts=Object.fromEntries(Object.entries({normal:'times',bold:'timesbd',italics:'timesi',bolditalics:'timesbi'}).map(([k,v])=>[k,new Uint8Array(readFileSync(resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',v+'.ttf')))]));
    const pdf=await a.renderManuscriptPdf(model,fonts);
+   const warnings=a.renderedGuidance(source.type,model,pdf);
+   assert.ok(warnings.some(w=>w.includes('Chapter Two spans')),warnings.join());
+   assert.ok(warnings.some(w=>w.includes('From Chapter One')));
+   const headings={blocks:['TWO','THREE'].map(id=>({id,kind:'paragraph',region:'main',level:1,runs:[{text:'CHAPTER '+id}]}))};
+   assert.deepEqual(a.renderedGuidance('report',headings,{mainStart:11,pages:40,pageMap:{TWO:15,THREE:20}}),[]);
+   assert.equal(a.renderedGuidance('report',headings,{mainStart:11,pages:39,pageMap:{TWO:15,THREE:19}}).length,2);
    const family=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'];
    const tinos=Object.fromEntries(['normal','bold','italics','bolditalics'].map((k,i)=>[k,new Uint8Array(readFileSync(resolve('node_modules/@expo-google-fonts/tinos',family[i],'Tinos_'+family[i]+'.ttf')))]));
    const alternate=await a.renderManuscriptPdf(model,tinos);

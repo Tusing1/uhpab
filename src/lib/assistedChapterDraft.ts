@@ -1,4 +1,5 @@
 import { generateWriting, hasPersonalDeepSeek } from './personalWritingProvider';
+import { managedWriting } from './studentWriting';
 import type { academicProfile } from './academicProfile';
 import { generateResearchResponse, type GroundedResponse } from '@/integrations/gemini';
 import { generationNeeds, inferredStudyContext, workspaceWritingContext, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
@@ -71,8 +72,8 @@ export async function assistedChapterDraft(workspace: ChapterWorkspace, id: stri
   if (evidenceSection) {
     const links = publicSourceLinks(next.context.sourceLinks);
     const hasSources = next.sources.some(s => (!s.intendedUse || s.intendedUse === id) && s.notes && s.citationText && s.apaReference);
-    if (hasPersonalDeepSeek() && !hasSources && !study?.sources) notices.push('DeepSeek uses supplied evidence only. Add located source notes before relying on factual claims.');
-    if (!hasPersonalDeepSeek() && !study?.sources && (links.length || !hasSources)) {
+    if ((managedWriting || hasPersonalDeepSeek()) && !hasSources && !study?.sources) notices.push('Project drafting uses supplied evidence only. Add located source notes before relying on factual claims.');
+    if (!managedWriting && !hasPersonalDeepSeek() && !study?.sources && (links.length || !hasSources)) {
       try {
         // Only the public topic/links enter search. Private notes/uploads are used later with tools disabled.
         const result = await services.research(`Find reliable published evidence relevant to this public research topic: ${JSON.stringify(next.topic)}. ${links.length ? `Read these public URLs: ${JSON.stringify(links)}. Do not substitute unrelated articles if a URL cannot be read.` : 'Search for relevant authoritative sources and open the source pages.'}

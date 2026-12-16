@@ -1,3 +1,4 @@
+import { regionalStyle, firstPreview, methodsPreview, previewPrompt } from './regionalWriting';
 import {
   buildFormulationRules,
   buildGeneralObjective,
@@ -32,6 +33,7 @@ export interface UhpabSectionGuidelines {
 
 export interface UhpabWritingContext {
   projectTitle?: string;
+  analysedRecords?: number;
   projectType?: 'proposal' | 'report' | string;
   sectionKey: string;
   componentId: string;
@@ -166,7 +168,7 @@ const getAlignedQuestionsHtml = (context: UhpabWritingContext) => {
 };
 
 export const getChapterOneIntroductionHtml = () =>
-  '<p>This chapter presents the background to the study, statement of the problem, purpose of the study, specific objectives, research questions, justification, significance, and scope of the study.</p>';
+  firstPreview;
 
 const getBackgroundStarterHtml = (context: UhpabWritingContext) => {
   const title = getCleanProjectTitle(context.projectTitle);
@@ -214,14 +216,17 @@ const getScopeStarterHtml = (context: UhpabWritingContext) =>
   `<p>The content scope of this study will focus on ${getTopicReference(context.projectTitle)}. The geographical scope will be the selected study area [insert study area]. The time scope will cover the approved study period [insert month and year].</p>`;
 
 const getChapterIntroductionHtml = (context: UhpabWritingContext) => {
-  const isReport = context.projectType === 'report';
+  const simulated = /\b(?:simulat(?:ion|ed)|synthetic|hypothetical)\b/i.test([context.projectTitle,context.currentDraft].join(' '));
+  const notice = simulated ? ' These are simulated data, not field findings.' : '';
+  const n = context.analysedRecords;
   const chapterIntroFallbacks: Record<string, string> = {
-    chapter2: '<p>This chapter presents the review of literature related to the study objectives. The review is arranged thematically according to the major variables and gaps identified in previous studies.</p>',
-    chapter3: isReport
-      ? '<p>This chapter presents the methodology that was used to conduct the study. It includes the study design, setting, population, sampling, data collection, data management, quality control, ethical considerations, limitations, and dissemination plan.</p>'
-      : '<p>This chapter presents the methodology that will be used to conduct the study. It includes the study design, setting, population, sampling, data collection, data management, quality control, ethical considerations, limitations, and dissemination plan.</p>',
-    chapter4: '<p>This chapter presents the findings of the study. The results are arranged according to respondent characteristics and the specific objectives, using tables, figures, pictures, and brief explanatory text where appropriate.</p>',
-    chapter5: '<p>This chapter presents the discussion of findings, conclusions, recommendations, and implications to health profession practice. The discussion follows the study objectives and relates the findings to reviewed literature.</p>',
+    chapter4: n && Number.isSafeInteger(n) && n>0
+      ? '<p>This chapter presents the findings from '+n+(simulated?' simulated':'')+' records. The findings are presented in tables and summarised in the order of the specific objectives of the study.'+notice+'</p>'
+      : '<p>This chapter presents the findings of the study in the order of the specific objectives. A brief description accompanies each set of results.'+notice+'</p>',
+    chapter3: methodsPreview(context.projectType === 'report').replace('</p>',notice+'</p>'),
+    chapter5: '<p>This chapter discusses the findings in relation to the specific objectives and the literature reviewed in Chapter Two. It presents the recommendations, conclusions and implications for professional practice.'+notice+'</p>',
+
+
   };
 
   return chapterIntroFallbacks[context.sectionKey] || getGenericStarterHtml(context);
@@ -276,7 +281,7 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
   'chapter1.introduction': {
     mode: 'deterministic',
     purpose: 'A brief preview paragraph for Chapter One.',
-    outputShape: ['one paragraph', '25-45 words', 'preview only'],
+    outputShape: ['one paragraph', '24-33 words', 'preview only'],
     maxWords: 45,
     maxParagraphs: 1,
     allowedHtml: ['p'],
@@ -443,13 +448,17 @@ export const getUhpabSectionContract = (context: UhpabWritingContext) => {
   };
   const contract = sectionContracts[`${context.sectionKey}.${context.componentId}`] || defaultContract;
   const budget = sectionDraftBudget(context.sectionKey, context.componentId);
+  if (context.componentId === 'introduction' && budget) return {
+    ...contract, maxWords:budget.maxWords, outputShape:[budget.target],
+  };
   if (context.sectionKey === 'chapter3' && budget && context.componentId !== 'introduction') return {
     ...defaultContract, purpose: `Write only ${context.componentLabel}, within Chapter Three methodology. Do not explain Chapter One.`,
     outputShape: [budget.target, 'section body only; no section number or repeated heading'], maxWords: budget.maxWords,
-    allowedHtml: ['p', 'ol', 'ul', 'li', 'strong', 'em'], preferredFormat: 'paragraphs' as const,
+    allowedHtml: ['p', 'ol', 'ul', 'li', 'strong', 'em', ...(['studyVariables','dataPresentation'].includes(context.componentId) ? ['table','thead','tbody','tr','th','td'] : [])], preferredFormat: 'paragraphs' as const,
     maxParagraphs: ['sampleSize', 'inclusionExclusion'].includes(context.componentId) ? 5 : 3,
   };
-  if ((context.sectionKey === 'chapter2' && context.componentId === 'body') || context.sectionKey === 'chapter4' || context.sectionKey === 'appendices') return {
+  if (context.componentId === 'acronyms') return {...contract, allowedHtml:['p','strong']};
+  if ((context.sectionKey === 'chapter2' && context.componentId === 'body') || context.componentId === 'discussionOfFindings' || context.sectionKey === 'chapter4' || context.sectionKey === 'appendices') return {
     ...contract, allowedHtml: ['p', 'h3', 'ol', 'ul', 'li', 'strong', 'em', 'u', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
     outputShape: [...contract.outputShape, 'use actual HTML tables for tabular data and separate h3 subheadings; never text-drawn boxes or Markdown tables'],
   };
@@ -546,12 +555,13 @@ ${knownCitationList ? `\nSaved sources that may be cited:\n${knownCitationList}`
 
 Rules:
 - Return the section body only.
+- ${regionalStyle(context.componentId)}
 - The application owns the chapter/section heading and number. Never repeat either inside the body. A methodology introduction previews design, setting, sampling, collection, analysis, quality, ethics and dissemination, NOT background/problem/objectives/significance/scope from Chapter One.
 - Never pad a short section or introduce facts to reach a length target. Keep required evidence first; if it cannot fit, return no draft rather than cutting a finding, condition, reference or calculation. Line counts vary with actual font and page layout; do not claim a six-line guarantee from a character estimate.
 - Tabular data must be real <table> HTML with consistent <tr>/<th>/<td> cells. Never use pipes, box-drawing characters, spaces or ASCII art as a table or diagram. Do not flatten a table into a prose paragraph. Return a missing-figure notice rather than inventing a diagram.
 - Equations must be readable plain text with explicit parentheses and operators, never LaTeX commands or dollar-sign delimiters. Preserve supplied values and assumptions exactly; never replace an unknown operator by a guessed one.
 - Research questions correspond one-to-one, in the same order, to the saved SPECIFIC objectives; the general objective is not an additional question.
-- Do not include the chapter title, section number, section heading, note, explanation, markdown, or summary.
+- Omit the outer chapter and section headings, editorial notes and Markdown. Keep required internal subheadings, explanations and the requested abstract.
 - Do not invent citation authors, publication years, statistics, sample sizes, study results, locations, approvals, or institutional facts.
 ${citationPolicy === 'none' ? '- Citation policy for this section: no citations or citation-needed markers. Do not introduce borrowed evidence, definitions or statistics into this section.' : citationPolicy === 'only-if-borrowed' ? '- Citation policy for this section: citations are NOT required by default. Write the study rationale, intended benefits or confirmed decisions directly. Do not add borrowed statistics or citation-needed markers just to fill the section. If an indispensable borrowed claim is used, cite only an identifiable saved source or omit the unsupported claim.' : '- Citation policy for this section: factual claims require supporting evidence. Cite only identifiable saved sources. Mark genuinely missing evidence as [citation needed] or [verify local statistic]; do not fabricate it.'}
 - If a required factual input is unknown, use an explicit placeholder such as [insert sample size]. Never add supervisor identity fields to a title page.
@@ -584,7 +594,7 @@ Project:
 Return exactly these two sections, with these headings:
 
 1.0 Introduction
-Write ONE paragraph only, 25-45 words. It should only preview Chapter One by mentioning background, statement of the problem, purpose or general objective, specific objectives, research questions, justification, significance, and scope. Do not add citations, statistics, definitions, or detailed explanation.
+${previewPrompt('chapter1')} Up to 45 words. No citations, definitions or detailed explanation.
 
 1.1 Background to the Study
 Write 4-6 concise paragraphs, 350-550 words maximum. Use this flow: global context, Africa or regional context, Uganda context, local study area, then the study gap/rationale. Use [citation needed] where evidence is required. Use [verify local statistic] for local numbers or institutional facts. Do not invent citation authors, years, statistics, sample sizes, approvals, or institutional facts.

@@ -252,6 +252,7 @@ function frameworkBlocks(project: any) {
 }
 
 import { chartPng, resultData } from './resultPresentation';
+import { objectiveDisplays } from './objectiveDisplays';
 import { annualComparison, annualChart } from './annualComparison';
 const tableFigureItems = (projectData: any) =>
   Array.isArray(projectData?.chapters?._tableFigureRegister)
@@ -282,10 +283,24 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
       caption('Figure 4A: Annual trends in '+label));
   }
   let previous = '';
+  const manuscript = Object.entries(projectData.chapters || {}).filter(([key])=>/^chapter[1-5]$/.test(key))
+    .map(([,chapter])=>stripHtml(JSON.stringify(chapter || {}))).join(' ');
+  const {combined,hidden}=objectiveDisplays(items,manuscript);
   for(const item of items){
+    if(hidden.has(item)) continue;
     const group = /^objective[1-9]$/.test(item.objectiveKey) ? 'Objective '+item.objectiveKey.slice(-1) : item.objectiveKey==='demographics'?'Demographic characteristics':'Additional results';
     if(group!==previous) children.push(heading(group,HeadingLevel.HEADING_3));
     previous=group;
+    const comparison=combined.get(item);
+    if(comparison){
+      const title=item.number+': '+group+' responses by measure';
+      children.push(new Paragraph({style:'ResearchCaption',keepNext:true,children:[textRun(title,{bold:true})]}));
+      const row=(cells:string[],tag:string)=>'<tr>'+cells.map(cell=>'<'+tag+'>'+escape(cell)+'</'+tag+'>').join('')+'</tr>';
+      children.push(...chapterManuscriptBlocks('<table>'+row(comparison.headers,'th')+comparison.rows.map(r=>row(r,'td')).join('')+'</table>','',{preserveTableHeaders:true}));
+      children.push(paragraph('Each percentage uses the valid responses for that row. The denominators are not added across measures.'));
+      for(const note of comparison.notes) children.push(paragraph(note));
+      continue;
+    }
     const caption = item.number+': '+item.title;
     const chart = item.type==='Figure' && ['pie','bar'].includes(item.chartType) && Array.isArray(item.rows) && item.rows.length>0;
     const label = new Paragraph({style:'ResearchCaption',keepNext:!chart,keepLines:true,alignment:AlignmentType.CENTER,children:[textRun(caption,{bold:true})]});
@@ -473,13 +488,16 @@ export async function generateReport(
   format: 'pdf' | 'docx' | 'doc' = 'docx',
   projectData?: any,
   onProgress?: (message: string) => void
-): Promise<{ url: string; format: string }> {
+): Promise<{ url: string; format: string; warnings?:string[] }> {
   if (format !== 'docx' && format !== 'pdf') throw new Error('Choose PDF or editable DOCX.');
   const blob = await buildTemplateDocx(projectType, projectData, undefined, {ownerId:userId,projectId});
   if (format === 'pdf') {
     const { createManuscriptPdf } = await import('./manuscriptPdf');
-    const pdf = await createManuscriptPdf(blob, projectData?.title || 'Research manuscript', onProgress);
-    return { url: URL.createObjectURL(pdf), format: 'pdf' };
+    const { renderedGuidance } = await import('./renderedGuidance');
+    let warnings:string[]=[];
+    const pdf = await createManuscriptPdf(blob, projectData?.title || 'Research manuscript', onProgress,
+      (model,result)=>{ warnings=renderedGuidance(projectType,model,result); });
+    return { url: URL.createObjectURL(pdf), format: 'pdf', warnings };
   }
   return { url: URL.createObjectURL(blob), format: 'docx' };
 }

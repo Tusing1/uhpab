@@ -36,6 +36,15 @@ export function ganttPanels(periods: string[][], total = 9026) {
 export function manuscriptColumnWidths(rows: string[][], total = 9026): number[] {
   const columns = rows[0]?.length || 1;
   const data = rows.slice(1);
+  // Reserve space for response labels and percentages, not just the long measure name.
+  if (columns>=4 && columns<=6 && rows[0][0]==='Measure' && rows[0][1]==='Valid n') {
+    const n=Math.round(total*0.11);
+    const choices=rows[0].slice(2).map(label=>{
+      const longest=Math.max(...label.split(/\s+/).map(word=>word.length));
+      return Math.round(total * (longest>=8 ? 0.17 : 0.145));
+    });
+    return [total-n-choices.reduce((sum,width)=>sum+width,0),n,...choices];
+  }
   const labelLength = Math.max(0,...data.map(row=>(row[0] || '').length));
   if(columns>=4 && columns<=8 && data.length && labelLength<=7 &&
       data.some(row=>row[1].length>=18) && rows.every(row=>row.slice(2).every(v=>v.trim().length<=2))){

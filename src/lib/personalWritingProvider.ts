@@ -1,4 +1,5 @@
 import { generateContent } from '@/integrations/gemini';
+import { managedWriting, studentWriting } from './studentWriting';
 import { getKeyRevision } from './aiKeys';
 
 let personal: { key: string; revision: number } | undefined;
@@ -26,6 +27,7 @@ const failures: Record<number, string> = {
 
 // Choose once, before dispatch. A failed request may still have been billed.
 export async function generateWriting(prompt: string): Promise<string> {
+  if (managedWriting) return (await studentWriting(prompt)).text!;
   if (!hasPersonalDeepSeek() || !personal) return generateContent(prompt);
   const session = personal;
   const response = await fetch('/api/deepseek', {

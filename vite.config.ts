@@ -4,6 +4,7 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { onRequestPost as validateKey } from './functions/api/validate-gemini-key.js';
 import { onRequestPost as generate } from './functions/api/gemini.js';
+import { onRequestPost as deepseek } from './functions/api/deepseek.js';
 import { thirdPartyNotices, noticeWorkerModules } from './scripts/third-party-notices.mjs';
 
 const noticeWorkers = { moduleIds: new Set<string>() };
@@ -18,7 +19,7 @@ const localResearchApi = (): Plugin => ({
   name: 'local-research-api',
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
-      const handler = req.url === '/api/validate-gemini-key' ? validateKey : req.url === '/api/gemini' ? generate : null;
+      const handler = req.url === '/api/deepseek' ? deepseek : req.url === '/api/validate-gemini-key' ? validateKey : req.url === '/api/gemini' ? generate : null;
       if (!handler) return next();
       if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
       try {

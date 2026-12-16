@@ -1,3 +1,4 @@
+import {managedWriting} from '@/lib/studentWriting';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
@@ -23,7 +24,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
     setLoading(true);busy(true);setError('');
     try{
       const prompt=notesPrompt(group,title,notes);
-      const raw=lite && !hasPersonalDeepSeek()
+      const raw=lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
       setPreview({items:readNotesDraft(group,raw,refs,sources),context:snapshot});
@@ -42,8 +43,8 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       <label className="block">Objectives, study decisions and evidence with author and year
         <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||loading} value={notes} onChange={e=>setNotes(e.target.value)}/>
       </label>
-      <p>Only the title and these notes go to {hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Save references first. Notes and previews are temporary.</p>
-      {!hasPersonalDeepSeek() && <label className="block">Gemini model
+      <p>Only the title and these notes go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Save references first. Notes and previews are temporary.</p>
+      {!managedWriting && !hasPersonalDeepSeek() && <label className="block">Gemini model
         <select className="ml-2 max-w-full rounded border p-2" disabled={loading||!!preview} value={lite?'lite':'default'} onChange={e=>setLite(e.target.value==='lite')}>
           <option value="default">Default</option><option value="lite">3.1 Flash-Lite</option>
         </select>

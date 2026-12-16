@@ -84,7 +84,7 @@ const proposalStructure: ResearchStructure = {
         title: '1.0 Introduction',
         description: 'A short preview paragraph for Chapter One. Keep it brief so 1.1 Background can begin on the same page.',
         requirements: [
-          'Write one paragraph only, about 25-45 words',
+          'Write one paragraph only, about 24-33 words as a guide, not a marking rule',
           'Mention the main sections covered in Chapter One',
           'Do not add statistics, citations, definitions, or detailed background here',
           'Move the real context and evidence to 1.1 Background'

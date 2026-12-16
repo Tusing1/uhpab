@@ -1,5 +1,8 @@
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
 import { inspectManuscript } from './manuscriptCorrection';
+import { objectiveDisplays } from './objectiveDisplays';
+import { extractResearchCitations } from './researchCitations';
+import { plannedPhrases } from './resultPresentation';
 import { getComponentContent } from './studentContent';
 import type { StudentPlan, PlanStep } from './studentPlan';
 
@@ -60,6 +63,36 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       issue.component==='researchQuestions'?find('chapter1','specificObjectives'):undefined);
   }
   const variables = method('studyVariables'), analysis = method('dataPresentation');
+  const literature=find('chapter2','body');
+  if(literature?.text) {
+    const themes=literature.text.split(/(?:^|\n)\s*2\.1\.(\d+)\b/).slice(1);
+    const objectives=find('chapter1','specificObjectives');
+    const missing=themes.flatMap((theme,i)=>i%2===0 && !extractResearchCitations(themes[i+1]).length ? [theme] : []);
+    if(missing.length) add('theme-evidence','No author-year citation detected under '+missing.map(n=>'2.1.'+n).join(', ')+'. Check the evidence or identify this as your own synthesis.',true,literature);
+    if(!/\b(contrast|compar\w*|whereas|unlike|however|similar\w*|differ\w*|both)\b/i.test(literature.text))
+      add('literature-comparison','Compare study populations, measurements and results within each objective. Explain which differences matter locally.',true,literature,objectives);
+    if(!/\b(gap|unknown|unclear|unanswered|not (?:known|established|measured)|cannot|does not|do not|limited evidence)\b/i.test(literature.text))
+      add('local-gap','Explain what the reviewed studies leave unanswered for your own population and setting.',true,literature);
+    if(plan.refs.text && plan.audit.keys.size<20) add('reference-count','Found '+plan.audit.keys.size+' distinct readable reference keys. Check the UHPAB minimum of 20 cited references, including entries the parser may have missed.',true,plan.refs,literature);
+  }
+  if(type==='report') {
+    for(const step of plan.steps.filter(s=>/^chapter[123]$/.test(s.section))){
+      const planned=plannedPhrases(step.text).find(s=>!/\b(future research|future stud\w+|further research|future survey)\b/i.test(s));
+      if(planned) add('proposal-language',step.label+' still contains planned wording: "'+planned.slice(0,110)+'". Describe only what actually happened. Keep genuinely future plans separate.',true,step);
+    }
+    const findings=find('chapter4','objectiveFindings');
+    if(findings?.text && !find('appendices','similarityReport')?.text)
+      add('similarity-evidence','Attach the genuine similarity report for this version before submission.',true,find('appendices','similarityReport'));
+    if(Array.isArray(chapters._tableFigureRegister)){
+      const {groups,combined}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '));
+      for(const [key,items] of groups) if(items.length>2) {
+        const merged=items.some(i=>combined.has(i));
+        add('objective-displays','Objective '+key.slice(9)+(merged
+          ? ': matching response tables are combined for export. Check the caption and the valid denominator in each row.'
+          : ' has '+items.length+' tables and figures. Keep at most two; combine related rows or describe the remaining findings in text.'),merged,findings);
+      }
+    }
+  }
   if (/\bblanks?\s*(?:\(0\)|(?:are |as )?(?:zero|0)\b)/i.test(variables?.text||'')) {
     const other = [tools,analysis].find(s=>/\bblanks? (?:are |will be )?excluded\b/i.test(s?.text||''));
     if (other) add('missing-values','Blank answers score zero in the variables section but are excluded elsewhere. Specify one missing-answer rule for the same measure.',false,variables,other,analysis);

@@ -1,3 +1,4 @@
+import { regionalStyle, previewAdvice } from './regionalWriting';
 import { getDocumentMarkingGuide } from '../data/markingGuide';
 import { strictGuidelineRules, type ResearchDocumentType } from '../data/researchGuidelineRules';
 import { extractResearchCitations } from './researchCitations';
@@ -69,6 +70,7 @@ export function draftRules(section: string, component: string, type: ResearchDoc
   const budget = sectionDraftBudget(section, component);
   return [
     strictGuidelineRules(type),
+    regionalStyle(component),
     'Write only the ' + type + ' component ' + section + '/' + component + '. Return its content without repeating the chapter or component heading. Keep required internal subheadings.',
     'Use direct, study-specific academic language. Avoid stock transitions, repeated openings, filler, duplicated ideas and commentary about writing.',
     budget && 'Target: ' + budget.target + '. Limit: ' + budget.maxWords + ' words and ' + budget.maxCharacters + ' characters (' + budget.basis + ').',
@@ -114,9 +116,10 @@ export function reviewDraft(section: string, component: string, type: ResearchDo
         budget.maxWords + ' words and ' + budget.maxCharacters + ' characters. Keep the essential evidence.');
     } else {
       const range = budget.target.match(/(\d+)-\d+ words/);
-      if (range && words < Number(range[1])) notes.push('Check what may be missing: ' + budget.target + '. Avoid padding.');
+      if (component !== 'introduction' && range && words < Number(range[1])) notes.push('Check what may be missing: ' + budget.target + '. Avoid padding.');
     }
-    if (component === 'introduction' && section !== 'chapter2' && lines.length > 1)
+    if (component === 'introduction') notes.push(...previewAdvice(section,body));
+    if (component === 'introduction' && lines.length > 1)
       notes.push('Keep the chapter introduction to one short preview paragraph.');
     if (component === 'background' && lines.length < 4)
       notes.push('Aim for 4-6 focused paragraphs, moving from wider evidence to the local gap. Check the two-page limit after formatting.');
