@@ -1,10 +1,24 @@
 import { previewPrompt, previews } from './regionalWriting';
-export const SECTION_BUDGET_VERSION = 'regional-drafting-3';
+export const SECTION_BUDGET_VERSION = 'regional-drafting-5';
+// Drafting defaults, not examiner allocations. Do not count tables as paragraphs.
+const paragraphLimits: Record<string, [number,number]> = {
+  introduction:[1,1], background:[4,6], statementOfProblem:[2,3],
+  justification:[1,2], significance:[1,2], scope:[3,3],
+  studyDesign:[1,1], studySetting:[1,2], studyPopulation:[1,1],
+  samplingMethod:[1,3], dataCollection:[1,3], dataManagement:[1,3],
+  qualityControl:[1,2], ethicalConsiderations:[1,2], limitations:[1,2], dissemination:[1,1],
+};
+export function draftParagraphs(component:string) {
+  const bounds=paragraphLimits[component];
+  if (!bounds) return;
+  const [min,max]=bounds;
+  return {min,max,label:(min===max?String(max):min+'-'+max)+' paragraph'+(max===1?'':'s')};
+}
 export type SectionDraftBudget = { maxWords: number; maxCharacters: number; target: string; basis: 'drafting guidance' | 'guideline word limit'; layout?: string };
 const method: Record<string, [number, number, string]> = {
-  studyDesign: [100, 900, '45-65 words (about 360 characters); name the confirmed design and its study-specific rationale'],
+  studyDesign: [65, 480, '45-65 words (about 360 characters); name the confirmed design and its study-specific rationale'],
   studySetting: [180, 1600, '90-150 words; location, relevant context and study-specific suitability'],
-  studyPopulation: [100, 900, '20-45 words; target and accessible population only'],
+  studyPopulation: [65, 480, '20-45 words; target and accessible population only'],
   sampleSize: [240, 2200, 'calculation/assumptions or an appropriate design-specific justification; do not invent numbers'],
   samplingMethod: [220, 2000, '65-120 words; reproducible participant-selection steps'],
   samplingProcedure: [220, 2000, '65-120 words; reproducible participant-selection steps'],
@@ -36,12 +50,21 @@ export function sectionDraftBudget(section: string, component: string): SectionD
       generalObjective: [90, 800, '18-39 words; one sentence matching the approved topic; retain the actual population and setting'],
       justification: [160, 1600, 'one or two concise paragraphs explaining why this study is needed'],
       significance: [180, 1800, 'specific beneficiaries and how they may use the findings; no guaranteed outcomes'],
-      scope: [110, 1100, 'content, geographical and time boundaries in one concise paragraph'],
+      scope: [110, 1100, 'three short paragraphs: Content scope, Geographical scope, Time scope'],
     };
     const budget = budgets[component];
     if (budget) return { maxWords: budget[0], maxCharacters: budget[1], target: budget[2], basis: 'drafting guidance' };
   }
 
   const budget = section === 'chapter3' ? method[component] : undefined;
+  if (section==='chapter5') {
+    const targets:Record<string,[number,number,string]>={
+      conclusions:[200,1600,'one concise answer per objective in sequence, about half a page; do not add findings'],
+      recommendations:[240,2000,'at least one feasible action per objective, including actor, method and timing'],
+      implicationsToNursingPractice:[180,1400,'one or two short paragraphs linking findings to practice without claiming unmeasured effects'],
+    };
+    const target=targets[component];
+    if(target) return {maxWords:target[0],maxCharacters:target[1],target:target[2],basis:'drafting guidance'};
+  }
   return budget ? { maxWords: budget[0], maxCharacters: budget[1], target: budget[2], basis: 'drafting guidance' } : undefined;
 }

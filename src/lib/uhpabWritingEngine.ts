@@ -13,7 +13,7 @@ import {
 import { strictGuidelineRules } from '@/data/researchGuidelineRules';
 import { buildAiTaskRules } from '@/lib/researchWorkspace/aiTaskRules';
 import { cleanManuscriptSection, manuscriptProseMetrics } from './manuscriptContent';
-import { sectionDraftBudget, SECTION_BUDGET_VERSION } from './sectionDraftBudgets';
+import { sectionDraftBudget, draftParagraphs, SECTION_BUDGET_VERSION } from './sectionDraftBudgets';
 
 export type UhpabWritingAction =
   | 'draft'
@@ -164,7 +164,14 @@ const getAlignedQuestionsHtml = (context: UhpabWritingContext) => {
   if (validated.some((item, index) => comparable(item) !== comparable(objectives[index]))) {
     throw new ResearchFormulationError('Align the specific objectives with the topic first, then generate matching research questions.');
   }
-  return formulationListHtml(buildResearchQuestions(objectives, topic));
+  const specific = formulationListHtml(buildResearchQuestions(objectives, topic));
+  const current = stripHtmlWithBreaks(context.currentDraft || '');
+  if (!/\b(?:general|main)(?: research)? question\b/i.test(current)) return specific;
+  const general = current.match(/^\s*(?:general|main)(?: research)? question\s*:?\s*([^?]+[?])/i);
+  if (!general || /\bspecific (?:research )?questions\b/i.test(general[1])) {
+    throw new ResearchFormulationError('Keep the general question first and label it separately before generating specific questions.');
+  }
+  return '<p>General research question: ' + escapeHtml(general[1]) + '</p><p>Specific research questions:</p>' + specific;
 };
 
 export const getChapterOneIntroductionHtml = () =>
@@ -212,8 +219,28 @@ const getJustificationStarterHtml = (context: UhpabWritingContext) =>
 const getSignificanceStarterHtml = () =>
   '<p>The findings may benefit respondents by identifying gaps that affect their health outcomes and service use. They may also benefit health workers by guiding health education and care practices. The study may support the training institution, supervisors, and future researchers by providing organized local evidence for further work.</p>';
 
-const getScopeStarterHtml = (context: UhpabWritingContext) =>
-  `<p>The content scope of this study will focus on ${getTopicReference(context.projectTitle)}. The geographical scope will be the selected study area [insert study area]. The time scope will cover the approved study period [insert month and year].</p>`;
+const getScopeStarterHtml = (context: UhpabWritingContext) => {
+  const report = context.projectType === 'report';
+  let content = '[study variables or themes] among [study population]';
+  let place = 'at [study site], [district]';
+  try {
+    const topic = parseResearchTopic(context.projectTitle);
+    const title = context.projectTitle!.trim().replace(/[.?!]+$/, '').replace(/\s+/g, ' ');
+    const start = title.length - topic.setting.length;
+    const prefix = title.slice(0,start).match(/\s+(at|in|from)\s+$/i);
+    if (prefix && title.slice(start).toLowerCase() === topic.setting.toLowerCase()) {
+      content = title.slice(0,prefix.index);
+      place = (prefix[1].toLowerCase() === 'in' ? 'in ' : 'at ') + title.slice(start);
+    }
+  } catch (error) {
+    if (!(error instanceof ResearchFormulationError)) throw error;
+  }
+  return [
+    '<p>Content scope: The study ' + (report ? 'examined ' : 'will examine ') + escapeHtml(content) + '.</p>',
+    '<p>Geographical scope: The study ' + (report ? 'took place ' : 'will take place ') + escapeHtml(place) + '.</p>',
+    '<p>Time scope: The study ' + (report ? 'covered' : 'will cover') + ' the period from [start month and year] to [end month and year].</p>',
+  ].join('');
+};
 
 const getChapterIntroductionHtml = (context: UhpabWritingContext) => {
   const simulated = /\b(?:simulat(?:ion|ed)|synthetic|hypothetical)\b/i.test([context.projectTitle,context.currentDraft].join(' '));
@@ -345,7 +372,7 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
     purpose: 'State the ideal situation, current situation, gap, and consequences of the problem.',
     outputShape: ['3 concise paragraphs', 'ideal situation', 'current situation and magnitude', 'gap/consequences and study need'],
     evidenceUse: 'Use brief citations/statistics only where real sources are known; otherwise use [citation needed] and [verify local statistic].',
-    maxWords: 260,
+    maxWords: 200,
     maxParagraphs: 3,
     preferredFormat: 'paragraphs',
     allowedHtml: ['p'],
@@ -419,10 +446,10 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
   'chapter1.scope': {
     mode: 'generative',
     purpose: 'Define the boundaries of the study.',
-    outputShape: ['one paragraph', 'content scope', 'geographical scope', 'time scope'],
+    outputShape: ['three short labelled paragraphs: Content scope:, Geographical scope:, Time scope:'],
     maxWords: 110,
-    maxParagraphs: 1,
-    preferredFormat: 'singleParagraph',
+    maxParagraphs: 3,
+    preferredFormat: 'paragraphs',
     allowedHtml: ['p'],
     forbidden: ['background explanation', 'objectives list', 'citations', 'methodology details'],
     fallback: getScopeStarterHtml,
@@ -455,8 +482,9 @@ export const getUhpabSectionContract = (context: UhpabWritingContext) => {
     ...defaultContract, purpose: `Write only ${context.componentLabel}, within Chapter Three methodology. Do not explain Chapter One.`,
     outputShape: [budget.target, 'section body only; no section number or repeated heading'], maxWords: budget.maxWords,
     allowedHtml: ['p', 'ol', 'ul', 'li', 'strong', 'em', ...(['studyVariables','dataPresentation'].includes(context.componentId) ? ['table','thead','tbody','tr','th','td'] : [])], preferredFormat: 'paragraphs' as const,
-    maxParagraphs: ['sampleSize', 'inclusionExclusion'].includes(context.componentId) ? 5 : 3,
+    maxParagraphs: draftParagraphs(context.componentId)?.max ?? (['sampleSize', 'inclusionExclusion'].includes(context.componentId) ? 5 : 3),
   };
+  if (context.sectionKey==='chapter5' && budget) return {...contract,maxWords:budget.maxWords,outputShape:[budget.target]};
   if (context.componentId === 'acronyms') return {...contract, allowedHtml:['p','strong']};
   if ((context.sectionKey === 'chapter2' && context.componentId === 'body') || context.componentId === 'discussionOfFindings' || context.sectionKey === 'chapter4' || context.sectionKey === 'appendices') return {
     ...contract, allowedHtml: ['p', 'h3', 'ol', 'ul', 'li', 'strong', 'em', 'u', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
@@ -560,7 +588,7 @@ Rules:
 - Never pad a short section or introduce facts to reach a length target. Keep required evidence first; if it cannot fit, return no draft rather than cutting a finding, condition, reference or calculation. Line counts vary with actual font and page layout; do not claim a six-line guarantee from a character estimate.
 - Tabular data must be real <table> HTML with consistent <tr>/<th>/<td> cells. Never use pipes, box-drawing characters, spaces or ASCII art as a table or diagram. Do not flatten a table into a prose paragraph. Return a missing-figure notice rather than inventing a diagram.
 - Equations must be readable plain text with explicit parentheses and operators, never LaTeX commands or dollar-sign delimiters. Preserve supplied values and assumptions exactly; never replace an unknown operator by a guessed one.
-- Research questions correspond one-to-one, in the same order, to the saved SPECIFIC objectives; the general objective is not an additional question.
+- Research questions correspond one-to-one, in the same order, to the saved SPECIFIC objectives; do not generate an additional question. Preserve an existing separately labelled general question outside the specific list.
 - Omit the outer chapter and section headings, editorial notes and Markdown. Keep required internal subheadings, explanations and the requested abstract.
 - Do not invent citation authors, publication years, statistics, sample sizes, study results, locations, approvals, or institutional facts.
 ${citationPolicy === 'none' ? '- Citation policy for this section: no citations or citation-needed markers. Do not introduce borrowed evidence, definitions or statistics into this section.' : citationPolicy === 'only-if-borrowed' ? '- Citation policy for this section: citations are NOT required by default. Write the study rationale, intended benefits or confirmed decisions directly. Do not add borrowed statistics or citation-needed markers just to fill the section. If an indispensable borrowed claim is used, cite only an identifiable saved source or omit the unsupported claim.' : '- Citation policy for this section: factual claims require supporting evidence. Cite only identifiable saved sources. Mark genuinely missing evidence as [citation needed] or [verify local statistic]; do not fabricate it.'}

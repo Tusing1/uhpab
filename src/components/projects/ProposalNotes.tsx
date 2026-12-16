@@ -1,8 +1,9 @@
+import {stripHtmlWithBreaks} from '@/lib/uhpabWritingEngine';
 import {managedWriting} from '@/lib/studentWriting';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
-import {proposalGroups,notesPrompt,readNotesDraft,draftWarnings} from '@/lib/proposalNotes';
+import {proposalGroups,notesPrompt,readNotesDraft,draftWarnings,previewChecks} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
 import type {StudentPlan} from '@/lib/studentPlan';
 
@@ -13,12 +14,19 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const [index,select]=useState(0),[notes,setNotes]=useState(''),[error,setError]=useState('');
   const [loading,setLoading]=useState(false);
   const [lite,setLite]=useState(false);
+  const [selected,setSelected]=useState<string[]>([]);
   const [preview,setPreview]=useState<{items:ReturnType<typeof readNotesDraft>;context:string}>();
   const group=proposalGroups[index];
-  const snapshot=JSON.stringify([title,refs,sources,plan.steps.map(s=>s.text)]);
-  const ready=preview?.context===snapshot;
+  // Inserting one selection may change only those fields. All other context
+  // must still match the original request before more items can be inserted.
+  const snapshot=(inserted: ReturnType<typeof readNotesDraft> = [])=>JSON.stringify([title,refs,sources,plan.steps.map(s=>{
+    const next=s.section===group.section && inserted.find(i=>i.id===s.component);
+    return next?stripHtmlWithBreaks(next.html).replace(/&nbsp;|\u00a0/g,' ').trim():s.text;
+  })]);
+  const ready=preview?.context===snapshot();
   const step=(id:string)=>plan.steps.find(s=>s.section===group.section&&s.component===id);
   const available=preview?.items.filter(x=>step(x.id)?.status==='Empty')||[];
+  const chosen=available.filter(item=>selected.includes(item.id));
   const generate=async()=>{
     if(loading||disabled||preview)return;
     setLoading(true);busy(true);setError('');
@@ -27,7 +35,9 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const raw=lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
-      setPreview({items:readNotesDraft(group,raw,refs,sources),context:snapshot});
+      const items=readNotesDraft(group,raw,refs,sources);
+      setSelected(items.filter(item=>!previewChecks(group.section,item.id,item.html).issues.length).map(item=>item.id));
+      setPreview({items,context:snapshot()});
     }catch(e){
       setError(e instanceof SyntaxError?'The response was incomplete. No draft inserted.':e instanceof Error?e.message:'Draft unavailable.');
     }finally{setLoading(false);busy(false)}
@@ -55,11 +65,23 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       {preview&&<>
         {!ready&&<p role="alert">Your manuscript has changed. Discard this preview before continuing.</p>}
         <p>Check facts, citations and calculations. Existing writing is kept. Inserted sections still need saving and review.</p>
-        {available.map(item=><div key={item.id}>
+        {available.map(item=>{
+          const {words,characters,issues}=previewChecks(group.section,item.id,item.html);
+          return <div key={item.id} className="space-y-2 border-t py-2">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={selected.includes(item.id)} onChange={e=>setSelected(e.target.checked?[...selected,item.id]:selected.filter(id=>id!==item.id))}/>
+            {step(item.id)?.label}
+          </label>
+          {issues.map(issue=><p className="border-l-2 border-amber-500 pl-2" key={issue}>{issue}</p>)}
           {draftWarnings(notes,item.html).map(w=><p className="border-l-2 border-amber-500 pl-2" key={w}>{w}</p>)}
-          <details><summary className="cursor-pointer py-2 font-medium">{step(item.id)?.label} · {item.html.replace(/<[^>]*>/g,' ').trim().split(/\s+/).length} words</summary>
-          <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details></div>)}
-        <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!available.length} onClick={()=>{apply(group.section,available);setPreview(undefined)}}>Insert into {available.length} empty sections</Button>
+          <details><summary className="cursor-pointer py-2 font-medium">Preview · {words} words · {characters} characters of prose</summary>
+          <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details></div>})}
+        <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
+          const rest=available.filter(item=>!selected.includes(item.id));
+          apply(group.section,chosen);
+          setSelected([]);
+          setPreview(rest.length?{items:rest,context:snapshot(chosen)}:undefined);
+        }}>Insert into {chosen.length} empty {chosen.length === 1 ? 'section' : 'sections'}</Button>
         <Button variant="outline" onClick={()=>setPreview(undefined)}>Discard preview</Button></div>
       </>}
     </div>

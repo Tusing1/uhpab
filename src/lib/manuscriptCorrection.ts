@@ -48,7 +48,7 @@ export function inspectManuscript(project: Manuscript): ManuscriptCorrection[] {
     let expected: string[] | undefined;
     try { if (list.length === 2 || list.length === 3) expected = questionsFromSpecificObjectives(list); } catch { /* Keep unmatched legacy wording available for manual review. */ }
     if (list.length !== actual.length || list.length > 3 || actual.length > 3 || new Set(actual.map(questionFocus)).size!==actual.length || expected && expected.some((question, index) => questionFocus(question) !== questionFocus(actual[index] || ''))) {
-      add('chapter1', 'researchQuestions', 'Research questions', questions, `${list.length} specific objectives and ${actual.length} research questions. Questions must mirror the saved specific objectives in the same order; the general objective is not an extra question.`, true, expected ? formulationListHtml(expected) : undefined);
+      add('chapter1', 'researchQuestions', 'Research questions', questions, `${list.length} specific objectives and ${actual.length} research questions. Questions must mirror the saved specific objectives in the same order; keep any general question separately labelled.`, true, expected && !/\b(?:general|main)(?: research)? question\b/i.test(manuscriptPlainText(questions)) ? formulationListHtml(expected) : undefined);
     }
   }
   return issues;

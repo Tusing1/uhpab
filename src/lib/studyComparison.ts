@@ -1,4 +1,4 @@
-import { readResearchList, questionsFromSpecificObjectives, questionFocus } from './researchFormulation';
+import { readResearchList, questionsFromSpecificObjectives, questionFocus, specificQuestionLines } from './researchFormulation';
 import { plainChapterText } from './chapterWorkspace';
 
 type Section = Record<string, string>;
@@ -10,10 +10,7 @@ const textOf = (value: unknown) => typeof value === 'string' ? plainChapterText(
 
 export function compareStudySteps(one: Section, methods: Section) {
   const objectives = readResearchList(one.specificObjectives || '');
-  const entries = readResearchList(one.researchQuestions || '');
-  const heading = entries.findIndex(line => /^(?:[\d.]+\s+)?specific(?: research)? questions?\s*:?$/i.test(line));
-  const questions = (heading < 0 ? entries : entries.slice(heading + 1))
-    .flatMap(line => line.split(/(?<=\?)\s+/)).filter(Boolean);
+  const questions = specificQuestionLines(one.researchQuestions || '');
   const vocabulary = objectives.map(item => new Set(objectiveTerms(item)));
   const measures = [methods.studyVariables, methods.researchInstruments, methods.dataCollection].map(textOf).join(' ');
   const analysis = textOf(methods.dataPresentation);

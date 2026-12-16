@@ -95,8 +95,18 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
         // Keep a chart heading inside the figure stack, avoiding a second orphan break.
         if (block.level && next?.kind==='image' && !next.breakBefore && !block.breakBefore && paragraphText(block).length<120) continue;
         const body = model.blocks[index + 2];
-        // Keep a section title, short subheading and its first paragraph together.
-        if (block.level && next?.kind === 'paragraph' && next.level && !next.breakBefore &&
+        const last = model.blocks[index + 3];
+        // Keep a short, labelled Scope with its heading, but allow long or custom sections to flow.
+        if (block.level && /^1\.6\s+scope\b/i.test(paragraphText(block)) &&
+            next?.kind==='paragraph' && body?.kind==='paragraph' && last?.kind==='paragraph' &&
+            [next,body,last].every(item=>!item.level && !item.breakBefore && !item.caption) &&
+            /^Content scope:/i.test(paragraphText(next)) && /^Geographical scope:/i.test(paragraphText(body)) &&
+            /^Time scope:/i.test(paragraphText(last)) &&
+            [next,body,last].map(paragraphText).join('').length<=900 &&
+            [next,body,last].every(item=>!paragraphText(item).includes('\n'))) {
+          value={stack:[p(block),p(next),p(body),p(last)],unbreakable:true};
+          for(const item of [next,body,last]) consumed.add(item.id);
+        } else if (block.level && next?.kind === 'paragraph' && next.level && !next.breakBefore &&
             body?.kind === 'paragraph' && !body.level && !body.caption && !body.breakBefore &&
             paragraphText(block).length + paragraphText(next).length + paragraphText(body).length <= 790 &&
             paragraphText(body).split('\n').length <= 8) {

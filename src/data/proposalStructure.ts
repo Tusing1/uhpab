@@ -174,9 +174,9 @@ const proposalStructure: ResearchStructure = {
         title: '1.6 Scope of the Study',
         description: 'Defines the boundaries or limits of the research.',
         requirements: [
-          'State the content scope',
-          'State the geographical scope',
-          'State the time span of the research'
+          'Content scope: identify the subject, variables or themes and study population',
+          'Geographical scope: identify the study site and its location',
+          'Time scope: specify the research period, distinguishing data collection dates where relevant'
         ]
       }
     }
@@ -230,7 +230,7 @@ const proposalStructure: ResearchStructure = {
       studySetting: {
         title: '3.2 Study Setting',
         description: 'Describes where the study will be conducted.',
-        requirements: ['Name and describe the study area or facility', 'Give relevant local context']
+        requirements: ['Name and describe the study area or facility', 'Explain why this setting is appropriate for the study']
       },
       studyPopulation: {
         title: '3.3 Study Population',
@@ -240,12 +240,12 @@ const proposalStructure: ResearchStructure = {
       sampleSize: {
         title: '3.4 Sample Size',
         description: 'Shows the number of participants and how it is determined.',
-        requirements: ['State the sample size', 'Show the formula or justification used']
+        requirements: ['State the sample size', 'Show how the size is determined and justify the method and assumptions']
       },
       samplingMethod: {
         title: '3.5 Sampling Method',
         description: 'Explains how respondents will be selected.',
-        requirements: ['Name the sampling method', 'Describe the selection procedure']
+        requirements: ['Name and justify the sampling method', 'Describe the selection procedure']
       },
       inclusionExclusion: {
         title: '3.6 Inclusion and Exclusion Criteria',
@@ -255,7 +255,7 @@ const proposalStructure: ResearchStructure = {
       studyVariables: {
         title: '3.7 Study Variables',
         description: 'Identifies variables under study.',
-        requirements: ['State dependent variables', 'State independent variables']
+        requirements: ['Identify the outcome and relevant explanatory variables or themes', 'Describe how each is measured or assessed; a table is preferred']
       },
       researchInstruments: {
         title: '3.8 Research Instruments',
@@ -280,7 +280,7 @@ const proposalStructure: ResearchStructure = {
       qualityControl: {
         title: '3.12 Quality Control',
         description: 'Explains how reliability and validity will be maintained.',
-        requirements: ['Mention pretesting, supervision, training, or tool checking where applicable']
+        requirements: ['Explain how validity and reliability or equivalent safeguards will be ensured, including pretesting or training where applicable']
       },
       ethicalConsiderations: {
         title: '3.13 Ethical Considerations',
@@ -295,7 +295,7 @@ const proposalStructure: ResearchStructure = {
       dissemination: {
         title: '3.15 Dissemination of Results',
         description: 'Explains how study findings will be shared.',
-        requirements: ['Mention UHPAB', 'Mention the training institution', 'Mention facility, community, or other relevant audiences']
+        requirements: ['Identify relevant recipients such as the institution, UHPAB, facility or community', 'Describe how findings will reach each group']
       }
     }
   },
@@ -305,7 +305,7 @@ const proposalStructure: ResearchStructure = {
     requirements: [
       'Use APA 7th edition referencing style',
       'Include only sources cited in the proposal',
-      'Use credible and current sources'
+      'Include at least 20 cited sources; use credible references no older than ten years at the time of research'
     ],
     formatting: 'Start on a new page after Chapter Three.'
   },

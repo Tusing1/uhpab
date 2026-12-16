@@ -18,6 +18,7 @@ const inlineText = (nodes: DOMNode[]): string => nodes.map(node => node instance
   : node instanceof Element && !['script', 'style', 'iframe', 'object'].includes(node.name) ? inlineText(node.children as DOMNode[]) : '').join('');
 function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold = false, references: ManuscriptReferenceLink[] = [], bibliography = false, tableCell = false, linkRow = false, startSheet = false) {
   const style = element?.attribs.style || '';
+  const boundary = !tableCell && /^((?:Content|Geographical|Time) scope):/i.exec(inlineText(nodes).trim());
   const alignment = style.match(/text-align:\s*(left|center|right|justify)/i)?.[1];
   const length = (property: string) => {
     const match = style.match(new RegExp(`${property}:\\s*(-?[\\d.]+)(in|pt|px|em)`, 'i'));
@@ -55,8 +56,8 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
     heading: isHeading ? HeadingLevel.HEADING_3 : undefined,
     pageBreakBefore: startSheet || undefined,
     style: isCaption ? 'ResearchCaption' : undefined,
-    keepNext: isHeading || isCaption || linkRow || /break-after:\s*avoid/i.test(style) ? true : undefined,
-    keepLines: isHeading || isCaption || bibliography || /break-inside:\s*avoid/i.test(style) ? true : undefined,
+    keepNext: isHeading || isCaption || linkRow || (boundary && !/^time/i.test(boundary[1])) || /break-after:\s*avoid/i.test(style) ? true : undefined,
+    keepLines: isHeading || isCaption || bibliography || boundary || /break-inside:\s*avoid/i.test(style) ? true : undefined,
     alignment: ({ left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED })[alignment || (tableCell || bibliography ? 'left' : 'justify')],
     spacing: { line: tableCell ? 240 : 480, after: tableCell || isHeading || isCaption ? 0 : 120 },
     widowControl: true,

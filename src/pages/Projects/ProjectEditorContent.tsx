@@ -1,3 +1,5 @@
+import { manuscriptProseMetrics } from '@/lib/manuscriptContent';
+import { sectionDraftBudget } from '@/lib/sectionDraftBudgets';
 import { citationAudit, citationLabel } from '@/lib/studentPlan';
 import { stripHtmlWithBreaks } from '@/lib/uhpabWritingEngine';
 import { observeCssHeight } from '@/lib/measuredCssHeight';
@@ -163,6 +165,10 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
     [allowCitation, evidenceExpected, citationText, referenceText]);
   const activeHasContent = Boolean(plainText);
   const hasContent = isEditing ? Boolean(currentValue?.trim()) : activeHasContent;
+  const [chapter,component]=(sectionKey||'').split('.');
+  const budget=sectionDraftBudget(chapter,component);
+  const counts=React.useMemo(()=>manuscriptProseMetrics(citationText||''),[citationText]);
+  const over=budget && (counts.words>budget.maxWords || counts.characters>budget.maxCharacters);
   const words = plainText ? plainText.split(/\s+/).length : 0;
   const showDraftAction = allowAI && !isAutoFilled && !isDeferredFinalPage;
   const showPolishActions = allowAI && hasContent && !isAutoFilled && !isDeferredFinalPage && !fixedSection;
@@ -309,7 +315,9 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
       <div ref={actionBarRef} data-workspace-action-bar aria-label="Section save and navigation" hidden={toolsOpen} className="fixed inset-x-0 bottom-0 z-40 space-y-1 border-t bg-background px-2 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:space-y-2 sm:py-3 sm:sticky sm:inset-x-auto sm:z-20 sm:px-0">
         <div className="flex flex-wrap items-center justify-between gap-1">
           {saveStatus && <p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>}
-          {activeHasContent && <span className="text-xs tabular-nums text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</span>}
+          {activeHasContent && (isEditing && budget ? <span className={'text-xs tabular-nums '+(over?'text-amber-800':'text-muted-foreground')}>
+            {over?'Above draft target: ':'Prose: '}{counts.words}/{budget.maxWords} words · {counts.characters}/{budget.maxCharacters} characters
+          </span> : <span className="text-xs tabular-nums text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</span>)}
         </div>
         <div className="flex min-w-0 items-center justify-between gap-1 sm:flex-wrap sm:gap-2">
           <Button onClick={onPrevious} variant="ghost" aria-label="Previous section" title="Previous section" className="min-h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-4" disabled={!canPrevious}>

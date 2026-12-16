@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import JSZip from 'jszip';
 
@@ -12,6 +11,9 @@ const rules = await load('src/data/researchGuidelineRules.ts');
 const proposal = (await load('src/data/proposalStructure.ts')).default;
 const report = (await load('src/data/reportStructure.ts')).default;
 const engine = await load('src/lib/uhpabWritingEngine.ts');
+const {specificQuestionLines} = await load('src/lib/researchFormulation.ts');
+const {reviewDraft} = await load('src/lib/academicDraftRules.ts');
+const {inspectManuscript} = await load('src/lib/manuscriptCorrection.ts');
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log(`PASS ${name}`); }
 await check('Preliminary order is shared and removes retired pages', () => {
@@ -60,14 +62,36 @@ await check('Unknown citations are rejected; saved citations are allowed', () =>
   assert.ok(engine.normalizeUhpabGeneratedDraft('Evidence supports the study (WHO, 2024).', { ...c, knownSources: [{ organization: 'WHO', year: '2024' }] }).includes('WHO'));
 });
 mkdirSync('tmp', { recursive: true });
-await build({ entryPoints: ['src/lib/api.ts'], bundle: true, platform: 'node', format: 'cjs', packages: 'external', outfile: 'tmp/guideline-export.cjs' });
-const { buildTemplateDocx } = createRequire(import.meta.url)('../tmp/guideline-export.cjs');
+await check('Optional general question stays separate without excusing unlabelled extras',()=>{
+  const two = 'What barriers were reported?\nWhich supports were available?';
+  const general = 'General research question: What influences attendance?';
+  assert.deepEqual(specificQuestionLines(general+'\n'+two),two.split('\n'));
+  assert.equal(specificQuestionLines(two+'\nWhat else?').length,3);
+  assert.deepEqual(reviewDraft('chapter1','researchQuestions','report',general+'\nSpecific research questions:\n'+two),[]);
+  const result=inspectManuscript({chapters:{chapter1:{specificObjectives:'To assess attendance.\nTo describe barriers.',researchQuestions:general+'\nWhat barriers were reported?'}}});
+  assert.ok(result.some(i=>i.title==='Research questions' && i.blocking && i.after===undefined));
+});
+await check('Scope review checks time without making labels compulsory',()=>{
+  assert.deepEqual(reviewDraft('chapter1','scope','report','The study examined attendance among trainees at Kito School from April to June 2026.'),[]);
+  assert.ok(reviewDraft('chapter1','scope','proposal','Content scope: Attendance. Geographical scope: Kito School.').some(s=>s.includes('research period')));
+});
+await build({ entryPoints: ['src/lib/api.ts'], bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: 'tmp/guideline-export.mjs', define:{'import.meta.env':'{}'} });
+const { buildTemplateDocx } = await import('../tmp/guideline-export.mjs');
 const data = { title: 'FACTORS ASSOCIATED WITH TREATMENT COMPLETION AMONG ADULT PATIENTS AT KIYUMBA HEALTH CENTRE IV, KAMPALA', student: { name: 'QA Student', htin: 'JAN26/U001/001', className: 'Diploma in Nursing' }, chapters: { preliminaryPages: { titlePage: '<p>SUPERVISOR: OLD NAME</p>', supervisorCommitment: '<p>OLD COMMITMENT</p>', ivDedication: '<p>Legacy dedication preserved.</p>' }, chapter1: { statementOfProblem: '<p>Existing research problem preserved.</p>' }, appendices: { consentForm: '<p>Legacy consent preserved.</p>', tools: '<p>Saved questionnaire preserved.</p>' } } };
 for (const type of ['proposal', 'report']) await check(`${type} DOCX has corrected structure, numbering and preserved legacy work`, async () => {
-  const blob = await buildTemplateDocx(type, data);
+  const context = { projectType:type, sectionKey:'chapter1', componentId:'scope', componentLabel:'1.6 Scope of the Study', projectTitle:data.title };
+  const scope = engine.getUhpabLocalStarterDraft(context);
+  assert.match(scope, type==='proposal' ? /will examine/ : /examined/);
+  assert.match(scope, /Geographical scope:.*KIYUMBA HEALTH CENTRE IV/);
+  const draft = engine.normalizeUhpabGeneratedDraft(scope.replace('[start month and year]', 'March 2026').replace('[end month and year]', 'May 2026'),context);
+  assert.equal((draft.match(/<p>/g)||[]).length,3);
+  const blob = await buildTemplateDocx(type, {...data,chapters:{...data.chapters,chapter1:{...data.chapters.chapter1,scope:draft}}});
   const buffer = Buffer.from(await blob.arrayBuffer());
   const zip = await JSZip.loadAsync(buffer);
   const xml = await zip.file('word/document.xml').async('string');
+  const paragraphs=xml.split('</w:p>').filter(p=>/(Content|Geographical|Time) scope:/.test(p));
+  assert.deepEqual(paragraphs.map(p=>p.match(/(Content|Geographical|Time) scope:/)[1]),['Content','Geographical','Time']);
+  assert.match(paragraphs[2],/March 2026 to May 2026/);
   assert.ok(!xml.includes('OLD NAME') && !xml.includes('OLD COMMITMENT') && !xml.includes('AUTHORIZATION AND COPYRIGHT'));
   assert.ok(xml.includes('APPROVAL') && xml.includes('Supervisor name:'));
   assert.ok(xml.includes('Existing research problem preserved.') && xml.includes('Legacy consent preserved.'));

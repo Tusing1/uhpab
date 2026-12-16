@@ -303,7 +303,7 @@
     "section_name": "1.0 Introduction",
     "parent_section_id": "uhpab_report_chapter_1_main",
     "rules_and_guidelines": [
-      "Write one paragraph only, about 25-45 words",
+      "Write one paragraph only, about 24-33 words as a guide, not a marking rule",
       "Mention the main sections covered in Chapter One",
       "Do not add statistics, citations, definitions, or detailed background here",
       "Move the real context and evidence to 1.1 Background"
@@ -483,9 +483,9 @@
     "section_name": "1.6 Scope of the study",
     "parent_section_id": "uhpab_report_chapter_1_main",
     "rules_and_guidelines": [
-      "State the content scope",
-      "State the geographical scope",
-      "State the time span of the research"
+      "Content scope: identify the subject, variables or themes and study population",
+      "Geographical scope: identify the study site and its location",
+      "Time scope: specify the research period, distinguishing data collection dates where relevant"
     ],
     "formatting_notes": [
       "Bold, left-aligned sentence case, Times New Roman 12."
@@ -596,7 +596,7 @@
     "section_name": "3.0 Introduction",
     "parent_section_id": "uhpab_report_chapter_3_main",
     "rules_and_guidelines": [
-      "Introduce the methodology chapter and briefly state that it explains how the study was conducted.",
+      "Summarise how the study was conducted in one introductory paragraph.",
       "Write in past tense because the report describes what was done."
     ],
     "formatting_notes": [
@@ -638,7 +638,7 @@
     "section_name": "3.2 Study Setting",
     "parent_section_id": "uhpab_report_chapter_3_main",
     "rules_and_guidelines": [
-      "Describe where the study was carried out.",
+      "Describe where the study was carried out and why that setting was appropriate.",
       "Include relevant details about the facility, community, district, or catchment area."
     ],
     "formatting_notes": [
@@ -681,7 +681,7 @@
     "parent_section_id": "uhpab_report_chapter_3_main",
     "rules_and_guidelines": [
       "State the sample size used in the study.",
-      "Explain how the sample size was determined."
+      "Explain and justify the sample size determination; distinguish the planned sample from actual responses."
     ],
     "formatting_notes": [
       "Show formula or justification where applicable."
@@ -702,7 +702,7 @@
     "parent_section_id": "uhpab_report_chapter_3_main",
     "rules_and_guidelines": [
       "Describe the sampling method used to select participants.",
-      "Explain how respondents were selected."
+      "Explain why this method was appropriate and how respondents were selected."
     ],
     "formatting_notes": [
       "Use past tense and match the actual method used."
@@ -743,8 +743,8 @@
     "section_name": "3.7 Study Variables",
     "parent_section_id": "uhpab_report_chapter_3_main",
     "rules_and_guidelines": [
-      "Identify dependent and independent variables.",
-      "Explain variables in relation to the study objectives."
+      "Identify the outcome and relevant explanatory variables or themes.",
+      "Describe how each was measured or assessed against the objectives; a table is preferred."
     ],
     "formatting_notes": [
       "Use concise variable labels."

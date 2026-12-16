@@ -80,10 +80,20 @@ export const questionFocus = (value:string) => value.toLowerCase().trim()
   .replace(/\s+(?:did|do|does)\s+(.+?)\s+report(?=\s+(?:in|during|at|between|from)\b|[?.]*$)/, ' among $1')
   .replace(/[?.]+$/, '').replace(/\s+/g, ' ').trim();
 
-export const readResearchQuestions = (value = '') => {
+// Ignore only an explicitly separated general question, never an unlabelled extra item.
+export const specificQuestionLines = (value = '') => {
   const items = readResearchList(value);
   const marker = items.findIndex(item => /^specific(?:\s+research)?\s+questions?\s*:?$/i.test(item.replace(/^\d+(?:\.\d+)*\s+/, '').trim()));
-  return (marker >= 0 ? items.slice(marker + 1) : items).filter(item => /\?\s*$/.test(item));
+  const lines = (marker >= 0 ? items.slice(marker + 1) : items).flatMap(line => line.split(/(?<=\?)\s+/)).filter(Boolean);
+  if (marker < 0 && /^(?:general|main)(?: research)? question\s*:/i.test(lines[0] || '')) {
+    if (lines[0].endsWith('?')) return lines.slice(1);
+    if (/question\s*:\s*$/i.test(lines[0]) && lines[1]?.endsWith('?')) return lines.slice(2);
+  }
+  return lines;
+};
+
+export const readResearchQuestions = (value = '') => {
+  return specificQuestionLines(value).filter(item => /\?\s*$/.test(item));
 };
 
 export const buildGeneralObjective = (topic: ParsedResearchTopic) => {

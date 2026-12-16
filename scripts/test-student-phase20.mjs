@@ -206,7 +206,11 @@ for(const source of [project,saved]){
    assert.ok(warnings.some(w=>w.includes('Chapter Two spans')),warnings.join());
    assert.ok(warnings.some(w=>w.includes('From Chapter One')));
    const headings={blocks:['TWO','THREE'].map(id=>({id,kind:'paragraph',region:'main',level:1,runs:[{text:'CHAPTER '+id}]}))};
-   assert.deepEqual(a.renderedGuidance('report',headings,{mainStart:11,pages:40,pageMap:{TWO:15,THREE:20}}),[]);
+   const rendered=(pageMap)=>a.renderedGuidance('report',headings,{mainStart:11,pages:40,pageMap});
+   assert.match(rendered({TWO:15,THREE:20})[0],/manually/);
+   headings.blocks.splice(1,0,{...headings.blocks[0],id:'BODY',level:2,runs:[{text:'2.1 Body'}]});
+   assert.deepEqual(rendered({TWO:15,BODY:15,THREE:20}),[]);
+   assert.match(rendered({TWO:15,BODY:16,THREE:20})[0],/2.1 spans only 4/);
    assert.equal(a.renderedGuidance('report',headings,{mainStart:11,pages:39,pageMap:{TWO:15,THREE:19}}).length,2);
    const family=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'];
    const tinos=Object.fromEntries(['normal','bold','italics','bolditalics'].map((k,i)=>[k,new Uint8Array(readFileSync(resolve('node_modules/@expo-google-fonts/tinos',family[i],'Tinos_'+family[i]+'.ttf')))]));

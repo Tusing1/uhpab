@@ -1,7 +1,7 @@
 import type { WritingForm } from './projectWritingFlow';
 import { analysisState } from './responseAnalysis';
 import { studyProfile, studySection } from './researchStudyTools';
-import { readResearchList } from './researchFormulation';
+import { readResearchList, specificQuestionLines } from './researchFormulation';
 import { reviewObjectives, objectiveKey } from './literatureNotes';
 import { academicEvidence, checkEvidenceDraft } from './academicEvidence';
 import { academicMethods, reviewMethods } from './academicMethods';
@@ -19,7 +19,7 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
   const objectives = reviewObjectives(c);
   const saved = readResearchList(c._studyContext?.objectives || '');
   const changed = saved.length > 0 && JSON.stringify(saved.map(objectiveKey)) !== JSON.stringify(objectives.map(objectiveKey));
-  const questions = readResearchList(one.researchQuestions || '');
+  const questions = specificQuestionLines(one.researchQuestions || '');
   const profile = {
     setting: clean(three.studySetting || shared.setting), population: clean(three.studyPopulation || shared.population),
     period: clean(shared.period), design: clean(three.studyDesign || shared.design),
@@ -53,7 +53,7 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
       const original = stripHtmlWithBreaks(before);
       const warnings = [...issues, ...reviewDraft(section, component, type, text), ...reviewMethods(c, section, component, type, text)];
       if (literature) warnings.push(...checkEvidenceDraft(text, evidence));
-      if (component === 'researchQuestions' && readResearchList(proposed).length !== objectives.length)
+      if (component === 'researchQuestions' && specificQuestionLines(proposed).length !== objectives.length)
         warnings.push('The draft question count differs from your objectives.');
       if (component === 'specificObjectives' && objectives.length && JSON.stringify(readResearchList(proposed).map(objectiveKey)) !== JSON.stringify(objectives.map(objectiveKey)))
         warnings.push('Changing objectives affects questions, literature, methods, instruments and results. Review these sections after accepting.');

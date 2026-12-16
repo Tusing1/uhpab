@@ -1,8 +1,9 @@
+import { specificQuestionLines } from './researchFormulation';
 import { regionalStyle, previewAdvice } from './regionalWriting';
 import { getDocumentMarkingGuide } from '../data/markingGuide';
 import { strictGuidelineRules, type ResearchDocumentType } from '../data/researchGuidelineRules';
 import { extractResearchCitations } from './researchCitations';
-import { sectionDraftBudget } from './sectionDraftBudgets';
+import { sectionDraftBudget, draftParagraphs } from './sectionDraftBudgets';
 
 // A rubric item may span multiple editor fields. Select only the relevant standards.
 const criteria: Record<string, Record<string, string>> = {
@@ -118,6 +119,9 @@ export function reviewDraft(section: string, component: string, type: ResearchDo
       const range = budget.target.match(/(\d+)-\d+ words/);
       if (component !== 'introduction' && range && words < Number(range[1])) notes.push('Check what may be missing: ' + budget.target + '. Avoid padding.');
     }
+    const paragraphs=draftParagraphs(component);
+    if (paragraphs && component!=='introduction' && lines.length>paragraphs.max && !/<table\b/i.test(body))
+      notes.push('Drafting guide: '+paragraphs.label+'. Combine related points without removing evidence.');
     if (component === 'introduction') notes.push(...previewAdvice(section,body));
     if (component === 'introduction' && lines.length > 1)
       notes.push('Keep the chapter introduction to one short preview paragraph.');
@@ -168,8 +172,16 @@ export function reviewDraft(section: string, component: string, type: ResearchDo
     case 'specificObjectives':
       if (lines.length < 2 || lines.length > 3 || lines.some(line => !/^(?:[-*•]|\d+[.)])?\s*to\s+/i.test(line))) check(0);
       break;
-    case 'researchQuestions':
-      if (lines.length < 2 || lines.length > 3 || lines.some(line => !line.endsWith('?'))) check(0);
+    case 'researchQuestions': {
+      const questions = specificQuestionLines(body);
+      if (questions.length < 2 || questions.length > 3 || questions.some(line => !line.endsWith('?'))) check(0);
+      break;
+    }
+    case 'scope': {
+      const labels = [...body.matchAll(/\b(content|geographical|time) scope\s*:/gi)].map(m=>m[1].toLowerCase());
+      if (labels.length && labels.join(',') !== 'content,geographical,time') notes.push('Check the suggested order: Content scope, Geographical scope, Time scope. Include each boundary once.');
+      if (!/\b(?:19|20)\d{2}\b|\b(?:days?|weeks?|months?|years?|terms?|semesters?)\b/i.test(body)) notes.push('Check that the research period is clear. Do not use the submission date as the study period.');
+    }
       break;
     case 'introduction':
       if (section === 'chapter2' && !cited()) check(0);

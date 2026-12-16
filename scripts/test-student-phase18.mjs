@@ -85,7 +85,7 @@ for (const {id, topic, population, site, planned, total, rows} of cases) {
     },
   };
   const saved = structuredClone(proposal);
-  assert.match(a.draftRules('chapter3', 'studyDesign', 'proposal'), /100 words/);
+  assert.match(a.draftRules('chapter3', 'studyDesign', 'proposal'), /65 words/);
   assert.match(a.draftRules('chapter3', 'studyDesign', 'proposal'), /rationale/);
   assert.deepEqual(a.reviewDraft('chapter1', 'specificObjectives', 'proposal', objectives.join('\n')), []);
   assert.match(a.reviewDraft('chapter3', 'dataCollection', 'proposal', completedMethods).join(), /future tense/);

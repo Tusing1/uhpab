@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
+    "sync:guidelines": "node scripts/sync-guidelines.mjs",
+    "test:guidelines": "node scripts/test-guideline-reconciliation.mjs",
     "build": "node scripts/build-public.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",

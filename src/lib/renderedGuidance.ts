@@ -11,11 +11,18 @@ export function renderedGuidance(type:'proposal'|'report', model:ManuscriptPdfMo
   const starts=new Map<string,number>();
   for(const block of model.blocks) {
     if(block.kind!=='paragraph'||block.region!=='main'||!block.level) continue;
-    const match=block.runs.map(r=>r.text).join('').trim().match(/^CHAPTER\s+(TWO|THREE)\b/i);
+    const title=block.runs.map(r=>r.text).join('').trim();
+    const match=title.match(/^CHAPTER\s+(TWO|THREE)\b/i);
+    if(starts.has('TWO') && !starts.has('THREE') && /^2\.1(?:\s|$)/.test(title)) starts.set('BODY',pdf.pageMap[block.id]);
     if(match) starts.set(match[1].toUpperCase(),pdf.pageMap[block.id]);
   }
   const two=starts.get('TWO'),three=starts.get('THREE');
   if(!two || !three || three<=two) warnings.push('Check Chapter Two manually. Its page range could not be verified.');
   else if(three-two<5) warnings.push('Chapter Two spans '+(three-two)+' of the required 5 pages. Compare more evidence for each objective and explain the local gap.');
+  else {
+    const body=starts.get('BODY');
+    if(!body || body<two || body>=three) warnings.push('Check section 2.1 manually. Its five-page minimum excludes the introduction.');
+    else if(three-body<5) warnings.push('Section 2.1 spans only '+(three-body)+' pages. The literature body needs at least five pages excluding the introduction.');
+  }
   return warnings;
 }

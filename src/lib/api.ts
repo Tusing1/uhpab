@@ -338,7 +338,7 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
   if (cleaned.problems.length) throw new Error(`${title}: ${cleaned.problems[0].message}`);
   const rawContent = cleaned.html;
   const references = manuscriptReferenceLinks(getNestedValue(projectData?.chapters, ['references', 'content']));
-  if (references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references }));
+  if (path[1]==='scope' || references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references }));
   else if (path[0] === 'chapter4' && path[1] === 'objectiveFindings' && projectData?.chapters?._objectiveFindings?.publication) children.push(...chapterManuscriptBlocks(rawContent, placeholderText));
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
 };

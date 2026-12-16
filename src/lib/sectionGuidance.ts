@@ -1,3 +1,4 @@
+import { sectionDraftBudget } from './sectionDraftBudgets';
 import { previews, regionalHint } from './regionalWriting';
 import { getUhpabSectionContract, sectionCitationPolicy, type UhpabWritingContext } from './uhpabWritingEngine';
 
@@ -24,19 +25,19 @@ const tips: Record<string, Record<string, Tip>> = {
     researchQuestions: ['Turn each specific objective into a question in the same order.', 'Does each question keep the same variables, population and setting as its objective?'],
     justification: ['Explain why this study is needed in this setting now.', 'Have you shown what decision the missing evidence could inform?'],
     significance: ['Identify who could use the findings and how they could use them.', 'Have you avoided promising benefits the study cannot guarantee?'],
-    scope: ['Set the boundaries of your topic, study area, population and time period.', 'Do those boundaries agree with the methods in Chapter Three?'],
+    scope: ['Start with Content scope (what and who), then Geographical scope (where), then Time scope (when).', 'Do those boundaries agree with the methods in Chapter Three?'],
   },
   chapter2: {
     introduction: ['Introduce the outcome you are studying, cite relevant evidence and explain how the review follows your objectives.', 'Have you named the outcome and introduced the themes in the same order as your objectives?'],
     body: ['Organise studies by objective. Compare what they found and explain the gap your study addresses.', 'For each objective, where do the studies agree or differ, and what remains unknown in your setting?'],
   },
   chapter3: {
-    introduction: ['Outline the methods covered in this chapter, from study design to data analysis.', 'Does the overview follow the order of your methods sections?'],
+    introduction: ['Summarise the methods in one paragraph, from study design through dissemination.', 'Does the overview follow the order of your methods sections?'],
     studyDesign: ['Name the study design and explain why it fits the research questions.', 'Can the design answer each question without overstating what it proves?'],
     studySetting: ['Describe the study location and the services or features relevant to the research.', 'Which facts explain why this setting fits the study?'],
     studyPopulation: ['Identify the wider population and the people eligible at the study site.', 'Is it clear who counts as one participant?'],
     sampleSize: ['Show the sample size method, source of each input, calculation and final target.', 'Can someone reproduce your calculation, including rounding or any adjustment?'],
-    samplingMethod: ['Describe how participants are selected from the eligible population.', 'Could another researcher follow the same selection steps?'],
+    samplingMethod: ['Explain why the sampling method fits and how participants are selected.', 'Could another researcher follow the same selection steps?'],
     inclusionExclusion: ['Separate the eligibility criteria from reasons to exclude otherwise eligible people.', 'Can the criteria be applied consistently during recruitment?'],
     studyVariables: ['Name the outcome and the factors examined. Describe how each is measured.', 'Does each variable appear in your objectives and data collection tools?'],
     researchInstruments: ['Describe the tools, their sections and the information each collects.', 'Does the appendix contain the matching version of each tool?'],
@@ -49,16 +50,16 @@ const tips: Record<string, Record<string, Tip>> = {
     dissemination: ['State who will receive the findings and how they will be shared.', 'Can each audience receive useful information without identifying participants?'],
   },
   chapter4: {
-    introduction: ['Introduce the findings and their order using only the data you collected.', 'Do the participant totals match the records included in your analysis?'],
-    demographicCharacteristics: ['Describe participants using the recorded characteristics, counts and percentages.', 'Are the denominators clear and missing responses accounted for?'],
-    objectiveFindings: ['Present verified results under each objective. Save explanations for Chapter Five.', 'Do the text, table totals and percentages agree for every objective?'],
+    introduction: ['Give the actual sample size, how results are displayed and the order of objectives.', 'Do the participant totals match the records included in your analysis?'],
+    demographicCharacteristics: ['Combine recorded characteristics, counts and percentages in one table, followed by a brief narrative.', 'Are the denominators clear and missing responses accounted for?'],
+    objectiveFindings: ['Use at most two displays per objective, each followed by a narrative. Save discussion for Chapter Five.', 'Do the text, table totals and percentages agree for every objective?'],
   },
   chapter5: {
-    introduction: ['Outline how you will discuss the findings, conclusions and recommendations.', 'Does the outline follow your actual findings by objective?'],
+    introduction: ['Introduce the discussion, recommendations, conclusions and implications for professional practice, in that order.', 'Does the outline follow your actual findings by objective?'],
     discussionOfFindings: ['Compare your results with studies from Chapter Two and explain possible reasons for differences.', 'Can readers distinguish your results, published evidence and your interpretation?'],
     conclusions: ['Answer each objective using the results you reported in Chapter Four.', 'Are all conclusions supported by the data without adding new results?'],
-    recommendations: ['Connect each recommendation to a finding and identify who can act on it.', 'Is each proposed action practical for the people responsible?'],
-    implicationsToNursingPractice: ['Explain how your findings could inform nursing or midwifery practice in this setting.', 'Have you described the limits of applying the findings elsewhere?'],
+    recommendations: ['For each objective, link a recommendation to a finding and state who should do what, how and when.', 'Is each proposed action practical for the people responsible?'],
+    implicationsToNursingPractice: ['Explain how your findings could inform practice in your health profession and study setting.', 'Have you described the limits of applying the findings elsewhere?'],
   },
   references: {
     content: ['Match each in-text citation to its full reference and check author names, dates and links.', 'Does every cited work have one entry, and is every entry cited?'],
@@ -83,8 +84,10 @@ export function sectionGuidance(context: UhpabWritingContext) {
   const policy = sectionCitationPolicy(sectionKey, componentId);
   const citationPolicy = sectionKey === 'references' || sectionKey === 'chapter4'
     || (sectionKey === 'preliminaryPages' && componentId !== 'definitions') ? 'none' : policy;
+  const budget = sectionDraftBudget(sectionKey,componentId);
   const limits = [
     preview ? 'Typical: '+preview.words+' words ('+preview.chars+' characters)' : contract.maxWords && `Up to ${contract.maxWords} words`,
+    !preview && budget && budget.basis==='drafting guidance' && ('Draft target: up to '+budget.maxCharacters+' characters'),
     contract.maxParagraphs && `${contract.maxParagraphs} paragraph${contract.maxParagraphs === 1 ? '' : 's'} maximum`,
     contract.listItems && ((context.objectiveCount || contract.listItems.min === contract.listItems.max) ? `${context.objectiveCount || contract.listItems.min} aligned items` : `${contract.listItems.min}–${contract.listItems.max} items`),
   ].filter(Boolean);
