@@ -239,8 +239,8 @@ const Settings = () => {
     },
     {
       href: "#ai",
-      label: "Advanced Researcher",
-      detail: "Research engine key",
+      label: "Research keys",
+      detail: "Optional Google AI Studio keys",
       icon: <KeyRound className="h-4 w-4" />,
     },
     {
@@ -302,23 +302,6 @@ const Settings = () => {
         />
 
         {preferenceNotice !== null && <WorkspaceStatusNote tone={preferenceNotice ? 'success' : 'warning'} title={preferenceNotice ? 'Preference saved on this device' : 'Applied for this visit only'} description={preferenceNotice ? 'This browser will keep the new setting.' : 'This browser could not keep the setting. Check it again when you return.'}/>}
-
-        {!hasSavedGeminiApiKey && (
-          <WorkspaceStatusNote
-            tone="warning"
-            icon={<KeyRound className="h-4 w-4" />}
-            title="Add your Advanced Researcher key"
-            description="Older accounts may not have a key saved yet. Add it once here, then topic generation, writing help, and document checks can use it."
-            actions={
-              <Button asChild size="sm" className="gap-2">
-                <a href="#ai">
-                  Add key
-                  <KeyRound className="h-4 w-4" />
-                </a>
-              </Button>
-            }
-          />
-        )}
 
         <nav className="flex flex-wrap gap-2 border-y py-3" aria-label="Settings sections">
           {settingsLinks.map((item) => (
@@ -443,8 +426,10 @@ const Settings = () => {
         <SettingsSection
           id="ai"
           icon={<KeyRound className="h-5 w-5" />}
-          title="Advanced Researcher keys"
-          description="This key powers topic generation, writing help, document checks, and other research support tools."
+          title="Research keys (optional)"
+          description={hasSavedGeminiApiKey
+            ? "Manage your Google AI Studio keys for Advanced Researcher."
+            : "You can use your own Google AI Studio key with Advanced Researcher."}
         >
           <ResearchKeySettings userId={userId} onStatus={setHasSavedGeminiApiKey}/>
         </SettingsSection>
@@ -494,7 +479,7 @@ const Settings = () => {
           description="Check what has been saved in this browser and download a backup for your records."
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <Badge variant="outline" className="w-fit gap-1.5 border-emerald-200 bg-emerald-50 text-emerald-800">
+            <Badge variant="outline" className="w-fit gap-1.5 border-success/25 bg-success-muted text-success">
               <ShieldCheck className="h-3.5 w-3.5" />
               Local device storage
             </Badge>
@@ -597,7 +582,7 @@ const Settings = () => {
             </Button>
           </div>
           <div className="mt-6 flex items-center gap-2 border-t pt-5 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 text-success" />
             The app currently supports English research documents.
           </div>
         </SettingsSection>

@@ -25,7 +25,7 @@ const PricingSection = () => {
     premium: [
       'Guided section writing support',
       'Clear academic paragraph improvement',
-      'Responsible Advanced Researcher writing assistance',
+      'Guided academic writing assistance',
       'Integrated APA 7th citation generation',
       'Detailed formatting checks',
       'Premium templates and examples',
@@ -35,16 +35,9 @@ const PricingSection = () => {
   };
 
   return (
-    <section className="py-16">
-      <div className="container mx-auto max-w-6xl">
-        <div className="mx-auto mb-10 max-w-3xl text-center">
-          <span className="soft-marker bg-amber-100 text-amber-800">Simple plans</span>
-          <h2 className="mt-4 text-3xl font-bold tracking-tight">Start free, upgrade when you need stronger help</h2>
-          <p className="mt-3 text-muted-foreground">
-            Students can begin with the basics, then unlock deeper writing support and document checks when research work gets serious.
-          </p>
-        </div>
-        
+    <section id="plans" className="scroll-mt-16 border-t py-12">
+      <div className="mx-auto max-w-6xl px-4">
+        <h2 className="mb-6 text-center text-3xl font-semibold">Plans and pricing</h2>
         <div className="flex justify-center mb-8">
           <div className="bg-muted/50 p-1 rounded-full flex items-center">
             <div className="flex items-center gap-2 px-3">
@@ -63,7 +56,7 @@ const PricingSection = () => {
         <Tabs defaultValue="individual" className="w-full">
           <TabsList className="grid grid-cols-2 w-full max-w-md mx-auto mb-8">
             <TabsTrigger value="individual">Individual</TabsTrigger>
-            <TabsTrigger value="institution">Educational Institution</TabsTrigger>
+            <TabsTrigger value="institution">Schools</TabsTrigger>
           </TabsList>
           
           <TabsContent value="individual" className="space-y-8">
@@ -75,11 +68,11 @@ const PricingSection = () => {
               >
                 <div className="flex flex-col h-full">
                   <h3 className="text-2xl font-bold mb-2">Free</h3>
-                  <p className="text-3xl font-bold mb-6">UGX 0/mo</p>
+                  <p className="text-2xl font-bold mb-6">UGX 0/mo</p>
                   <div className="space-y-4 mb-8 flex-grow">
                     {features.free.map((feature, index) => (
                       <div key={index} className="flex items-center gap-2">
-                        <Check className="text-green-500 shrink-0" />
+                        <Check className="text-primary shrink-0" />
                         <span>{feature}</span>
                       </div>
                     ))}
@@ -95,12 +88,10 @@ const PricingSection = () => {
                 className="study-card p-6 relative overflow-hidden animate-fade-up [animation-delay:120ms]"
                 glow
               >
-                <div className="absolute -right-16 -top-2 rotate-45 bg-primary text-white px-12 py-1 text-sm">
-                  Popular
-                </div>
+
                 <div className="flex flex-col h-full">
                   <h3 className="text-2xl font-bold mb-2">Premium</h3>
-                  <p className="text-3xl font-bold mb-1">
+                  <p className="text-2xl font-bold mb-1">
                     {billingPeriod === 'monthly'
                       ? studentPremiumPricing.monthly.compact
                       : studentPremiumPricing.annual.compact}
@@ -109,7 +100,7 @@ const PricingSection = () => {
                   <div className="space-y-4 mb-8 flex-grow">
                     {features.premium.map((feature, index) => (
                       <div key={index} className="flex items-center gap-2">
-                        <Check className="text-green-500 shrink-0" />
+                        <Check className="text-primary shrink-0" />
                         <span>{feature}</span>
                       </div>
                     ))}

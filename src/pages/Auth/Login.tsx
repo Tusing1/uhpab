@@ -37,16 +37,16 @@ const Login = () => {
 
   return (
     <AuthShell
-      eyebrow="Secure access"
+      eyebrow="Account access"
       title="Sign in"
-      description="Continue your proposal, report, review history, and school workspace."
+      description="Use your account email to return to your research workspace."
       icon={<LogIn className="h-6 w-6" />}
       footer={
         <div className="space-y-4 text-center">
           <div className="text-sm text-muted-foreground">
-            <span>Do not have an account? </span>
+            <span>New here? </span>
             <Link to="/register" className="font-medium text-primary hover:underline">
-              Sign up
+              Create account
             </Link>
           </div>
           {isDemoAuthEnabled && (
@@ -88,7 +88,7 @@ const Login = () => {
             />
           </div>
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="password">Password</Label>
               <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
                 Forgot password?
@@ -104,7 +104,7 @@ const Login = () => {
               required
             />
           </div>
-          <Button type="submit" className="w-full" disabled={isLoading}>
+          <Button type="submit" className="min-h-11 w-full" disabled={isLoading}>
             {isLoading ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>

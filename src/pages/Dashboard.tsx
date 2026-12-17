@@ -11,10 +11,7 @@ import { useProjects } from '@/contexts/ProjectContext';
 import { listAnalysisRecords, type StoredAnalysisRecord } from '@/lib/documentAnalysisStore';
 import { availableCopies } from '@/lib/sectionRecovery';
 import { savedWritingSection } from '@/lib/projectSectionNavigation';
-import type { Project } from '@/types';
 import { savedMarkingSummary } from '@/lib/markingPresentation';
-
-
 
 const dateLabel = (value: string) => {
   const date = new Date(value);
@@ -23,40 +20,59 @@ const dateLabel = (value: string) => {
   }).format(date);
 };
 
-const Dashboard = () => {
-  const { user } = useAuth();
-  const { projects, isLoading } = useProjects();
-
-  const [checksOpen,setChecksOpen] = useState(false);
-  const copies = useMemo(() => {
-    try { return user?.id ? availableCopies(sessionStorage,user.id) : []; }
-    catch { return []; }
-  }, [user?.id]);
+function SavedChecks({ userId }: { userId: string }) {
   const [checks, setChecks] = useState<StoredAnalysisRecord[]>([]);
   const [checksLoading, setChecksLoading] = useState(true);
   const [checksError, setChecksError] = useState(false);
   const [historyAttempt, setHistoryAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    listAnalysisRecords(userId, 4)
+      .then(records => { if (!cancelled) setChecks(records); })
+      .catch(() => { if (!cancelled) setChecksError(true); })
+      .finally(() => { if (!cancelled) setChecksLoading(false); });
+    return () => { cancelled = true; };
+  }, [userId, historyAttempt]);
+
+  const retry = () => {
+    setChecksLoading(true);
+    setChecksError(false);
+    setHistoryAttempt(value => value + 1);
+  };
+
+  return (
+    checksLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading saved checks...</p> : checksError ? (
+      <div role="alert" className="flex flex-wrap items-center gap-3 border-y py-4 text-sm"><span>Saved checks could not be loaded.</span><Button variant="outline" size="sm" onClick={retry}>Retry</Button></div>
+    ) : checks.length ? (
+      <ul className="divide-y border-y">
+        {checks.map((check) => (
+          <li key={check.id}><Link to="/document-analysis" state={{ documentAnalysisRecordId: check.id }} className="flex items-center gap-3 rounded-sm py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <FileSearch size={19} className="shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-medium">{check.fileName}</h3><p className="mt-1 text-xs text-muted-foreground">{savedMarkingSummary(check.result.rubricScore).primary} - {dateLabel(check.updatedAt)}</p></div>
+            <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
+          </Link></li>
+        ))}
+      </ul>
+    ) : <p className="border-t pt-3 text-sm text-muted-foreground">Completed document checks will appear here.</p>
+  );
+}
+
+const Dashboard = () => {
+  const { user } = useAuth();
+  const { projects, isLoading, loadError, reloadProjects } = useProjects();
+
+  const userId = user?.id;
+  const [checksOpen, setChecksOpen] = useState(false);
+  const copies = useMemo(() => {
+    try { return userId ? availableCopies(sessionStorage, userId) : []; }
+    catch { return []; }
+  }, [userId]);
   const sortedProjects = useMemo(() => [...projects].sort((a, b) =>
     new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()), [projects]);
   const activeProject = sortedProjects.find((project) => projectProgress(project) < 100) || sortedProjects[0];
   const hasTopic = Boolean(user?.researchTopic?.trim());
   const completed = activeProject && projectProgress(activeProject) === 100;
-
-  useEffect(() => {
-    let cancelled = false;
-    setChecks([]);
-    setChecksLoading(true);
-    setChecksError(false);
-    if (!checksOpen || !user?.id) {
-      setChecksLoading(false);
-      return;
-    }
-    listAnalysisRecords(user.id, 4)
-      .then((records) => { if (!cancelled) setChecks(records); })
-      .catch(() => { if (!cancelled) setChecksError(true); })
-      .finally(() => { if (!cancelled) setChecksLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.id, historyAttempt, checksOpen]);
 
   const nextAction = activeProject
     ? { label: completed ? 'Open my project' : 'Continue writing', route: `/projects/${activeProject.id}${completed ? '' : '/edit'}` }
@@ -79,9 +95,9 @@ const Dashboard = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage className="research-dashboard space-y-5 sm:space-y-6">
-        <header className="research-arrive flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold sm:text-3xl">My research</h1>
+      <WorkspacePage className="research-dashboard space-y-4 text-foreground">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold leading-8">Research dashboard</h1>
           <Button variant="ghost" size="sm" asChild className="gap-2">
             <Link to="/getting-started"><HelpCircle size={16} />Start here</Link>
           </Button>
@@ -91,44 +107,50 @@ const Dashboard = () => {
           <ul>{recoveryLinks}</ul>
         </details>}
 
-        <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="research-next-step research-arrive research-arrive-later relative border-y px-4 py-6 sm:px-6 sm:py-7">
+        <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="border-y border-primary/15 bg-secondary/60 p-4 sm:p-5">
           {isLoading ? (
             <div role="status" className="min-h-40 animate-pulse motion-reduce:animate-none">
               <p className="text-sm text-muted-foreground">Loading your research...</p>
             </div>
+          ) : loadError ? (
+            <div role="alert" className="space-y-3">
+              <h2 id="next-step-heading" className="font-semibold">Projects could not be loaded</h2>
+              <p className="break-words text-sm text-muted-foreground">{loadError}</p>
+              <Button variant="outline" onClick={reloadProjects}>Try loading again</Button>
+            </div>
           ) : (
-            <div className={activeProject ? "min-w-0" : "grid gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-[minmax(0,1fr)_190px]"}>
+            <div className={activeProject ? "grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6" : "grid gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-[minmax(0,1fr)_190px]"}>
               <div className="min-w-0">
-                <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase text-teal-800 dark:text-teal-200">
-                  {activeProject ? <PenLine size={15} /> : <Lightbulb size={15} />}
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  {activeProject ? <PenLine size={15} /> : <Lightbulb size={15} className="text-warning" />}
                   {activeProject ? completed ? 'Your latest project' : 'In progress' : 'Your next step'}
                 </p>
                 <h2 id="next-step-heading" className="max-w-3xl break-words text-lg font-semibold leading-snug sm:text-xl">
                   {activeProject ? activeProject.title : hasTopic ? 'Your topic is ready. Start your proposal.' : 'A good research project starts with a topic.'}
                 </h2>
                 {activeProject ? (
-                  <div className="mt-4 max-w-md">
+                  <div className="mt-3 max-w-lg">
                     <div className="mb-2 flex flex-wrap justify-between gap-3 text-xs text-muted-foreground">
-                      <span className="capitalize">{activeProject.type} - Updated {dateLabel(activeProject.updatedAt)}</span>
+                      <span><span className="capitalize">{activeProject.type}</span> · Updated {dateLabel(activeProject.updatedAt)}</span>
                       <span>{projectProgress(activeProject)}% self-reviewed</span>
                     </div>
-                    <Progress value={projectProgress(activeProject)} className="research-progress h-1.5" aria-label="Project progress" />
+                    <Progress value={projectProgress(activeProject)} className="h-1.5 bg-primary/10 shadow-none" aria-label="Project progress" />
                   </div>
                 ) : (
                   <p className="mt-3 max-w-lg break-words text-sm leading-6 text-muted-foreground">
                     {hasTopic ? user?.researchTopic : 'Choose a health issue, who you want to study and where the study will take place.'}
                   </p>
                 )}
-                {resumeLabel && <p className="mt-4 break-words text-sm">Resume at <strong>{resumeLabel}</strong></p>}
+                {resumeLabel && <p className="mt-3 break-words text-sm">Resume at <strong>{resumeLabel}</strong></p>}
                 {!activeProject && <ol aria-label="Research journey" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
                   {['Topic','Proposal','Data collection','Report','Defence'].map((step,i)=>
                     <li key={step} aria-current={i===Number(hasTopic)?'step':undefined}
                       className="text-muted-foreground aria-[current=step]:font-semibold aria-[current=step]:text-primary">{i+1}. {step}</li>)}
                 </ol>}
-                <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <Button asChild className="research-primary min-h-11 gap-2 shadow-sm">
+              </div>
+              <div className={activeProject ? "flex flex-col gap-1.5" : "flex flex-col gap-2 sm:col-start-1 sm:flex-row sm:flex-wrap sm:items-center"}>
+                <Button asChild className="min-h-11 gap-2">
                   <Link to={nextAction.route} state={!activeProject && hasTopic ? { prefillTitle: user?.researchTopic } : undefined}>
-                  {activeProject ? <PenLine size={17} /> : hasTopic ? <Plus size={17} /> : <Lightbulb size={17} />}
                   {nextAction.label}<ArrowRight size={16} /></Link>
                 </Button>
                 {activeProject && !completed && <Button asChild variant="ghost"><Link to={`/projects/${activeProject.id}`}>Project overview</Link></Button>}
@@ -138,67 +160,68 @@ const Dashboard = () => {
                 {!activeProject && !hasTopic && (
                   <Button variant="ghost" size="sm" asChild><Link to="/projects/new?type=proposal">I already have a topic</Link></Button>
                 )}
-                </div>
               </div>
-              {!activeProject && <img src="/research-notebook.webp" alt="" width={1536} height={1024} className="hidden h-auto w-40 justify-self-end object-contain sm:block lg:w-52" decoding="async" />}
+              {!activeProject && <img src="/research-notebook.webp" alt="" width={1536} height={1024} className="hidden h-auto w-40 justify-self-end object-contain sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:block lg:w-48" decoding="async" />}
             </div>
           )}
         </section>
 
-        <section aria-label="Research tasks" className="research-arrive research-arrive-last grid gap-3 sm:grid-cols-2">
-          <Link to="/document-analysis" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><FileSearch size={21} /></span>
-            <div className="min-w-0 flex-1"><h2 className="font-semibold">Check my document</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Upload a draft for practice marking and corrections.</p></div>
-            <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
-          </Link>
-          <Link to="/guidelines" className="research-task group flex min-w-0 items-start gap-3 rounded-lg border bg-card p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><BookOpen size={21} /></span>
-            <div className="min-w-0 flex-1"><h2 className="font-semibold">UHPAB guidelines</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Check section order and formatting.</p></div>
-            <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
-          </Link>
-        </section>
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)] lg:gap-8">
+          <section aria-labelledby="projects-heading" className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 border-b pb-1">
+              <h2 id="projects-heading" className="text-base font-semibold">Recent projects</h2>
+              <Button variant="ghost" size="sm" asChild className="text-primary">
+                <Link to="/projects">All projects<ArrowRight size={15} /></Link>
+              </Button>
+            </div>
+            {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : otherProjects.length ? (
+              <ul className="divide-y">
+                {otherProjects.slice(0, 3).map(project => (
+                  <li key={project.id}>
+                    <Link to={`/projects/${project.id}`} className="group flex items-center gap-3 rounded-sm py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <FileText size={18} className="h-9 w-9 shrink-0 rounded-md bg-secondary p-2 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="line-clamp-2 break-words text-sm font-semibold leading-5 group-hover:text-primary">{project.title}</h3>
+                        <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          <span className="capitalize">{project.type}</span>
+                          <span>{projectProgress(project)}% self-reviewed</span>
+                          <time dateTime={project.updatedAt}>Updated {dateLabel(project.updatedAt)}</time>
+                        </p>
+                      </div>
+                      <ArrowRight size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : !loadError && (
+              <p className="py-3 text-sm text-muted-foreground">{activeProject ? 'Your only project is shown above.' : 'No projects yet.'}</p>
+            )}
+            <Button variant="outline" size="sm" asChild className="mt-2"><Link to="/projects/new"><Plus size={15} />New project</Link></Button>
+          </section>
 
-        <div className="research-arrive research-arrive-last grid min-w-0 gap-8 lg:grid-cols-2 lg:gap-10">
-        <section aria-labelledby="projects-heading" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="projects-heading" className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-teal-600" aria-hidden="true" />{activeProject && otherProjects.length ? 'Other projects' : 'Projects'}</h2>
-            <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects">All projects<ArrowRight size={15} /></Link></Button>
-          </div>
-          {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : otherProjects.length ? (
-            <ul className="divide-y border-y">
-              {otherProjects.slice(0, 3).map((project) => (
-                <li key={project.id}>
-                  <Link to={`/projects/${project.id}`} className="flex min-h-20 items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <FileText size={19} className="shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1"><h3 className="line-clamp-2 break-words text-sm font-medium">{project.title}</h3><p className="mt-1 text-xs capitalize text-muted-foreground">{project.type} - {projectProgress(project)}% self-reviewed - {dateLabel(project.updatedAt)}</p></div>
-                    <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {sortedProjects.length > 0 && <Button variant="outline" size="sm" asChild className="mt-4 gap-2"><Link to="/projects/new"><Plus size={15} />New project</Link></Button>}
-        </section>
-
-        <details onToggle={event=>setChecksOpen(event.currentTarget.open)} className="min-w-0">
-          <summary className="min-h-11 cursor-pointer font-semibold">Saved document checks</summary>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects?view=archive"><Archive size={15} />All saved reviews</Link></Button>
-          </div>
-          {checksLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading saved checks...</p> : checksError ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 border-y py-4 text-sm"><span>Saved checks could not be loaded.</span><Button variant="outline" size="sm" onClick={() => setHistoryAttempt((value) => value + 1)}>Retry</Button></div>
-          ) : checks.length ? (
-            <ul className="divide-y border-y">
-              {checks.map((check) => (
-                <li key={check.id}><Link to="/document-analysis" state={{ documentAnalysisRecordId: check.id }} className="flex min-h-20 items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <FileSearch size={19} className="shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-medium">{check.fileName}</h3><p className="mt-1 text-xs text-muted-foreground">{savedMarkingSummary(check.result.rubricScore).primary} - {dateLabel(check.updatedAt)}</p></div>
-                  <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
-                </Link></li>
-              ))}
-            </ul>
-          ) : <p className="border-t pt-3 text-sm text-muted-foreground">Completed document checks will appear here.</p>}
-        </details>
+          <section aria-labelledby="tools-heading" className="min-w-0">
+            <h2 id="tools-heading" className="flex min-h-11 items-center border-b pb-1 text-base font-semibold">Research tools</h2>
+            {[
+              { to: '/document-analysis', icon: FileSearch, title: 'Check my document', detail: 'Upload a draft for practice marking.' },
+              { to: '/guidelines', icon: BookOpen, title: 'UHPAB guidelines', detail: 'Section order and formatting.' },
+            ].map(({ to, icon: Icon, title, detail }) => (
+              <Link key={to} to={to} className="group flex items-center gap-3 border-b py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Icon size={18} className="h-9 w-9 shrink-0 rounded-md bg-secondary p-2 text-primary" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold group-hover:text-primary">{title}</h3>
+                  <p className="mt-1 text-xs leading-4 text-muted-foreground">{detail}</p>
+                </div>
+                <ArrowRight size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" />
+              </Link>
+            ))}
+            <details onToggle={event=>setChecksOpen(event.currentTarget.open)} className="min-w-0">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold marker:text-primary">Saved document checks</summary>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <Button variant="ghost" size="sm" asChild className="gap-2"><Link to="/projects?view=archive"><Archive size={15} />All saved reviews</Link></Button>
+              </div>
+              {checksOpen && userId && <SavedChecks key={userId} userId={userId} />}
+            </details>
+          </section>
         </div>
       </WorkspacePage>
     </DashboardLayout>

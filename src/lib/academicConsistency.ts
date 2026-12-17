@@ -1,3 +1,4 @@
+import {reportNumbers,reviewedRecordCount} from './reportTransition';
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
 import { inspectManuscript } from './manuscriptCorrection';
 import { objectiveDisplays } from './objectiveDisplays';
@@ -76,12 +77,24 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     if(plan.refs.text && plan.audit.keys.size<20) add('reference-count','Found '+plan.audit.keys.size+' distinct readable reference keys. Check the UHPAB minimum of 20 cited references, including entries the parser may have missed.',true,plan.refs,literature);
   }
   if(type==='report') {
+    const total=reviewedRecordCount(chapters);
+    const abstract=find('preliminaryPages','abstract');
+    if(abstract?.text&&abstract.text.trim().split(/\s+/).length>300)
+      add('abstract-length','The abstract exceeds 300 words. Keep key results for each objective and the practical recommendation.',false,abstract);
+    for(const step of plan.steps.filter(s=>s===abstract||s.section==='chapter4'||s.section==='chapter5')){
+      const wrong=reportNumbers(step.text)[0];
+      if(wrong)add('result-arithmetic','Check '+wrong+': the percentage does not match the stated count and denominator.',false,step);
+      const stated=step.text.match(/\b(?:analysed|analyzed|analysis included|analysis covered)\s+(\d+)\s+(?:artificial |simulated |questionnaire )?records\b/i);
+      if(total&&stated&&Number(stated[1])!==total)
+        add('analysis-count','This section reports '+stated[1]+' records, but the reviewed dataset has '+total+'. Confirm the analysis population or explain the subset.',true,step,find('chapter4','objectiveFindings'));
+    }
     for(const step of plan.steps.filter(s=>/^chapter[123]$/.test(s.section))){
       const planned=plannedPhrases(step.text).find(s=>!/\b(future research|future stud\w+|further research|future survey)\b/i.test(s));
       if(planned) add('proposal-language',step.label+' still contains planned wording: "'+planned.slice(0,110)+'". Describe only what actually happened. Keep genuinely future plans separate.',true,step);
     }
     const findings=find('chapter4','objectiveFindings');
-    if(findings?.text && !find('appendices','similarityReport')?.text)
+    const similarity=find('appendices','similarityReport')?.text;
+    if(findings?.text && (!similarity||/no external similarity report|no similarity percentage is verified/i.test(similarity)))
       add('similarity-evidence','Attach the genuine similarity report for this version before submission.',true,find('appendices','similarityReport'));
     if(Array.isArray(chapters._tableFigureRegister)){
       const {groups,combined}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '));

@@ -17,7 +17,6 @@ type StudentRegistrationProfile = {
   className: string;
   htin: string;
   researchTopic?: string;
-  geminiApiKey?: string;
 };
 
 type DemoUser = User & { password: string };
@@ -354,7 +353,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         schoolId: selectedSchool?.id || profile.schoolId,
         schoolName: selectedSchool?.name || customSchoolName || profile.schoolId,
         schoolLocation: selectedSchool?.location,
-        geminiApiKey: profile.geminiApiKey?.trim() || undefined,
       };
 
       if (supabase) {
@@ -368,21 +366,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!data.user) throw new Error("Account could not be created. Please try again.");
         if (action !== authAction.current) throw new Error('The account changed. Please sign in again.');
         if (!data.session) return { needsEmailConfirmation: true };
-
-        const cleanedGeminiApiKey = profile.geminiApiKey?.trim();
-        if (cleanedGeminiApiKey && getKeyOwner() === data.user.id) {
-          setBrowserGeminiApiKey(cleanedGeminiApiKey);
-        }
-        if (cleanedGeminiApiKey && data.session) {
-          const { error: profileError } = await supabase
-            .from("profiles")
-            .update({ gemini_api_key: cleanedGeminiApiKey })
-            .eq("id", data.user.id);
-
-          if (profileError) {
-            console.warn("Gemini key profile update will rely on the signup trigger:", profileError.message);
-          }
-        }
 
         if (action === authAction.current) await cloudSession.current!.accept(data.user);
         return { needsEmailConfirmation: false };

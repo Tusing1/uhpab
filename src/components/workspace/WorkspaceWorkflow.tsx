@@ -24,7 +24,7 @@ const metricTones: Record<WorkflowTone, string> = {
   info: "border-info/20 bg-info-muted text-info-foreground",
   success: "border-success/20 bg-success-muted text-success-foreground",
   warning: "border-warning/20 bg-warning-muted text-warning-foreground",
-  danger: "border-destructive/20 bg-rose-50 text-rose-900",
+  danger: "border-destructive/20 bg-destructive/5 text-destructive",
 };
 
 const panelTones: Record<WorkflowTone, string> = {
@@ -32,7 +32,7 @@ const panelTones: Record<WorkflowTone, string> = {
   info: "border-info/20 bg-info-muted text-info-foreground",
   success: "border-success/25 bg-success-muted text-success-foreground",
   warning: "border-warning/25 bg-warning-muted text-warning-foreground",
-  danger: "border-destructive/20 bg-rose-50 text-rose-950",
+  danger: "border-destructive/20 bg-destructive/5 text-destructive",
 };
 
 const iconTones: Record<WorkflowTone, string> = {
@@ -103,7 +103,7 @@ const DocumentUploadField = ({
     <Label
       htmlFor={id}
       className={cn(
-        "grid min-h-24 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-md border border-dashed border-foreground/35 bg-card p-4 transition-colors hover:border-primary hover:bg-info-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
+        "grid min-h-24 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-md border border-dashed border-input bg-card p-4 transition-colors hover:border-primary hover:bg-secondary peer-aria-[invalid=true]:border-destructive peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
         disabled && "pointer-events-none opacity-50"
       )}
     >
@@ -134,7 +134,7 @@ const WorkspaceTextField = React.forwardRef<HTMLTextAreaElement, WorkspaceTextFi
         ref={ref}
         id={id}
         aria-describedby={[describedBy, description && `${id}-help`].filter(Boolean).join(" ") || undefined}
-        className={cn("min-h-72 resize-y border-foreground/35 bg-card text-base leading-7 focus-visible:border-primary", className)}
+        className={cn("min-h-72 resize-y border-input bg-card text-base leading-7 focus-visible:border-primary", className)}
       />
       {description && <p id={`${id}-help`} className="text-sm leading-5 text-muted-foreground">{description}</p>}
     </div>
@@ -154,7 +154,7 @@ const WorkspaceInputField = React.forwardRef<HTMLInputElement, WorkspaceInputFie
       <Label htmlFor={id}>{label}</Label>
       <Input {...props} ref={ref} id={id}
         aria-describedby={[describedBy, description && `${id}-help`].filter(Boolean).join(" ") || undefined}
-        className={cn("min-h-11 border-foreground/35 bg-card text-base focus-visible:border-primary read-only:bg-muted/30", className)}/>
+        className={cn("min-h-11 border-input bg-card text-base focus-visible:border-primary read-only:bg-muted/30", className)}/>
       {description && <p id={`${id}-help`} className="text-sm leading-5 text-muted-foreground">{description}</p>}
     </div>
   )
@@ -200,7 +200,7 @@ const WorkspaceEmptyState = React.forwardRef<HTMLDivElement, WorkspaceEmptyState
         </div>
       )}
       <p className="mt-4 font-semibold">{title}</p>
-      {description && <div className="mx-auto mt-2 max-w-xl text-sm leading-6 opacity-80">{description}</div>}
+      {description && <div className="mx-auto mt-2 max-w-xl text-sm leading-6">{description}</div>}
       {actions && <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row sm:flex-wrap">{actions}</div>}
     </div>
   )
@@ -233,7 +233,7 @@ const WorkspaceStatusNote = React.forwardRef<HTMLDivElement, WorkspaceStatusNote
           )}
           <div className="min-w-0">
             <p className="font-semibold">{title}</p>
-            {description && <div className="mt-1 text-sm leading-6 opacity-80">{description}</div>}
+            {description && <div className="mt-1 text-sm leading-6">{description}</div>}
           </div>
         </div>
         {actions && <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">{actions}</div>}

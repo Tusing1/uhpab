@@ -5,23 +5,23 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex min-w-0 items-center justify-center gap-2 whitespace-normal rounded-md text-sm font-medium leading-5 ring-offset-background transition-[background-color,border-color,color,box-shadow] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex min-w-0 items-center justify-center gap-2 whitespace-normal [overflow-wrap:anywhere] rounded-md text-sm font-semibold leading-5 ring-offset-background transition-[background-color,border-color,color,box-shadow] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground hover:bg-destructive hover:brightness-90",
         outline:
-          "border border-input bg-card hover:bg-muted hover:text-foreground",
+          "border border-input bg-card text-card-foreground hover:border-primary hover:bg-secondary hover:text-secondary-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-muted hover:text-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "min-h-11 h-auto px-4 py-2",
-        sm: "min-h-11 h-auto px-3 py-2 sm:min-h-10",
+        sm: "min-h-11 h-auto px-3 py-2 sm:min-h-9 sm:py-1.5",
         lg: "min-h-12 h-auto px-6 py-3 sm:px-8",
         icon: "h-11 w-11 shrink-0 p-0",
       },

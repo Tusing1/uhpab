@@ -28,6 +28,7 @@ import { observeCssHeight } from '@/lib/measuredCssHeight';
 import { WorkspacePage } from '@/components/workspace/WorkspacePage';
 import { WorkspaceActionDock, WorkspaceEmptyState, WorkspaceInputField, WorkspaceTextField } from '@/components/workspace/WorkspaceWorkflow';
 import { ProjectWorkspaceNav } from '@/components/projects/ProjectWorkspaceNav';
+import '@/components/projects/project-writing.css';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -1345,7 +1346,7 @@ const ProjectEdit = () => {
   const renderSectionCard = (section: string, components: any[]) => {
     const expanded = roadmapSection === section && roadmapOpen;
     const completed = components.filter(comp => isComponentDone(section, comp.id)).length;
-    return <section key={section} className="border-b py-2">
+    return <section key={section} className="border-b py-1">
       <button type="button" className="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left" aria-expanded={expanded} aria-controls={`roadmap-${section}`}
         disabled={isSaving || isGenerating}
         onClick={() => {
@@ -1358,9 +1359,9 @@ const ProjectEdit = () => {
       </button>
       {expanded && <div id={`roadmap-${section}`} className="space-y-1 pb-3">
         {components.map(comp => <Button key={comp.id} variant={selectedSection === section && selectedComponent === comp.id ? 'secondary' : 'ghost'} aria-current={selectedSection === section && selectedComponent === comp.id ? 'step' : undefined}
-          className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left text-xs"
+          className="h-auto min-h-11 w-full justify-start whitespace-normal border-l-2 border-transparent px-3 py-2 text-left text-sm aria-[current=step]:border-primary aria-[current=step]:bg-primary/10 aria-[current=step]:text-primary"
           disabled={planBusy} onClick={() => selectComponent(section, comp.id)}>
-          <span><span className="block">{comp.label}</span><span className="block text-[11px] text-muted-foreground">{getComponentStatus(section, comp.id)}</span></span>
+          <span><span className="block">{comp.label}</span><span className="block text-xs font-normal text-muted-foreground">{getComponentStatus(section, comp.id)}</span></span>
         </Button>)}
       </div>}
     </section>;
@@ -1986,12 +1987,12 @@ const ProjectEdit = () => {
               setFormData(next);setReviewed(sectionReviewed(next,selectedSection,selectedComponent));
             }finally{saveLock.current=false;setIsSaving(false)}
           }}/>}
-        <header className="min-w-0">
+        <header className="writing-controls min-w-0">
           <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
           <details ref={titleTools} className="min-w-0">
-            <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-ring">
               <span className="min-w-0 flex-1 truncate font-medium" title={formData.title}>{formData.title || 'Untitled project'}</span>
-              <span className="flex shrink-0 items-center gap-1.5 text-primary"><Pencil size={14} aria-hidden="true" />Title &amp; export</span>
+              <span className="flex shrink-0 items-center gap-1.5 font-medium text-primary"><Pencil size={14} aria-hidden="true" />Title &amp; export<ChevronDown size={16} aria-hidden="true" className="[[open]>summary_&]:rotate-180" /></span>
             </summary>
             <div className="space-y-3 rounded-lg border bg-card p-3">
               <WorkspaceTextField
@@ -2496,7 +2497,7 @@ const ProjectEdit = () => {
                         <Button variant="outline" onClick={handleApplyResultPaste}>Apply rows</Button>
                       </div>
                     </div>
-                    <div className="mb-2 grid grid-cols-[1fr_120px_90px_40px] gap-2 text-xs font-medium text-muted-foreground">
+                    <div className="mb-2 hidden grid-cols-[minmax(0,1fr)_120px_90px_44px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
                       <span>Category</span>
                       <span>Frequency</span>
                       <span>%</span>
@@ -2506,13 +2507,19 @@ const ProjectEdit = () => {
                       {resultDraft.rows.map((row, index) => {
                         const calculated = resultRows.find((item) => item.label === row.label.trim());
                         return (
-                          <div key={index} className="grid grid-cols-[1fr_120px_90px_40px] gap-2">
-                            <Input value={row.label} onChange={(event) => updateResultRow(index, 'label', event.target.value)} placeholder="Yes" />
-                            <Input value={row.frequency} onChange={(event) => updateResultRow(index, 'frequency', event.target.value.replace(/[^\d.]/g, ''))} placeholder="24" />
-                            <div className="flex items-center rounded-md border bg-white px-2 text-sm">
+                          <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-end gap-2 border-b pb-2 sm:grid-cols-[minmax(0,1fr)_120px_90px_44px] sm:border-0 sm:pb-0">
+                            <label className="col-span-full min-w-0 text-xs sm:col-auto">
+                              <span className="sm:sr-only">Category</span>
+                              <Input className="min-h-11" value={row.label} onChange={(event) => updateResultRow(index, 'label', event.target.value)} placeholder="Yes" />
+                            </label>
+                            <label className="min-w-0 text-xs">
+                              <span className="sm:sr-only">Frequency</span>
+                              <Input className="min-h-11" inputMode="decimal" value={row.frequency} onChange={(event) => updateResultRow(index, 'frequency', event.target.value.replace(/[^\d.]/g, ''))} placeholder="24" />
+                            </label>
+                            <div className="flex min-h-11 items-center rounded-md border bg-card px-2 text-sm">
                               {calculated ? `${calculated.percentage}%` : '-'}
                             </div>
-                            <Button size="icon" variant="ghost" onClick={() => removeResultRow(index)} disabled={resultDraft.rows.length <= 2}>
+                            <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={`Remove category ${index + 1}`} onClick={() => removeResultRow(index)} disabled={resultDraft.rows.length <= 2}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
@@ -2670,19 +2677,28 @@ const ProjectEdit = () => {
           </div>
         </div>
 
-        <div ref={writingShellRef} className={cn("project-writing-shell mx-auto w-full max-w-5xl space-y-4", sourcesView && "hidden")}>
-          <div ref={sectionBarRef} className="sticky z-30 flex items-center justify-between gap-2 border-y bg-background px-1 py-1 sm:gap-3 sm:px-3 sm:py-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
+        <div ref={writingShellRef} className={cn("project-writing-shell writing-controls mx-auto w-full max-w-5xl space-y-3", sourcesView && "hidden")}>
+          <div ref={sectionBarRef} className="sticky z-30 flex items-center gap-1 border-y bg-card py-1.5 sm:gap-3 sm:px-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
             <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate font-semibold" title={currentStep?.label}>{getSectionLabel(selectedSection)}</p>
-              <p className="text-xs text-muted-foreground">Step {currentStepIndex + 1} of {workflowSteps.length} · {plan.drafted + plan.reviewed} filled · {plan.reviewed} reviewed</p>
+              <p className="truncate font-semibold" title={currentStep?.label}>{currentStep?.label || getSectionLabel(selectedSection)}</p>
+              <p className="flex gap-2 text-xs text-muted-foreground">
+                <span className="shrink-0 font-medium tabular-nums text-primary">Step {currentStepIndex + 1} of {workflowSteps.length}</span>
+                <span className="hidden truncate sm:block">{getSectionLabel(selectedSection)} · {plan.drafted + plan.reviewed} filled · {plan.reviewed} reviewed</span>
+              </p>
             </div>
-            <Button ref={roadmapTriggerRef} variant="outline" className="min-h-11 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
+            <Button ref={roadmapTriggerRef} variant="outline" aria-haspopup="dialog" aria-expanded={roadmapVisible} className="min-h-11 shrink-0 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
               onClick={() => { setRoadmapSection(selectedSection); setRoadmapOpen(true); setRoadmapVisible(true); }}>
               <ListChecks className="h-4 w-4" aria-hidden="true" />Roadmap
             </Button>
+            <Button type="button" className="min-h-11 min-w-11 shrink-0 gap-2 px-2 sm:px-4" aria-label="Export PDF or Word" title="Export PDF or Word" onClick={focusManuscriptDownloads}>
+              <Download size={16} aria-hidden="true" /><span className="hidden sm:inline">Export</span>
+            </Button>
+            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-muted">
+              <div className="h-full bg-primary" style={{width: ((currentStepIndex + 1) / Math.max(workflowSteps.length, 1)) * 100 + '%'}} />
+            </div>
           </div>
           <Sheet open={roadmapVisible} onOpenChange={open=>{setRoadmapVisible(open); if(!open)setSectionSearch('');}}>
-            <SheetContent className="flex h-[100dvh] w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
+            <SheetContent className="writing-controls flex h-[100dvh] w-full flex-col gap-3 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
               event.preventDefault();
               if (focusFilesAfterClose.current) {
                 focusFilesAfterClose.current = false;
@@ -2703,7 +2719,7 @@ const ProjectEdit = () => {
             }}>
               <SheetHeader className="shrink-0 pr-6 text-left">
                 <SheetTitle>Research roadmap</SheetTitle>
-                <SheetDescription>{pendingChanges ? 'Save your edits to update the checks.' : 'Choose a section or check your draft before submission.'}</SheetDescription>
+                <SheetDescription>{pendingChanges ? 'Save your edits to update the checks.' : `${plan.drafted + plan.reviewed} filled · ${plan.reviewed} reviewed`}</SheetDescription>
               </SheetHeader>
               <input type="search" aria-label="Find a research section" placeholder="Find a section, e.g. sample size"
                 className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:ring-2 focus-visible:ring-ring"
@@ -2712,12 +2728,19 @@ const ProjectEdit = () => {
                 {searchWords.length ? <>
                   <p role="status" className="py-2 text-sm text-muted-foreground">{matchingSteps.length ? matchingSteps.length+' matching sections' : 'No matching section. Try a shorter phrase.'}</p>
                   {matchingSteps.map(step=><button key={step.section+'.'+step.component} type="button" disabled={planBusy}
-                    className="block min-h-12 w-full border-b py-3 text-left text-sm hover:bg-muted"
+                    aria-current={selectedSection === step.section && selectedComponent === step.component ? 'step' : undefined}
+                    className="block min-h-12 w-full border-b px-2 py-3 text-left text-sm hover:bg-muted aria-[current=step]:bg-primary/10 aria-[current=step]:text-primary"
                     onClick={()=>void selectComponent(step.section,step.component).then(ok=>{if(ok)setSectionSearch('');})}>
                     <span className="block font-medium">{step.label}</span>
                     <span className="text-xs text-muted-foreground">{step.sectionLabel} · {getComponentStatus(step.section,step.component)}</span>
                   </button>)}
                 </> : <>
+                <nav aria-label="Manuscript sections">
+                  {getWorkflowOrder(projectData?.type || 'proposal')
+                    .filter(section => structure[section as keyof typeof structure])
+                    .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}
+                </nav>
+                <h3 className="mb-2 mt-5 font-semibold">Draft review</h3>
                 <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
                 {!pendingChanges && !pendingEvidence && !isEditing &&
                   <ResearchCompanion chapters={formData.chapters} plan={plan} report={projectData.type==='report'} open={openPlanStep} disabled={planBusy}/>}
@@ -2729,9 +2752,6 @@ const ProjectEdit = () => {
                     defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}
                     editTitle={() => { focusTitleAfterClose.current = true; setRoadmapVisible(false); }}/>
                 </div>
-                {getWorkflowOrder(projectData?.type || 'proposal')
-                  .filter(section => structure[section as keyof typeof structure])
-                  .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}
                 </>}
               </div>
             </SheetContent>

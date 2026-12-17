@@ -1,0 +1,29 @@
+/* Keep the navigation palette local to the chrome, including portalled menus. */
+:where(.workspace-chrome):not(:where(.dark, .dark *)) {
+  --card: 48 33% 99%;
+  --popover: var(--card);
+  --foreground: 204 29% 15%;
+  --popover-foreground: var(--foreground);
+  --primary: 174.95 85.59% 21.76%;
+  --primary-foreground: 0 0% 100%;
+  --ring: var(--primary);
+  --muted: 174 20% 95%;
+  --muted-foreground: 202 14% 37%;
+  --accent: var(--muted);
+  --accent-foreground: var(--primary);
+  --border: 200 16% 87%;
+}
+
+:where(.workspace-link) {
+  @apply flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none;
+}
+
+.workspace-link[aria-current="page"] {
+  @apply bg-primary font-semibold text-primary-foreground focus-visible:ring-primary-foreground;
+}
+
+@media (min-width: 1024px) {
+  .workspace-link {
+    @apply min-h-9;
+  }
+}

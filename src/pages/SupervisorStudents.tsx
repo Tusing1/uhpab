@@ -90,13 +90,13 @@ const SupervisorStudents = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide">
+      <WorkspacePage width="wide" className="[overflow-wrap:anywhere]">
         <WorkspacePageHeader
-          eyebrow="Assigned students"
-          tone="info"
+          eyebrow={workspace.schoolName}
+          tone="neutral"
           icon={<Users size={14} />}
           title="Assigned students"
-          description="Submitted work, supervisor marks and open comments."
+          description="Latest submissions, saved marks and open comments."
           actions={
             <>
               <Button className="gap-2" onClick={() => navigate("/supervisor-dashboard")}>
@@ -111,26 +111,28 @@ const SupervisorStudents = () => {
           }
         />
 
-        <section className="mt-6 min-w-0 border-t py-6">
+        <section className="min-w-0 py-5">
           <WorkspaceSectionHeader
-            title="Students assigned to me"
-            description={`${visibleStudents.length} of ${assignedStudents.length} assigned candidates visible.`}
+            title={pendingOnly ? "Awaiting supervisor review" : "Student register"}
+            description={`${visibleStudents.length} of ${assignedStudents.length} assigned students`}
             icon={<ClipboardCheck size={18} />}
           />
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_200px_200px]">
+          <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_210px_190px]">
+            <div className="min-w-0 sm:col-span-2 lg:col-span-1">
               <WorkspaceInputField id="supervisor-student-search" label="Search assigned students"
                 value={query}
                 onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-                placeholder="Search student, HTIN, cohort, topic, stage"
+                placeholder="Name, HTIN, cohort, topic or stage"
               />
+            </div>
             <div className="grid gap-2"><Label htmlFor="supervisor-review-filter">Review queue</Label>
               <Select value={pendingOnly ? 'pending' : 'all'} onValueChange={value => { const next = new URLSearchParams(searchParams); if (value === 'pending') next.set('review', 'pending'); else next.delete('review'); setSearchParams(next); setPage(1); }}>
-                <SelectTrigger id="supervisor-review-filter" className="min-h-11 border-foreground/35"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All assigned students</SelectItem><SelectItem value="pending">Awaiting review</SelectItem></SelectContent>
+                <SelectTrigger id="supervisor-review-filter" className="min-h-11 border-input"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All assigned students</SelectItem><SelectItem value="pending">Awaiting review</SelectItem></SelectContent>
               </Select>
             </div>
             <div className="grid gap-2"><Label htmlFor="supervisor-status-filter">Student status</Label>
             <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value as "all" | SchoolStudentStatus); setPage(1); }}>
-              <SelectTrigger id="supervisor-status-filter" className="min-h-11 border-foreground/35">
+              <SelectTrigger id="supervisor-status-filter" className="min-h-11 border-input">
                 <SelectValue placeholder="Filter status" />
               </SelectTrigger>
               <SelectContent>

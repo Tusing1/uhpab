@@ -37,7 +37,6 @@ const studentSteps = [
     icon: Lightbulb,
     href: "/research-topic-generator",
     action: "Get title help",
-    color: "bg-amber-50 text-amber-700 border-amber-200",
   },
   {
     title: "Create your proposal",
@@ -45,7 +44,6 @@ const studentSteps = [
     icon: FileText,
     href: "/projects/new?type=proposal",
     action: "Create proposal",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
   },
   {
     title: "Prepare for proposal defence",
@@ -53,7 +51,6 @@ const studentSteps = [
     icon: Presentation,
     href: "/defence-slides",
     action: "Prepare slides",
-    color: "bg-teal-50 text-teal-700 border-teal-200",
   },
   {
     title: "Start the full report",
@@ -61,7 +58,6 @@ const studentSteps = [
     icon: BookOpen,
     href: "/projects/new?type=report",
     action: "Create report",
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   {
     title: "Follow each UHPAB section",
@@ -69,7 +65,6 @@ const studentSteps = [
     icon: BookOpen,
     href: "/guidelines",
     action: "Open guide",
-    color: "bg-teal-50 text-teal-700 border-teal-200",
   },
   {
     title: "Check your document",
@@ -77,7 +72,6 @@ const studentSteps = [
     icon: SearchCheck,
     href: "/document-analysis",
     action: "Check document",
-    color: "bg-sky-50 text-sky-700 border-sky-200",
   },
   {
     title: "Improve the wording",
@@ -85,7 +79,6 @@ const studentSteps = [
     icon: MessageSquareText,
     href: "/content-improvement",
     action: "Improve writing",
-    color: "bg-violet-50 text-violet-700 border-violet-200",
   },
   {
     title: "Review and submit",
@@ -93,7 +86,6 @@ const studentSteps = [
     icon: FileCheck,
     href: "/projects",
     action: "Open my work",
-    color: "bg-rose-50 text-rose-700 border-rose-200",
   },
 ];
 
@@ -104,7 +96,6 @@ const schoolSteps = [
     icon: GraduationCap,
     href: "/school-dashboard",
     action: "Open workspace",
-    color: "bg-teal-50 text-teal-700 border-teal-200",
   },
   {
     title: "Create cohorts and invite codes",
@@ -112,7 +103,6 @@ const schoolSteps = [
     icon: Users,
     href: "/school-dashboard#create-cohort",
     action: "Create cohort",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
   },
   {
     title: "Register candidates",
@@ -120,7 +110,6 @@ const schoolSteps = [
     icon: UserPlus,
     href: "/school-dashboard#candidate-registration",
     action: "Register candidates",
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   {
     title: "Check the candidate register",
@@ -128,7 +117,6 @@ const schoolSteps = [
     icon: ClipboardCheck,
     href: "/school-dashboard#candidate-register",
     action: "Open register",
-    color: "bg-sky-50 text-sky-700 border-sky-200",
   },
   {
     title: "Assign supervisors and tasks",
@@ -136,7 +124,6 @@ const schoolSteps = [
     icon: CalendarClock,
     href: "/school-dashboard#supervisor-workload",
     action: "Review workload",
-    color: "bg-violet-50 text-violet-700 border-violet-200",
   },
   {
     title: "Track submissions and exports",
@@ -144,7 +131,6 @@ const schoolSteps = [
     icon: Download,
     href: "/school-dashboard#assignments-submissions",
     action: "Track submissions",
-    color: "bg-rose-50 text-rose-700 border-rose-200",
   },
 ];
 
@@ -155,7 +141,6 @@ const supervisorSteps = [
     icon: UserCheck,
     href: "/supervisor-dashboard",
     action: "Open review desk",
-    color: "bg-teal-50 text-teal-700 border-teal-200",
   },
   {
     title: "Check assigned students",
@@ -163,7 +148,6 @@ const supervisorSteps = [
     icon: Users,
     href: "/supervisor-students",
     action: "Open students",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
   },
   {
     title: "Review latest submissions",
@@ -171,7 +155,6 @@ const supervisorSteps = [
     icon: FileCheck,
     href: "/supervisor-students?review=pending",
     action: "Review queue",
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   {
     title: "Add correction comments",
@@ -179,7 +162,6 @@ const supervisorSteps = [
     icon: MessageSquareText,
     href: "/supervisor-students",
     action: "Comment on work",
-    color: "bg-sky-50 text-sky-700 border-sky-200",
   },
   {
     title: "Mark and decide",
@@ -187,7 +169,6 @@ const supervisorSteps = [
     icon: ClipboardCheck,
     href: "/supervisor-students",
     action: "Open review form",
-    color: "bg-violet-50 text-violet-700 border-violet-200",
   },
   {
     title: "Export supervisor register",
@@ -195,7 +176,6 @@ const supervisorSteps = [
     icon: Download,
     href: "/supervisor-dashboard",
     action: "Export records",
-    color: "bg-rose-50 text-rose-700 border-rose-200",
   },
 ];
 
@@ -235,7 +215,7 @@ const roadmapDescription = (schoolAdmin: boolean, schoolSupervisor: boolean) => 
   if (schoolSupervisor) {
     return "A practical path for tracking assigned students, reviewing submissions, adding comments, and sending ready work back to the school office.";
   }
-  return "A simple path from first title to final review. Each roadmap stop opens the tool that helps with that step.";
+  return "Choose a title, prepare your proposal and review your final report.";
 };
 
 const GettingStarted = () => {
@@ -261,41 +241,34 @@ const GettingStarted = () => {
           description={roadmapDescription(schoolAdmin, schoolSupervisor)}
         />
 
-        <section className="mt-8">
+        <section className="mt-5">
           <WorkspaceSectionHeader
-            title="Roadmap"
-            description={
-              schoolAdmin
-                ? "Open any step to continue in the school workspace."
-                : schoolSupervisor
-                  ? "Open any step to continue in the supervisor workspace."
-                  : "Open any step to continue with the matching tool."
-            }
+            title="Research steps"
             actions={<WorkspaceCountBadge count={roadmapSteps.length} label="steps" />}
           />
 
-          <div className="grid auto-rows-fr gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {roadmapSteps.map((step, index) => {
               const Icon = step.icon;
               return (
                 <Link
                   key={step.title}
                   to={step.href}
-                  className="group flex min-h-[16.5rem] min-w-0 flex-col rounded-lg border bg-card p-4 shadow-sm transition-colors duration-200 motion-reduce:transition-none hover:border-primary/40 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  className="group flex min-w-0 flex-col rounded-lg border bg-card p-4 shadow-sm transition-colors duration-200 motion-reduce:transition-none hover:border-primary/40 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
-                  <div className="mb-4 flex items-start justify-between gap-3">
-                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border ${step.color}`}>
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
                       <Icon size={20} />
                     </div>
-                    <span className="rounded-md border bg-muted/35 px-2 py-1 text-xs font-semibold uppercase text-muted-foreground">
+                    <span className="text-xs font-medium tabular-nums text-muted-foreground">
                       Step {index + 1}
                     </span>
                   </div>
                   <h3 className="text-base font-semibold leading-6">{step.title}</h3>
-                  <p className="mt-2 flex-1 text-sm leading-6 text-muted-foreground">{step.text}</p>
-                  <span className="mt-5 flex items-center justify-between gap-3 border-t pt-4 text-sm font-medium text-primary">
+                  <p className="mt-1 flex-1 text-sm leading-5 text-muted-foreground">{step.text}</p>
+                  <span className="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-sm font-medium text-primary">
                     <span>{step.action}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
+                    <ArrowRight className="h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
                   </span>
                 </Link>
               );
@@ -311,7 +284,7 @@ const GettingStarted = () => {
             <CardContent className="space-y-3">
               {quickTips.map((tip) => (
                 <div key={tip} className="flex gap-3 text-sm">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <span>{tip}</span>
                 </div>
               ))}
@@ -326,20 +299,20 @@ const GettingStarted = () => {
                     <Sparkles size={18} />
                     <span className="text-sm font-semibold">Premium support</span>
                   </div>
-                  <h2 className="text-xl font-semibold">Need more powerful help?</h2>
+                  <h2 className="text-xl font-semibold">Writing and document review</h2>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    Premium gives Advanced Researcher help for section writing, document checks, clearer wording, and downloadable review reports.
+                    Use Advanced Researcher to revise sections, check your document and download feedback.
                   </p>
                   <Button className="mt-4 gap-2" onClick={() => navigate("/premium")}>
                     See premium tools
                     <ArrowRight size={16} />
                   </Button>
                 </div>
-                <div className="bg-slate-900 p-6 text-white">
-                  <p className="text-sm text-white/70">Student plan</p>
-                  <p className="mt-2 text-3xl font-bold">{studentPremiumPricing.monthly.amount}</p>
-                  <p className="text-sm text-white/70">per month, cancel anytime</p>
-                  <div className="mt-5 space-y-2 text-sm text-white/85">
+                <div className="bg-muted/50 p-6 text-foreground">
+                  <p className="text-sm text-muted-foreground">Student plan</p>
+                  <p className="mt-2 text-xl font-semibold text-primary">{studentPremiumPricing.monthly.amount}</p>
+                  <p className="text-sm text-muted-foreground">per month, cancel anytime</p>
+                  <div className="mt-5 space-y-2 text-sm text-foreground">
                     <p>Section-by-section writing help</p>
                     <p>Detailed document review</p>
                     <p>Exportable feedback reports</p>

@@ -5,7 +5,7 @@ export type WorkspaceNavGroup = { label: string; items: WorkspaceNavItem[] };
 export type WorkspaceCrumb = { label: string; to?: string };
 
 const homes: Record<WorkspaceRole, WorkspaceNavItem> = {
-  researcher: { to: '/dashboard', label: 'My research', icon: 'home' },
+  researcher: { to: '/dashboard', label: 'Dashboard', icon: 'home' },
   'school-student': { to: '/student-workspace', label: 'Student workspace', icon: 'document' },
   'school-supervisor': { to: '/supervisor-dashboard', label: 'Supervisor workspace', icon: 'supervisor' },
   'school-admin': { to: '/school-dashboard', label: 'School workspace', icon: 'school' },
@@ -44,7 +44,7 @@ export function workspaceNavigation(role: WorkspaceRole) {
 }
 
 const labels: Record<string, string> = {
-  '/dashboard': 'My research', '/student-workspace': 'Student workspace',
+  '/dashboard': 'Dashboard', '/student-workspace': 'Student workspace',
   '/school-dashboard': 'School workspace', '/supervisor-dashboard': 'Supervisor workspace',
   '/supervisor-students': 'Assigned students', '/projects': 'My research work',
   '/getting-started': 'Start here', '/review-history': 'Review archive',

@@ -1,3 +1,4 @@
+import MethodReview from './MethodReview';
 import {useState} from 'react';
 import {BookOpenCheck, ChevronDown} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -11,13 +12,14 @@ type Draft=ReturnType<typeof assembleReport>;
 type Props={title:string;chapters:Record<string,any>;disabled:boolean;save:(draft:Draft)=>Promise<void>};
 export default function FullReport(props:Props){
   const [open,toggle]=useState(false);
-  return <details className="border-y text-sm" onToggle={e=>{if(e.currentTarget.open)toggle(true)}}>
+  return <details className="group/report rounded-lg border bg-card px-4 text-sm" onToggle={e=>{if(e.currentTarget.open)toggle(true)}}>
     <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-primary"><BookOpenCheck size={18}/>Draft full report<ChevronDown className="ml-auto" size={16}/></summary>
-    {open&&<Builder {...props}/>}
+    {open&&<><MethodReview {...props}/><Builder {...props}/></>}
   </details>
 }
 function Builder({title,chapters,disabled,save}:Props){
   const [mode,setMode]=useState(/simulated data/i.test(title)?'simulation':'');
+  const [methods,setMethods]=useState('');
   const [selected,choose]=useState<string[]>([]);
   const [approved,confirm]=useState('');
   const [preview,setPreview]=useState<{draft:Draft;basis:string;provider:string}|null>(null);
@@ -26,11 +28,12 @@ function Builder({title,chapters,disabled,save}:Props){
   const [message,status]=useState('');
   const missing=reportPrerequisites(chapters);
   const sources=comparisonChoices(chapters), objectives=reviewObjectives(chapters);
-  const basis=JSON.stringify([title,chapters,mode,selected]);
-  const ready=!!mode&&objectives.every((_,i)=>sources.some(x=>x.sentence===selected[i]));
+  const basis=JSON.stringify([title,chapters,mode,selected,methods]);
+  const needsMethods=mode==='actual'&&!paragraphs(chapters.preliminaryPages?.abstract).length;
+  const ready=!!mode&&(!needsMethods||methods.trim().length>=15)&&objectives.every((_,i)=>sources.some(x=>x.sentence===selected[i]));
   function validate(input:NonNullable<typeof edit>){
     try{
-      const draft=assembleReport(title,chapters,mode==='simulation',selected,JSON.stringify(input.text));
+      const draft=assembleReport(title,chapters,mode==='simulation',selected,JSON.stringify(input.text),methods);
       setPreview({...input,draft});
       status(draft.changes.length?'':'All sections already contain text.');
     }catch(e){status((e instanceof Error?e.message:'Review the wording.')+' Nothing saved.')}
@@ -45,7 +48,7 @@ function Builder({title,chapters,disabled,save}:Props){
     }catch(e){status((e instanceof Error?e.message:'Draft failed.')+' Nothing saved.')}
     finally{setBusy(false)}
   }
-  return <section className="min-w-0 space-y-3 pb-4 [overflow-wrap:anywhere]">
+  return <section className="min-w-0 space-y-3 py-4 [overflow-wrap:anywhere]">
     <p>Fill empty sections only. Existing chapters, results, references and appendices stay in place. Check the methods against what actually happened before submission.</p>
     {missing.length?<p className="text-amber-900">Complete first: {missing.join(', ').replace(/([a-z])([A-Z])/g,'$1 $2')}</p>:!needsReportWriting(chapters)?
       <p role="status">The abstract and Chapter Five are filled. Review the saved sections, then open Title &amp; export for Word or PDF.</p>:<>
@@ -56,6 +59,11 @@ function Builder({title,chapters,disabled,save}:Props){
             {!/simulated data/i.test(title)&&<option value="actual">Collected responses</option>}
           </select>
         </label>
+        {needsMethods&&<label className="block">Verified methods for the abstract
+          <textarea className="mt-1 block w-full rounded-md border bg-background p-3" rows={3} maxLength={400} value={methods}
+            placeholder="Design, setting, actual sample and collection method" onChange={e=>setMethods(e.target.value)}/>
+          <span className="text-xs text-muted-foreground">Added locally. Not sent to the writing provider.</span>
+        </label>}
         {objectives.map((o,i)=><label key={i} className="block">Objective {i+1}: {o}
           <select aria-label={'Evidence for objective '+(i+1)} className="mt-1 block min-h-11 w-full max-w-full rounded border bg-background px-2" value={selected[i]||''}
             onChange={e=>{const next=[...selected];next[i]=e.target.value;choose(next)}}>

@@ -80,12 +80,12 @@ const WorkspacePageHeader = React.forwardRef<HTMLElement, WorkspacePageHeaderPro
         data-has-aside={aside ? true : undefined}
       >
         <div className="min-w-0 max-w-3xl">
-          <p className={cn("flex items-center gap-2 text-xs font-medium", toneClasses[tone])}>
+          <p className={cn("flex items-center gap-2 text-sm font-semibold", toneClasses[tone])}>
             {icon && <span aria-hidden="true" className="shrink-0">{icon}</span>}
             <span>{eyebrow}</span>
           </p>
-          <h1 className="mt-2 break-words text-2xl font-semibold leading-8 sm:text-3xl">{title}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
+          <h1 className="mt-1.5 text-balance [overflow-wrap:anywhere] text-2xl font-semibold leading-8 sm:text-3xl">{title}</h1>
+          <p className="mt-1.5 max-w-[68ch] [overflow-wrap:anywhere] text-sm leading-6 text-muted-foreground">{description}</p>
           {children}
           {actions && <div className="workspace-header-actions mt-4 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">{actions}</div>}
         </div>

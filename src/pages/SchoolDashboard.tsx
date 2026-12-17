@@ -9,7 +9,7 @@ import {
   FileCheck2,
   GraduationCap,
   ListChecks,
-  Mail,
+  UserCheck,
   Plus,
   School,
   Search,
@@ -35,7 +35,6 @@ import {
   WorkspaceEmptyState,
   WorkspaceMetric,
   WorkspaceSectionHeader,
-  WorkspaceStatusNote,
   WorkspaceInputField,
 } from "@/components/workspace/WorkspaceWorkflow";
 import { WorkspaceRecords, WorkspacePagination } from '@/components/workspace/WorkspaceRecords';
@@ -62,36 +61,36 @@ import {
 const statusMeta: Record<SchoolStudentStatus, { label: string; className: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   ready: {
     label: "Ready",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    className: "border-success/25 bg-success-muted text-success-foreground",
     tone: "success",
   },
   "on-track": {
     label: "On track",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
+    className: "border-primary/25 bg-primary/5 text-primary",
     tone: "success",
   },
   "needs-correction": {
     label: "Needs correction",
-    className: "border-amber-200 bg-amber-50 text-amber-900",
+    className: "border-warning/25 bg-warning-muted text-warning-foreground",
     tone: "warning",
   },
   "not-submitted": {
     label: "Not submitted",
-    className: "border-rose-200 bg-rose-50 text-rose-800",
+    className: "border-destructive/25 bg-muted text-foreground",
     tone: "danger",
   },
 };
 
 const assignmentStatusMeta: Record<SchoolAssignment["status"], { label: string; className: string }> = {
-  open: { label: "Open", className: "border-sky-200 bg-sky-50 text-sky-800" },
-  "closing-soon": { label: "Closing soon", className: "border-amber-200 bg-amber-50 text-amber-900" },
-  closed: { label: "Closed", className: "border-slate-200 bg-slate-50 text-slate-800" },
+  open: { label: "Open", className: "border-primary/25 bg-primary/5 text-primary" },
+  "closing-soon": { label: "Closing soon", className: "border-warning/25 bg-warning-muted text-warning-foreground" },
+  closed: { label: "Closed", className: "border-border bg-muted text-foreground" },
 };
 
 const accountStatusMeta: Record<SchoolAccountStatus, { label: string; className: string }> = {
-  active: { label: "Active", className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-  invited: { label: "Invited", className: "border-sky-200 bg-sky-50 text-sky-800" },
-  blocked: { label: "Blocked", className: "border-rose-200 bg-rose-50 text-rose-800" },
+  active: { label: "Active", className: "border-success/25 bg-success-muted text-success-foreground" },
+  invited: { label: "Invited", className: "border-primary/25 bg-primary/5 text-primary" },
+  blocked: { label: "Blocked", className: "border-destructive/25 bg-muted text-foreground" },
 };
 
 const formatDate = (value: string) => {
@@ -171,7 +170,7 @@ const SchoolDashboard = () => {
   const [supervisorDepartment, setSupervisorDepartment] = useState("Research supervision");
   const [supervisorAvailability, setSupervisorAvailability] = useState<"available" | "limited">("available");
   const [reassignStudentId, setReassignStudentId] = useState(workspace.students[0]?.id || "");
-  const [reassignSupervisor, setReassignSupervisor] = useState(workspace.supervisors[0]?.name || "Not assigned");
+  const [reassignSupervisor, setReassignSupervisor] = useState(workspace.students[0]?.supervisor || "Not assigned");
 
   useEffect(() => {
     const nextIdentity = getInitialSchoolIdentity(user?.schoolId || school?.id, user?.schoolName || school?.name);
@@ -199,7 +198,7 @@ const SchoolDashboard = () => {
     if (workspace.students.length && !workspace.students.some((student) => student.id === reassignStudentId)) {
       setReassignStudentId(workspace.students[0].id);
     }
-    if (workspace.supervisors.length && !workspace.supervisors.some((supervisor) => supervisor.name === reassignSupervisor)) {
+    if (reassignSupervisor !== "Not assigned" && workspace.supervisors.length && !workspace.supervisors.some((supervisor) => supervisor.name === reassignSupervisor)) {
       setReassignSupervisor(workspace.supervisors[0].name);
     }
   }, [reassignStudentId, reassignSupervisor, workspace.students, workspace.supervisors]);
@@ -434,6 +433,13 @@ const SchoolDashboard = () => {
     setSupervisorAvailability("available");
   };
 
+  const assignmentCandidate = workspace.students.find(student => student.id === reassignStudentId);
+  const selectAssignmentCandidate = (id: string) => {
+    setReassignStudentId(id);
+    const current = workspace.students.find(student => student.id === id)?.supervisor;
+    setReassignSupervisor(workspace.supervisors.find(item => item.name === current)?.name || "Not assigned");
+  };
+
   const handleAssignSupervisor = () => {
     if (!reassignStudentId || !reassignSupervisor) {
       toast.error("Choose a candidate and supervisor");
@@ -444,7 +450,7 @@ const SchoolDashboard = () => {
     const nextWorkspace = assignStudentSupervisor(workspace, reassignStudentId, reassignSupervisor);
     persistWorkspace(nextWorkspace);
     toast.success("Supervisor assignment updated", {
-      description: student ? `${student.name} assigned to ${reassignSupervisor}.` : undefined,
+      description: student ? (reassignSupervisor === "Not assigned" ? `Supervisor removed for ${student.name}.` : `${student.name} assigned to ${reassignSupervisor}.`) : undefined,
     });
   };
 
@@ -471,10 +477,10 @@ const SchoolDashboard = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-8 [&_input]:min-h-11 [&_input]:border-foreground/35 [&_textarea]:border-foreground/35 [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-foreground/35 [&_button]:h-auto [&_button]:min-h-11 [&_button]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
+      <WorkspacePage width="wide" className="[overflow-wrap:anywhere] [&_.grid>*]:min-w-0 [&_[role=combobox]]:h-auto [&_[role=combobox]]:whitespace-normal [&_[role=combobox]]:text-left space-y-5 [&_input]:min-h-11 [&_input]:border-input [&_textarea]:border-input [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-input [&_button]:h-auto [&_button]:min-h-11 [&_button]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
         <WorkspacePageHeader
           eyebrow="School administration"
-          tone="info"
+          tone="neutral"
           icon={<School size={14} />}
           title="School workspace"
           description="Candidate registration, cohorts, supervisors and submitted work."
@@ -484,11 +490,11 @@ const SchoolDashboard = () => {
                 <UserPlus size={16} />
                 Register candidate
               </Button>
-              <Button variant="outline" className="gap-2 bg-white/80" onClick={handleCopyInvite}>
+              <Button variant="outline" className="gap-2 bg-card" onClick={handleCopyInvite}>
                 <Copy size={16} />
                 Copy invite code
               </Button>
-              <Button variant="outline" className="gap-2 bg-white/80" onClick={handleExportRegister}>
+              <Button variant="outline" className="gap-2 bg-card" onClick={handleExportRegister}>
                 <Download size={16} />
                 Export register
               </Button>
@@ -510,12 +516,12 @@ const SchoolDashboard = () => {
               <div className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
                 <WorkspaceMetric label="Candidates" value={visibleStudents.length} detail="In current view" tone="info" />
                 <WorkspaceMetric label="Invited" value={metrics.invitedAccounts} detail="Need account activation" tone={metrics.invitedAccounts ? "warning" : "success"} />
-                <WorkspaceMetric label="Need correction" value={metrics.needsCorrection} detail="Require follow-up" tone={metrics.needsCorrection ? "warning" : "success"} />
+                <WorkspaceMetric label="Needs correction" value={metrics.needsCorrection} detail="Require follow-up" tone={metrics.needsCorrection ? "warning" : "success"} />
               </div>
             </>
           }
         />
-        <nav aria-label="School work areas" className="flex min-w-0 flex-wrap gap-2 border-y py-3">
+        <nav aria-label="School work areas" className="grid grid-cols-2 gap-1 border-b pb-3 sm:flex sm:flex-wrap">
           {[['candidate-register','Candidate register'],['candidate-registration','Registration'],['create-cohort','Cohorts'],['supervisor-workload','Supervisors'],['assignments-submissions','Submitted work'],['create-assignment','Assignments']].map(([id,label]) => <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
         </nav>
 
@@ -535,11 +541,11 @@ const SchoolDashboard = () => {
           <SchoolWorkflowCard
             title="Supervisor coverage"
             detail={metrics.noSupervisor ? `${metrics.noSupervisor} candidates unassigned` : "All candidates have supervisors"}
-            icon={<Mail className="h-5 w-5" />}
+            icon={<UserCheck className="h-5 w-5" />}
             tone={metrics.noSupervisor ? "warning" : "success"}
           />
           <SchoolWorkflowCard
-            title="Submission control"
+            title="Submission progress"
             detail={`${metrics.submissionRate}% submitted, ${metrics.ready} ready`}
             icon={<ClipboardCheck className="h-5 w-5" />}
             tone={metrics.submissionRate >= 70 ? "success" : "warning"}
@@ -550,7 +556,7 @@ const SchoolDashboard = () => {
           <section id="candidate-registration" aria-label="Candidate registration" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Register candidates"
-              description="Add one candidate at a time or paste a class list. This is for school admin staff, not research writing."
+              description="Register one candidate or import a class list."
               icon={<UserPlus size={18} />}
             />
             <div className="grid gap-4 md:grid-cols-2">
@@ -742,7 +748,7 @@ const SchoolDashboard = () => {
               description="Manage candidates, account status, HTIN, cohort, supervisor, and research topic readiness."
               icon={<ClipboardCheck size={18} />}
               actions={
-                <Button variant="outline" className="gap-2 bg-white" onClick={handleExportRegister}>
+                <Button variant="outline" className="gap-2 bg-card" onClick={handleExportRegister}>
                   <Download size={15} />
                   Export register
                 </Button>
@@ -754,10 +760,10 @@ const SchoolDashboard = () => {
                   onChange={(event) => { setCandidateSearch(event.target.value); setRegisterPage(1); }}
                   placeholder="Search candidate, HTIN, supervisor, topic, cohort"
                 />
-              <div className="grid gap-2"><Label htmlFor="register-cohort-filter">Cohort</Label><Select value={selectedCohort} onValueChange={value => { setSelectedCohort(value); setRegisterPage(1); }}><SelectTrigger id="register-cohort-filter" className="min-h-11 border-foreground/35"><SelectValue/></SelectTrigger><SelectContent>{cohorts.map(cohort => <SelectItem key={cohort} value={cohort}>{cohort}</SelectItem>)}</SelectContent></Select></div>
+              <div className="grid gap-2"><Label htmlFor="register-cohort-filter">Cohort</Label><Select value={selectedCohort} onValueChange={value => { setSelectedCohort(value); setRegisterPage(1); }}><SelectTrigger id="register-cohort-filter" className="min-h-11 border-input"><SelectValue/></SelectTrigger><SelectContent>{cohorts.map(cohort => <SelectItem key={cohort} value={cohort}>{cohort}</SelectItem>)}</SelectContent></Select></div>
               <div className="grid gap-2"><Label htmlFor="candidate-account-filter">Account status</Label>
               <Select value={accountFilter} onValueChange={(value) => { setAccountFilter(value as typeof accountFilter); setRegisterPage(1); }}>
-                <SelectTrigger id="candidate-account-filter" className="min-h-11 border-foreground/35">
+                <SelectTrigger id="candidate-account-filter" className="min-h-11 border-input">
                   <SelectValue placeholder="Filter accounts" />
                 </SelectTrigger>
                 <SelectContent>
@@ -776,7 +782,19 @@ const SchoolDashboard = () => {
                 { key: 'candidate', label: 'Candidate', className: 'xl:w-[21%]', render: student => <div className="space-y-2"><p className="font-semibold">{student.name}</p><p className="text-sm text-muted-foreground">{student.htin}</p><p className="text-xs text-muted-foreground">Candidate: {student.candidateNumber}</p></div> },
                 { key: 'contact', label: 'Contact', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><p>{student.email || 'No email recorded'}</p><p className="text-sm text-muted-foreground">{student.phone || 'No phone recorded'}</p></div> },
                 { key: 'cohort', label: 'Cohort and programme', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><p>{student.cohort}</p><p className="text-sm text-muted-foreground">{student.programme}</p></div> },
-                { key: 'supervisor', label: 'Supervisor', className: 'xl:w-[15%]', render: student => student.supervisor || 'Not assigned' },
+                { key: 'supervisor', label: 'Supervisor', className: 'xl:w-[15%]', render: student => (
+                  <div>
+                    <p>{student.supervisor || "Not assigned"}</p>
+                    <Button variant="link" className="gap-1 px-0" aria-label={`Assign supervisor for ${student.name}`}
+                      onClick={() => {
+                        selectAssignmentCandidate(student.id);
+                        document.getElementById("reassign-supervisor")?.focus();
+                      }}>
+                      <UserCheck size={15} />
+                      {student.supervisor && student.supervisor !== "Not assigned" ? "Change" : "Assign"}
+                    </Button>
+                  </div>
+                ) },
                 { key: 'research', label: 'Research status', className: 'xl:w-[18%]', render: student => <div className="space-y-2"><Badge variant="outline" className={`${statusMeta[student.status].className} whitespace-normal`}>{statusMeta[student.status].label}</Badge><p className="text-sm leading-6">{student.topic || 'Topic pending'}</p></div> },
                 { key: 'account', label: 'Local account record', className: 'xl:w-[10%]', render: student => <div className="space-y-2"><Badge variant="outline" className={`${accountStatusMeta[student.accountStatus].className} whitespace-normal`}>{accountStatusMeta[student.accountStatus].label}</Badge>{student.registrationStatus === 'profile-pending' && <p className="text-sm text-muted-foreground">Profile pending</p>}</div> },
               ]}/>
@@ -829,7 +847,7 @@ const SchoolDashboard = () => {
                     key={cohort.id}
                     title={cohort.name}
                     meta={`${cohort.programme} - ${cohort.intake} - ${cohort.academicYear}`}
-                    status={<Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">{cohort.status}</Badge>}
+                    status={<Badge variant="outline" className="border-primary/25 bg-primary/5 text-primary">{cohort.status}</Badge>}
                     summary={
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -838,11 +856,11 @@ const SchoolDashboard = () => {
                         </div>
                         <Progress value={capacityPercent} className="mt-2 h-2" />
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <Badge variant="outline" className="bg-white">Code: {cohort.registrationCode}</Badge>
+                          <Badge variant="outline" className="bg-card">Code: {cohort.registrationCode}</Badge>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="gap-2 bg-white"
+                            className="gap-2 bg-card"
                             onClick={() => {
                               void navigator.clipboard.writeText(cohort.registrationCode);
                               toast.success("Cohort invite code copied", { description: cohort.registrationCode });
@@ -864,7 +882,7 @@ const SchoolDashboard = () => {
             <WorkspaceSectionHeader
               title="Supervisor workload"
               description="See who is available and where candidates are already assigned."
-              icon={<Mail size={18} />}
+              icon={<UserCheck size={18} />}
             />
             <div className="grid gap-3 md:grid-cols-2">
               {workspace.supervisors.map((supervisor) => {
@@ -875,17 +893,17 @@ const SchoolDashboard = () => {
                 ).length;
                 return (
                   <div key={supervisor.id} className="rounded-lg border bg-card p-4">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-semibold">{supervisor.name}</p>
                         <p className="mt-1 text-xs text-muted-foreground">{supervisor.department}</p>
                       </div>
-                      <Badge variant="outline" className={supervisor.available ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}>
+                      <Badge variant="outline" className={supervisor.available ? "border-success/25 bg-success-muted text-success-foreground" : "border-warning/25 bg-warning-muted text-warning-foreground"}>
                         {supervisor.available ? "Available" : "Limited"}
                       </Badge>
                     </div>
                     <div className="mt-4 grid gap-2 text-sm">
-                      <p className="truncate text-muted-foreground">{supervisor.email}</p>
+                      <p className="break-words text-muted-foreground">{supervisor.email}</p>
                       <p className="text-muted-foreground">{supervisor.phone}</p>
                       <p className="font-medium">{assignedCount} candidates assigned</p>
                       <p className="text-xs text-muted-foreground">{reviewCount} reviews saved - {openComments} open comments</p>
@@ -894,7 +912,7 @@ const SchoolDashboard = () => {
                 );
               })}
             </div>
-            <div className="mt-5 grid gap-5 xl:grid-cols-2">
+            <div className="mt-5 grid gap-5">
               <div className="rounded-lg border bg-muted/30 p-4">
                 <div className="mb-4 flex items-center gap-2">
                   <UserPlus className="h-4 w-4 text-primary" />
@@ -940,13 +958,13 @@ const SchoolDashboard = () => {
 
               <div className="rounded-lg border bg-muted/30 p-4">
                 <div className="mb-4 flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-primary" />
+                  <UserCheck className="h-4 w-4 text-primary" />
                   <p className="font-semibold">Assign candidate</p>
                 </div>
                 <div className="grid gap-3">
                   <div className="grid gap-2">
                     <Label htmlFor="reassign-candidate">Candidate</Label>
-                    <Select value={reassignStudentId} onValueChange={setReassignStudentId}>
+                    <Select value={reassignStudentId} onValueChange={selectAssignmentCandidate}>
                       <SelectTrigger id="reassign-candidate">
                         <SelectValue placeholder="Choose candidate" />
                       </SelectTrigger>
@@ -960,7 +978,7 @@ const SchoolDashboard = () => {
                   <div className="grid gap-2">
                     <Label htmlFor="reassign-supervisor">Supervisor</Label>
                     <Select value={reassignSupervisor} onValueChange={setReassignSupervisor}>
-                      <SelectTrigger id="reassign-supervisor">
+                      <SelectTrigger id="reassign-supervisor" className="scroll-mt-40" aria-describedby="current-supervisor">
                         <SelectValue placeholder="Choose supervisor" />
                       </SelectTrigger>
                       <SelectContent>
@@ -971,14 +989,12 @@ const SchoolDashboard = () => {
                       </SelectContent>
                     </Select>
                   </div>
-                  <WorkspaceStatusNote
-                    tone="info"
-                    title="Assignment rule"
-                    description="Changing the supervisor updates the candidate register and the supervisor workload counts."
-                  />
-                  <Button variant="outline" className="gap-2 bg-white" onClick={handleAssignSupervisor}>
-                    <Mail size={16} />
-                    Update assignment
+                  <p id="current-supervisor" className="text-sm text-muted-foreground" aria-live="polite">
+                    Current supervisor: <strong className="text-foreground">{assignmentCandidate?.supervisor || "Not assigned"}</strong>
+                  </p>
+                  <Button className="gap-2" disabled={!assignmentCandidate || reassignSupervisor === (assignmentCandidate.supervisor || "Not assigned")} onClick={handleAssignSupervisor}>
+                    <UserCheck size={16} />
+                    {reassignSupervisor === "Not assigned" ? "Remove supervisor" : "Assign supervisor"}
                   </Button>
                 </div>
               </div>
@@ -986,11 +1002,22 @@ const SchoolDashboard = () => {
           </section>
         </section>
 
-        <section className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+        <section className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section id="create-assignment" aria-label="Create assignment" className="min-w-0 scroll-mt-24 border-t py-6">
             <WorkspaceSectionHeader
               title="Create assignment"
-              description="Assign document tasks to a cohort or to all candidates."
+              description={`${visibleStudents.length} ${visibleStudents.length === 1 ? "candidate" : "candidates"} in the selected cohort view.`}
+              actions={
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <Label htmlFor="assignment-cohort">Recipient cohort (also filters register)</Label>
+                  <Select value={selectedCohort} onValueChange={value => { setSelectedCohort(value); setRegisterPage(1); }}>
+                    <SelectTrigger id="assignment-cohort"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {cohorts.map(cohort => <SelectItem key={cohort} value={cohort}>{cohort}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              }
               icon={<CalendarClock size={18} />}
             />
             <div className="grid gap-4">
@@ -1056,14 +1083,16 @@ const SchoolDashboard = () => {
               description="Open tasks, completion progress, and latest submitted files."
               icon={<FileCheck2 size={18} />}
               actions={
-                <Button variant="outline" className="gap-2 bg-white" onClick={handleExportSummary}>
+                <Button variant="outline" className="gap-2 bg-card" onClick={handleExportSummary}>
                   <Download size={15} />
                   Export summary
                 </Button>
               }
             />
-            <div className="grid gap-5 xl:grid-cols-2">
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-1">
               <div className="space-y-3">
+                <h3 className="font-semibold">All assignments ({workspace.assignments.length})</h3>
+                {!workspace.assignments.length && <p className="text-sm text-muted-foreground">No assignments yet.</p>}
                 {workspace.assignments.map((assignment) => {
                   const progress = assignment.assignedCount
                     ? Math.round((assignment.submittedCount / assignment.assignedCount) * 100)
@@ -1077,11 +1106,11 @@ const SchoolDashboard = () => {
                       status={<Badge variant="outline" className={meta.className}>{meta.label}</Badge>}
                       summary={
                         <div>
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                             <span>{assignment.section}</span>
                             <span>{assignment.submittedCount}/{assignment.assignedCount} submitted</span>
                           </div>
-                          <Progress value={progress} className="mt-2 h-2" />
+                          <Progress aria-label={`Submission progress for ${assignment.title}`} value={progress} className="mt-2 h-2" />
                         </div>
                       }
                     />
@@ -1089,6 +1118,7 @@ const SchoolDashboard = () => {
                 })}
               </div>
               <div className="space-y-3">
+                <h3 className="font-semibold">Latest submissions: {selectedCohort}</h3>
                 {visibleSubmissions.slice(0, 5).map((submission) => {
                   const meta = statusMeta[submission.status];
                   return (
@@ -1101,13 +1131,13 @@ const SchoolDashboard = () => {
                         <div className="grid gap-3">
                           <div>
                             <p className="text-xs font-medium text-muted-foreground">Assignment</p>
-                            <p className="line-clamp-1 text-sm text-foreground">{assignmentName(submission.assignmentId)}</p>
+                            <p className="text-sm text-foreground">{assignmentName(submission.assignmentId)}</p>
                           </div>
-                          <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
                             <p className="text-sm text-foreground">
                               {submission.markingAwarded}/{submission.markingTotal} recorded marks
                             </p>
-                            <Button size="sm" variant="outline" className="gap-2 bg-white" onClick={() => navigate("/projects?view=archive")}>
+                            <Button size="sm" variant="outline" className="gap-2 bg-card" onClick={() => navigate("/projects?view=archive")}>
                               My review archive
                               <ArrowRight size={14} />
                             </Button>
@@ -1146,20 +1176,20 @@ const SchoolWorkflowCard = ({
   tone: "info" | "success" | "warning";
 }) => {
   const toneClasses = {
-    info: "border-sky-200 bg-sky-50 text-sky-900",
-    success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-    warning: "border-amber-200 bg-amber-50 text-amber-950",
+    info: "border-primary/25 bg-primary/5 text-primary",
+    success: "border-success/25 bg-success-muted text-success-foreground",
+    warning: "border-warning/25 bg-warning-muted text-warning-foreground",
   }[tone];
 
   return (
-    <Card className={`rounded-lg border p-4 ${toneClasses}`}>
+    <Card className="min-w-0 rounded-lg border bg-card p-3 shadow-none">
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white/75">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border ${toneClasses}`}>
           {icon}
         </span>
         <div className="min-w-0">
           <p className="font-semibold">{title}</p>
-          <p className="mt-1 text-sm leading-6 opacity-80">{detail}</p>
+          <p className="mt-1 text-sm leading-5 text-muted-foreground">{detail}</p>
         </div>
       </div>
     </Card>

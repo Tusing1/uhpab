@@ -68,22 +68,22 @@ import { downloadSupervisorReviewPdf } from "@/lib/supervisorReviewReport";
 const statusMeta: Record<SchoolStudentStatus, { label: string; className: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   ready: {
     label: "Ready",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    className: "border-success/25 bg-success-muted text-success-foreground",
     tone: "success",
   },
   "on-track": {
     label: "On track",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
+    className: "border-primary/25 bg-primary/5 text-primary",
     tone: "success",
   },
   "needs-correction": {
     label: "Needs correction",
-    className: "border-amber-200 bg-amber-50 text-amber-900",
+    className: "border-warning/25 bg-warning-muted text-warning-foreground",
     tone: "warning",
   },
   "not-submitted": {
     label: "Not submitted",
-    className: "border-rose-200 bg-rose-50 text-rose-800",
+    className: "border-destructive/25 bg-muted text-foreground",
     tone: "danger",
   },
 };
@@ -106,41 +106,41 @@ const commentTypeLabels: Record<SchoolSupervisorCommentType, string> = {
 };
 
 const criterionStatusMeta: Record<SchoolCriterionStatus, { label: string; className: string }> = {
-  awarded: { label: "Awarded", className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-  partial: { label: "Partial", className: "border-amber-200 bg-amber-50 text-amber-900" },
-  "not-awarded": { label: "Not awarded", className: "border-rose-200 bg-rose-50 text-rose-800" },
+  awarded: { label: "Awarded", className: "border-success/25 bg-success-muted text-success-foreground" },
+  partial: { label: "Partial", className: "border-warning/25 bg-warning-muted text-warning-foreground" },
+  "not-awarded": { label: "Not awarded", className: "border-destructive/25 bg-muted text-foreground" },
 };
 
 const commentTagMeta: Record<SchoolCommentTag, { label: string; className: string; markerClassName: string }> = {
   correction: {
     label: "Correction",
-    className: "border-rose-200 bg-rose-50 text-rose-800",
-    markerClassName: "border-l-rose-500 bg-rose-50/80",
+    className: "border-destructive/25 bg-muted text-foreground",
+    markerClassName: "border-l-destructive bg-muted/80",
   },
   strength: {
     label: "Strength",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
-    markerClassName: "border-l-emerald-500 bg-emerald-50/80",
+    className: "border-success/25 bg-success-muted text-success-foreground",
+    markerClassName: "border-l-success bg-success-muted/80",
   },
   question: {
     label: "Question",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
-    markerClassName: "border-l-sky-500 bg-sky-50/80",
+    className: "border-primary/25 bg-primary/5 text-primary",
+    markerClassName: "border-l-primary bg-primary/5",
   },
   citation: {
     label: "Citation",
-    className: "border-blue-200 bg-blue-50 text-blue-800",
-    markerClassName: "border-l-blue-500 bg-blue-50/80",
+    className: "border-info/25 bg-info-muted text-info-foreground",
+    markerClassName: "border-l-info bg-info-muted/80",
   },
   formatting: {
     label: "Formatting",
-    className: "border-amber-200 bg-amber-50 text-amber-900",
-    markerClassName: "border-l-amber-500 bg-amber-50/80",
+    className: "border-warning/25 bg-warning-muted text-warning-foreground",
+    markerClassName: "border-l-warning bg-warning-muted/80",
   },
   originality: {
     label: "Source use",
-    className: "border-violet-200 bg-violet-50 text-violet-800",
-    markerClassName: "border-l-violet-500 bg-violet-50/80",
+    className: "border-muted-foreground/25 bg-muted text-muted-foreground",
+    markerClassName: "border-l-muted-foreground bg-muted/80",
   },
 };
 
@@ -458,7 +458,7 @@ const SupervisorStudentReview = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="[&_input]:min-h-11 [&_input]:border-foreground/35 [&_textarea]:border-foreground/35 [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-foreground/35">
+      <WorkspacePage width="wide" className="[overflow-wrap:anywhere] [&_.grid>*]:min-w-0 [&_[role=combobox]]:h-auto [&_[role=combobox]]:whitespace-normal [&_[role=combobox]]:text-left [&_input]:min-h-11 [&_input]:border-input [&_textarea]:border-input [&_[role=combobox]]:min-h-11 [&_[role=combobox]]:border-input">
         <WorkspacePageHeader
           eyebrow="Supervisor review"
           tone={status.tone}
@@ -471,7 +471,7 @@ const SupervisorStudentReview = () => {
                 <ArrowLeft size={16} />
                 Assigned students
               </Button>
-              <Button variant="outline" className="gap-2 bg-white/80" onClick={handleExportReport} disabled={!!latestReview && !currentReview} title={latestReview && !currentReview ? 'The saved review is not linked to the latest submission' : 'Export saved supervisor review'}>
+              <Button variant="outline" className="gap-2 bg-card" onClick={handleExportReport} disabled={!!latestReview && !currentReview} title={latestReview && !currentReview ? 'The saved review is not linked to the latest submission' : 'Export saved supervisor review'}>
                 <Download size={16} />
                 Export report
               </Button>
@@ -483,43 +483,56 @@ const SupervisorStudentReview = () => {
           }
           aside={
             <div className="space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-semibold">Current status</span>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="font-semibold">Student status</span>
                 <Badge variant="outline" className={status.className}>{status.label}</Badge>
               </div>
               <p className="leading-6 text-muted-foreground">{student.topic || "Topic not registered yet."}</p>
-              <p className="font-medium">{savedReviewSummary.mark}</p>
+              <div className="border-t pt-3">
+                <p className="font-semibold text-primary">{latestSubmission ? savedReviewSummary.decision : "No submission yet"}</p>
+                <p className="mt-1 font-medium">{savedReviewSummary.mark}</p>
+              </div>
               {savedReviewSummary.scope && <p className="text-sm text-muted-foreground">{savedReviewSummary.scope}</p>}
             </div>
           }
         />
         {latestReview && !savedReviewSummary.current && <WorkspaceStatusNote className="mt-4" tone="warning" title="Saved review is not linked to the latest submission" description="The earlier review is retained. The latest submission starts with a pending form; previous marks and notes are not copied into it."/>}
 
-        <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <section className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
           <WorkspaceMetric label="Submissions" value={submissions.length} detail={latestSubmission?.fileName || "No submission yet"} tone="info" />
           <WorkspaceMetric label="Open comments" value={openComments} detail="Supervisor notes still active" tone={openComments ? "warning" : "success"} />
           <WorkspaceMetric label="Correction tasks" value={openCorrectionRequests} detail="Open student action items" tone={openCorrectionRequests ? "warning" : "success"} />
           <WorkspaceMetric label="Current form tally" value={`${criteriaAwarded}/${criteriaTotal}`} detail="Marks in the review form below" tone="neutral" />
         </section>
 
-        <section className="mt-6 grid gap-5 xl:grid-cols-[0.92fr_1.08fr]">
-          <Card className="study-card rounded-lg p-0">
-            <div className="border-b p-6">
+        <nav aria-label="Review sections" className="mt-4 flex flex-wrap gap-x-1 border-y py-1">
+          {[
+            ["document", "Document"], ["marking", "Marking guide"], ["decision", "Decision"],
+            ["comments", "Comments"], ["corrections", "Corrections"], ["submissions", "Files"], ["history", "History"],
+          ].map(([id, label]) => (
+            <a key={id} href={`#review-${id}`} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary/5 focus-visible:outline-ring">
+              {label}
+            </a>
+          ))}
+        </nav>
+        <section className="mt-5 grid gap-5 xl:grid-cols-[0.92fr_1.08fr]">
+          <Card id="review-document" className="min-w-0 scroll-mt-24 rounded-lg p-0 shadow-none">
+            <div className="border-b p-3 sm:p-5">
               <WorkspaceSectionHeader
                 title="Submitted document"
-                description="Stored submission text for supervisor reading and evidence checking."
+                description="Check the submitted text against the marking guide."
                 icon={<FileText size={18} />}
                 actions={
                   latestSubmission ? (
-                    <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">
+                    <Badge variant="outline" className="border-primary/25 bg-primary/5 text-primary">
                       v{latestSubmission.version || 1}
                     </Badge>
                   ) : null
                 }
               />
             </div>
-            <div className="max-h-[720px] overflow-auto bg-slate-50/70 p-4">
-              <article className="mx-auto min-h-[520px] max-w-3xl rounded-md border bg-white px-7 py-8 shadow-sm">
+            <div className="max-h-[65vh] overflow-auto p-2 sm:p-4 xl:max-h-[720px]">
+              <article className="mx-auto max-w-3xl py-2 sm:px-2">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b pb-4 text-xs text-muted-foreground">
                   <span>{latestSubmission?.fileName || "No uploaded file"}</span>
                   <span>
@@ -527,7 +540,7 @@ const SupervisorStudentReview = () => {
                     {latestSubmission?.pageCount ? ` - ${latestSubmission.pageCount} pages` : ""}
                   </span>
                 </div>
-                <div className="space-y-4 text-sm leading-7 text-slate-900">
+                <div className="space-y-4 text-sm leading-7 text-foreground">
                   {documentParagraphs.map((paragraph, index) => {
                     const isHeading = paragraph.length < 90 && /^(title page|abstract|chapter|references|appendix|current stage)/i.test(paragraph);
                     const paragraphAnnotations = annotationsByParagraph.get(index) || [];
@@ -537,15 +550,16 @@ const SupervisorStudentReview = () => {
                       <div
                         key={`${paragraph}-${index}`}
                         className={[
-                          "group rounded-md border-l-4 px-4 py-3 transition-colors",
+                          "group rounded-md border-l-4 px-2 sm:px-4 py-3 transition-colors",
                           paragraphAnnotations.length ? commentTagMeta[primaryTag].markerClassName : "border-l-transparent",
-                          isSelected ? "bg-primary/10 ring-2 ring-primary/30" : "hover:bg-slate-50",
+                          isSelected ? "bg-primary/10 ring-2 ring-primary/30" : "hover:bg-muted",
                         ].join(" ")}
                       >
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1.5 rounded-md border bg-white px-2 py-1 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
+                            className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
+                            aria-pressed={isSelected}
                             onClick={() => handleSelectParagraph(index, paragraph)}
                           >
                             <Highlighter size={13} />
@@ -564,7 +578,7 @@ const SupervisorStudentReview = () => {
                           )}
                         </div>
                         {isHeading ? (
-                          <h3 className="pt-1 text-base font-bold uppercase tracking-normal text-slate-950">
+                          <h3 className="pt-1 text-base font-bold uppercase tracking-normal text-foreground">
                             {paragraph}
                           </h3>
                         ) : (
@@ -580,32 +594,32 @@ const SupervisorStudentReview = () => {
             </div>
           </Card>
 
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-marking">
             <WorkspaceSectionHeader
-              title="Marking guide panel"
+              title="Marking guide"
               description="Award marks only where the submitted document gives evidence."
               icon={<ListChecks size={18} />}
               actions={<Badge variant="outline">{criteriaAwarded}/{criteriaTotal} marks</Badge>}
             />
             <div className="mb-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border bg-emerald-50 p-3 text-sm text-emerald-900">
+              <div className="rounded-lg border bg-success-muted p-3 text-sm text-success-foreground">
                 <p className="font-semibold">{criteriaStatusCounts.awarded}</p>
                 <p>Awarded</p>
               </div>
-              <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="rounded-lg border bg-warning-muted p-3 text-sm text-warning-foreground">
                 <p className="font-semibold">{criteriaStatusCounts.partial}</p>
                 <p>Partial</p>
               </div>
-              <div className="rounded-lg border bg-rose-50 p-3 text-sm text-rose-900">
+              <div className="rounded-lg border bg-muted p-3 text-sm text-foreground">
                 <p className="font-semibold">{criteriaStatusCounts["not-awarded"]}</p>
                 <p>Not awarded</p>
               </div>
             </div>
-            <div className="max-h-[650px] space-y-3 overflow-auto pr-1">
+            <div className="space-y-3 xl:max-h-[650px] xl:overflow-auto xl:pr-1">
               {criteria.map((criterion) => {
                 const meta = criterionStatusMeta[criterion.status];
                 return (
-                  <div key={criterion.id} className="rounded-lg border bg-card p-4 shadow-sm">
+                  <div key={criterion.id} className="border-t py-4">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold uppercase text-muted-foreground">{criterion.section}</p>
@@ -613,7 +627,7 @@ const SupervisorStudentReview = () => {
                       </div>
                       <Badge variant="outline" className={meta.className}>{meta.label}</Badge>
                     </div>
-                    <div className="mt-4 grid gap-3 md:grid-cols-[160px_110px_1fr]">
+                    <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_130px]">
                       <div className="grid gap-2">
                         <Label htmlFor={`criterion-status-${criterion.id}`}>Status</Label>
                         <Select value={criterion.status} onValueChange={(value) => updateCriterion(criterion.id, { status: value as SchoolCriterionStatus })}>
@@ -642,7 +656,7 @@ const SupervisorStudentReview = () => {
                           <span className="text-sm text-muted-foreground">/{criterion.total}</span>
                         </div>
                       </div>
-                      <div className="grid gap-2">
+                      <div className="grid gap-2 sm:col-span-2">
                         <Label htmlFor={`criterion-evidence-${criterion.id}`}>Evidence snippet</Label>
                         <Input
                           id={`criterion-evidence-${criterion.id}`}
@@ -682,7 +696,7 @@ const SupervisorStudentReview = () => {
         </section>
 
         <section className="mt-6 grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-decision">
             <WorkspaceSectionHeader
               title="Mark and decide"
               description="Confirm the reviewed section, final decision, strengths, and required corrections."
@@ -744,7 +758,7 @@ const SupervisorStudentReview = () => {
             </div>
           </Card>
 
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-comments">
             <WorkspaceSectionHeader
               title="Tagged document comments"
               description="Select a paragraph from the document, choose a tag, then send a comment the student can see."
@@ -757,7 +771,7 @@ const SupervisorStudentReview = () => {
                   {selectedParagraphIndex !== null ? (
                     <Badge variant="outline">Paragraph {selectedParagraphIndex + 1}</Badge>
                   ) : (
-                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-900">No paragraph selected</Badge>
+                    <Badge variant="outline" className="border-warning/25 bg-warning-muted text-warning-foreground">No paragraph selected</Badge>
                   )}
                 </div>
                 <p className="mt-2 line-clamp-4 text-sm leading-6 text-muted-foreground">
@@ -824,7 +838,7 @@ const SupervisorStudentReview = () => {
                   placeholder="Write a clear correction note. Example: Link this finding back to objective two and compare it with a study from chapter two."
                 />
               </div>
-              <Button variant="outline" className="gap-2 bg-white" onClick={handleAddComment}>
+              <Button variant="outline" className="gap-2 bg-card" onClick={handleAddComment}>
                 <Send size={16} />
                 Send tagged comment
               </Button>
@@ -833,7 +847,7 @@ const SupervisorStudentReview = () => {
         </section>
 
         <section className="mt-6 grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-corrections">
             <WorkspaceSectionHeader
               title="Correction request"
               description="Send a formal task the student can respond to after making changes."
@@ -866,7 +880,7 @@ const SupervisorStudentReview = () => {
             </div>
           </Card>
 
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5">
             <WorkspaceSectionHeader
               title="Student correction queue"
               description="Track requests, student responses, and resolved items."
@@ -883,10 +897,10 @@ const SupervisorStudentReview = () => {
                       variant="outline"
                       className={
                         request.status === "resolved"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          ? "border-success/25 bg-success-muted text-success-foreground"
                           : request.status === "student-responded"
-                            ? "border-sky-200 bg-sky-50 text-sky-800"
-                            : "border-amber-200 bg-amber-50 text-amber-900"
+                            ? "border-primary/25 bg-primary/5 text-primary"
+                            : "border-warning/25 bg-warning-muted text-warning-foreground"
                       }
                     >
                       {request.status === "student-responded" ? "Student responded" : request.status === "resolved" ? "Resolved" : "Awaiting student"}
@@ -896,7 +910,7 @@ const SupervisorStudentReview = () => {
                     <div className="space-y-2">
                       <p>{request.instructions}</p>
                       {request.studentResponse && (
-                        <div className="rounded-md border bg-sky-50 p-3 text-sky-950">
+                        <div className="rounded-md border bg-primary/5 p-3 text-primary">
                           <p className="text-xs font-semibold uppercase">Student response</p>
                           <p className="mt-1">{request.studentResponse}</p>
                         </div>
@@ -905,7 +919,7 @@ const SupervisorStudentReview = () => {
                   }
                   actions={
                     request.status !== "resolved" ? (
-                      <Button size="sm" variant="outline" className="bg-white" onClick={() => handleResolveCorrection(request.id)}>
+                      <Button size="sm" variant="outline" className="bg-card" onClick={() => handleResolveCorrection(request.id)}>
                         Mark resolved
                       </Button>
                     ) : null
@@ -924,7 +938,7 @@ const SupervisorStudentReview = () => {
         </section>
 
         <section className="mt-6 grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-submissions">
             <WorkspaceSectionHeader title="Submitted work" description="Latest files recorded for this candidate." icon={<FileCheck2 size={18} />} />
             <div className="space-y-3">
               {submissions.map((submission) => (
@@ -962,14 +976,14 @@ const SupervisorStudentReview = () => {
             </div>
           </Card>
 
-          <Card className="study-card rounded-lg p-6">
+          <Card className="min-w-0 scroll-mt-24 rounded-lg p-3 shadow-none sm:p-5" id="review-history">
             <WorkspaceSectionHeader
               title="Annotation history"
               description="Sent document comments, replies, and resolved review threads."
               icon={<MessageSquarePlus size={18} />}
               actions={
                 <Select value={annotationFilter} onValueChange={(value) => setAnnotationFilter(value as typeof annotationFilter)}>
-                  <SelectTrigger className="h-9 w-[150px] bg-white">
+                  <SelectTrigger aria-label="Filter annotations" className="h-9 w-[150px] bg-card">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -992,7 +1006,7 @@ const SupervisorStudentReview = () => {
                   status={
                     <div className="flex flex-wrap gap-2">
                       <Badge variant="outline" className={commentTagMeta[tag].className}>{commentTagMeta[tag].label}</Badge>
-                      <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-800">
+                      <Badge variant="outline" className="border-border bg-muted text-foreground">
                         {comment.resolved ? "Resolved" : comment.studentReply ? "Student replied" : "Sent"}
                       </Badge>
                     </div>
@@ -1006,7 +1020,7 @@ const SupervisorStudentReview = () => {
                       )}
                       <p>{comment.text}</p>
                       {comment.studentReply && (
-                        <div className="rounded-md border bg-sky-50 p-3 text-sky-950">
+                        <div className="rounded-md border bg-primary/5 p-3 text-primary">
                           <p className="text-xs font-semibold uppercase">Student reply</p>
                           <p className="mt-1">{comment.studentReply}</p>
                         </div>
@@ -1015,7 +1029,7 @@ const SupervisorStudentReview = () => {
                   }
                   actions={
                     !comment.resolved ? (
-                      <Button size="sm" variant="outline" className="bg-white" onClick={() => handleResolveComment(comment.id)}>
+                      <Button size="sm" variant="outline" className="bg-card" onClick={() => handleResolveComment(comment.id)}>
                         Mark resolved
                       </Button>
                     ) : null
@@ -1034,7 +1048,7 @@ const SupervisorStudentReview = () => {
           </Card>
         </section>
 
-        <Card className="study-card mt-6 rounded-lg p-6">
+        <Card className="mt-6 min-w-0 rounded-lg p-3 shadow-none sm:p-5">
           <WorkspaceSectionHeader
             title="Review timeline"
             description="Combined trail of submissions, reviews, comments, correction requests, and student responses."
@@ -1051,7 +1065,7 @@ const SupervisorStudentReview = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="break-words font-semibold">{event.title}</h3>
                     {event.status && (
-                      <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-800">
+                      <Badge variant="outline" className="border-border bg-muted text-foreground">
                         {event.status.replace(/-/g, " ")}
                       </Badge>
                     )}

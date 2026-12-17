@@ -28,7 +28,7 @@ export function focusManuscriptDownloads() {
   const parent=panel?.closest('details');
   if(parent) parent.open=true;
   panel?.focus({preventScroll:true});
-  panel?.scrollIntoView({block:'center'});
+  panel?.scrollIntoView({block:'start'});
 }
 
 export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
@@ -56,7 +56,42 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
     catch (error) { if (fontRequest.current === request && !request.signal.aborted) setFontError(error instanceof Error ? error.message : 'The fonts could not be read. Choose DOCX instead.'); }
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
   };
-  return <section id="manuscript-downloads" tabIndex={-1} aria-label={`Whole ${projectType} download`} className="min-w-0 space-y-3 border-y py-4">
+  return <section id="manuscript-downloads" tabIndex={-1} aria-label={`Whole ${projectType} download`} className="min-w-0 scroll-mt-[calc(var(--workspace-header-height,4rem)+1rem)] space-y-3 border-y py-4 focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-primary">
+    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>
+      Tinos needs no setup. If your school requires Times New Roman, use that family or download Word. Local fonts stay on this device.
+    </DialogDescription></DialogHeader>
+      <Button type="button" variant="outline" disabled={fontBusy} onClick={()=>fonts('tinos')}>Create PDF with Tinos</Button>
+      {fontBusy && <button type="button" className="min-h-11 text-sm underline" onClick={()=>changeFontOpen(true)}>Cancel font request</button>}
+      {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
+      {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
+      <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>
+      {fontError && <p role="alert" className="text-sm text-destructive">{fontError}</p>}
+      {installedFontAccessAvailable() && <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
+    </DialogContent></Dialog>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className="text-base font-semibold">Download your {projectType}</h2>
+        <label className="mt-2 block text-sm">Cover and declaration
+          <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
+            <option value="review">Review copy (not submitted)</option>
+            <option value="award">Academic award submission</option>
+          </select>
+        </label>
+        <p className="mt-1 text-sm text-muted-foreground">Review copies replace the cover, declaration and approval text only. Other sections may still identify you. Unfinished sections retain placeholders.</p>
+      </div>
+      <div className="grid w-full min-w-0 gap-2 sm:w-auto">
+      <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>
+        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
+        {busy ? 'Preparing manuscript...' : `Download ${projectType} PDF`}
+      </Button>
+      <Button variant="outline" className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as DOCX'} onClick={onDownload}>
+        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
+        {busy ? 'Please wait...' : `Download ${projectType} DOCX`}
+      </Button>
+      </div>
+    </div>
+    {disabled && disabledReason && <p role="status" className="text-sm text-muted-foreground">{disabledReason}</p>}
+    {onReviewCorrections && <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" disabled={busy} onClick={onReviewCorrections}>Review manuscript corrections</Button>}
     {review && <details className="min-w-0 border-b pb-2 text-sm">
       <summary className="cursor-pointer py-3 font-semibold">
         Academic consistency <span className="ml-1 font-normal text-muted-foreground">{review.findings.length} to review · {review.total-review.empty}/{review.total} sections with text</span>
@@ -74,41 +109,6 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
     {plan && projectType==='proposal' && <DocumentReview collection steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
     {plan && projectType==='proposal' && <DocumentReview depth steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
     {plan && projectType==='proposal' && <DocumentReview steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
-    <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>
-      Tinos needs no setup. If your school requires Times New Roman, use that family or download Word. Local fonts stay on this device.
-    </DialogDescription></DialogHeader>
-      <Button type="button" variant="outline" disabled={fontBusy} onClick={()=>fonts('tinos')}>Create PDF with Tinos</Button>
-      {fontBusy && <button type="button" className="min-h-11 text-sm underline" onClick={()=>changeFontOpen(true)}>Cancel font request</button>}
-      {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
-      {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
-      <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>
-      {fontError && <p role="alert" className="text-sm text-destructive">{fontError}</p>}
-      {installedFontAccessAvailable() && <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(); }}>Download DOCX instead</Button>}
-    </DialogContent></Dialog>
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1 basis-64">
-        <h2 className="text-base font-semibold">Download your {projectType}</h2>
-        <label className="mt-2 block text-sm">Cover and declaration
-          <select disabled={busy} className="mt-1 block w-full rounded-md border bg-background p-2" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
-            <option value="review">Review copy (not submitted)</option>
-            <option value="award">Academic award submission</option>
-          </select>
-        </label>
-        <p className="mt-1 text-sm text-muted-foreground">Review copies replace the cover, declaration and approval text only. Other sections may still identify you. Unfinished sections retain placeholders.</p>
-      </div>
-      <div className="flex max-w-full flex-wrap gap-2">
-      <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>
-        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
-        {busy ? 'Preparing manuscript...' : `Download ${projectType} PDF`}
-      </Button>
-      <Button variant="outline" className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as DOCX'} onClick={onDownload}>
-        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
-        {busy ? 'Please wait...' : `Download ${projectType} DOCX`}
-      </Button>
-      </div>
-    </div>
-    {disabled && disabledReason && <p role="status" className="text-sm text-muted-foreground">{disabledReason}</p>}
-    {onReviewCorrections && <Button type="button" variant="outline" disabled={busy} onClick={onReviewCorrections}>Review manuscript corrections</Button>}
     <details className="text-sm">
       <summary className="min-h-11 cursor-pointer py-3 font-medium">Before submitting</summary>
       <div className="max-w-3xl space-y-2 pb-2 text-muted-foreground">

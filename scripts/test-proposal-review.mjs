@@ -19,6 +19,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/depthReview";',
   'export {collectionPlan} from "@/lib/collectionPlan";',
   'export * from "@/lib/directEntry";',
+  'export * from "@/lib/reportTransition";',
   'export * from "@/lib/fullReport";',
   'export * from "@/lib/objectiveWriting";',
   'export {synthesisPreviews} from "@/lib/researchSynthesis";',
@@ -176,6 +177,29 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
     const generate=(input=responseText)=>assembleReport(title,book,true,sources,JSON.stringify(input));
     const before=JSON.stringify(book);
     const report=generate();
+    const {plannedMethods,reviseMethod,reportNumbers}=await import(pathToFileURL(output));
+    const table='<table><tr><td>Keep this row</td></tr></table>';
+    const methodBook={...book,chapter3:{...book.chapter3,studyDesign:'<p>The team will collect responses.</p>'+table},
+      _sectionReviews:{'chapter3.studyDesign':'old','chapter1.scope':'stable'}};
+    const [design]=plannedMethods(methodBook);
+    assert.equal(design.key,'studyDesign');
+    const item=design.items[0];
+    assert.match(reviseMethod(methodBook,design,item.index,item.suggestion,'We collected anonymous forms.').changes[0].body,/would collect responses\. We collected/);
+    assert.throws(()=>reviseMethod(methodBook,design,item.index,item.suggestion,'We will collect responses.'),/past tense/);
+    assert.match(item.suggestion,/would collect/);
+    const revised=reviseMethod(methodBook,design,item.index,'The team collected anonymous responses.');
+    assert.equal(revised.chapters.chapter3.studyDesign,'<p>The team collected anonymous responses.</p>'+table);
+    assert.deepEqual(revised.chapters._sectionReviews,{'chapter1.scope':'stable'});
+    assert.throws(()=>reviseMethod(revised.chapters,design,item.index,item.suggestion),/changed/);
+    assert.throws(()=>reviseMethod(methodBook,design,item.index,item.text),/verified/);
+    assert.deepEqual(reportNumbers('15 of 24 (62.5%); 9 of 29 (31%); 15/24 (18.75%)'),['15/24 (18.75%)']);
+    assert.match(report.chapters.preliminaryPages.abstract,/simulated questionnaire records/);
+    assert.match(report.chapters.preliminaryPages.abstract,/P1 /);
+    assert.match(report.chapters.preliminaryPages.abstract,/B1 /);
+    const actual=assembleReport(title,book,false,sources,JSON.stringify(responseText),'A clinic survey used anonymous forms.');
+    assert.match(actual.chapters.preliminaryPages.abstract,/clinic survey/);
+    assert.doesNotMatch(reportRequest(title,book,false,sources),/clinic survey/);
+    assert.throws(()=>assembleReport(title,book,false,sources,JSON.stringify(responseText),'word '.repeat(301)),/300 words/);
     assert.equal(JSON.stringify(book),before);
     assert.match(report.title,/SIMULATED DATA ONLY/);
     assert.equal(report.chapters.preliminaryPages.dedication,book.preliminaryPages.dedication);

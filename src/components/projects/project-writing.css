@@ -1,0 +1,90 @@
+/* The roadmap is portalled, so it shares the editor's local tokens explicitly. */
+.writing-controls {
+  --writing-paper: 48 45% 99%;
+  --writing-ink: 195 28% 16%;
+  --writing-rule: 195 16% 85%;
+}
+
+:root:not(.dark) .writing-controls {
+  --primary: 174.95 85.59% 21.76%;
+  --primary-foreground: 0 0% 100%;
+  --ring: var(--primary);
+  --card: var(--writing-paper);
+  --border: var(--writing-rule);
+  --foreground: var(--writing-ink);
+  color: hsl(var(--foreground));
+}
+
+.writing-controls [data-section-heading] {
+  letter-spacing: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.writing-controls nav[aria-label="Manuscript sections"] button:focus-visible,
+.writing-controls [role="toolbar"] :is(button, summary):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+/* Keep the shared formatting controls aligned with the sticky section bar. */
+.project-writing-shell [role="toolbar"] {
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+  border-radius: 6px 6px 0 0;
+  border-color: hsl(var(--border));
+  padding: 4px;
+  gap: 2px;
+}
+
+.project-writing-shell [role="toolbar"] summary {
+  color: inherit;
+}
+
+.project-writing-shell [role="toolbar"] details > div {
+  background: hsl(var(--card));
+}
+
+.project-writing-shell [role="toolbar"] :is(button, summary):hover,
+.project-writing-shell [role="toolbar"] [aria-pressed="true"],
+.project-writing-shell [role="toolbar"] details[open] summary,
+.project-writing-shell [data-workspace-action-bar] [aria-pressed="true"] {
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+}
+
+.project-writing-shell [role="toolbar"] [aria-pressed="true"] {
+  box-shadow: inset 0 -2px hsl(var(--primary));
+}
+
+.project-writing-shell [contenteditable][role="textbox"] {
+  background: hsl(var(--writing-paper));
+  color: hsl(var(--writing-ink));
+  padding: 0.75rem;
+  scroll-margin-top: calc(var(--editor-toolbar-top) + 4rem);
+  scroll-margin-bottom: calc(var(--section-actions-height, 10rem) + 1rem);
+}
+
+.project-writing-shell [contenteditable][role="textbox"]:focus {
+  box-shadow: inset 3px 0 hsl(var(--primary));
+}
+
+.project-writing-shell [data-workspace-action-bar] {
+  background: hsl(var(--card));
+  box-shadow: 0 -3px 10px hsl(var(--writing-ink) / 0.05);
+}
+
+@media (max-width: 639px) {
+  .project-writing-shell [data-workspace-action-bar] > div:last-of-type > div {
+    justify-content: flex-end;
+  }
+
+  .project-writing-shell [data-workspace-action-bar] button {
+    height: auto;
+    white-space: normal;
+  }
+
+  .project-writing-shell [data-writing-focus="true"] [data-workspace-action-bar] > p {
+    -webkit-line-clamp: 1;
+  }
+}

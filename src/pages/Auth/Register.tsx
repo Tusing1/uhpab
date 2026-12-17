@@ -13,7 +13,6 @@ import SchoolPicker from '@/components/forms/SchoolPicker';
 import { findSchoolById } from '@/data/schools';
 import { courseOptions, otherCourseOption } from '@/data/courses';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getGeminiApiKeyIssue, verifyGeminiApiKey } from '@/lib/geminiApiKey';
 
 const isCustomSchool = (schoolValue: string) => schoolValue.startsWith('custom-school:') && schoolValue.replace('custom-school:', '').trim().length > 0;
 const registrationDraftKey = 'uhpab:registration-draft';
@@ -28,10 +27,8 @@ const Register = () => {
   const [htin, setHtin] = useState('');
   const [researchTopic, setResearchTopic] = useState('');
   const [topicMode, setTopicMode] = useState<TopicMode>('have-topic');
-  const [geminiApiKey, setGeminiApiKey] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [isCheckingGeminiKey, setIsCheckingGeminiKey] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
   const [error, setError] = useState('');
   const [confirmationEmail, setConfirmationEmail] = useState('');
@@ -137,33 +134,19 @@ const Register = () => {
       return;
     }
 
-    const submittedGeminiApiKey = String(submittedForm.get('geminiApiKey') || '').trim();
-    const geminiKeyIssue = submittedGeminiApiKey ? getGeminiApiKeyIssue(submittedGeminiApiKey) : undefined;
-    if (geminiKeyIssue) {
-      setError(geminiKeyIssue);
-      return;
-    }
-
     signupLock.current = true;
     try {
-      let verifiedGeminiApiKey: string | undefined;
-      if (submittedGeminiApiKey) {
-        setIsCheckingGeminiKey(true);
-        verifiedGeminiApiKey = await verifyGeminiApiKey(submittedGeminiApiKey);
-      }
       const result = await register(submittedEmail, submittedPassword, name.trim(), {
         schoolId,
         className,
         htin: htin.trim(),
         researchTopic: topicMode === 'have-topic' ? researchTopic.trim() || undefined : undefined,
-        geminiApiKey: verifiedGeminiApiKey,
       });
       try { window.sessionStorage.removeItem(registrationDraftKey); } catch { /* Registration already succeeded. */ }
       if (result.needsEmailConfirmation) {
         setConfirmationEmail(submittedEmail);
         setPassword('');
         setConfirmPassword('');
-        setGeminiApiKey('');
         return;
       }
       if (topicMode === 'generate-topic') navigate('/research-topic-generator?from=signup&type=proposal');
@@ -173,7 +156,6 @@ const Register = () => {
       setError(err instanceof Error ? err.message : 'Could not create your account. Check your connection and try again.');
     } finally {
       signupLock.current = false;
-      setIsCheckingGeminiKey(false);
     }
   };
 
@@ -181,7 +163,7 @@ const Register = () => {
     <AuthShell
       eyebrow="Student account"
       title="Create account"
-      description="Have your school, course and Health Trainee Identification Number (HTIN) ready. You can choose a topic later."
+      description="Enter your student details as they appear on your school records."
       icon={<UserPlus className="h-6 w-6" />}
       contentClassName="max-w-2xl"
       footer={
@@ -205,8 +187,9 @@ const Register = () => {
           <AlertDescription>Check the confirmation email for {confirmationEmail}, then return here to sign in. If you already have an account, sign in instead.</AlertDescription>
         </Alert>}
         {draftReady && !confirmationEmail && <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="name">Full Name</Label>
+                  <Label htmlFor="name">Full name</Label>
                   <Input 
                     id="name"
                     name="name"
@@ -237,6 +220,7 @@ const Register = () => {
                     required
                   />
                 </div>
+                </div>
                 <fieldset className="min-w-0 space-y-4 border-t pt-3">
                   <legend className="pr-3 text-sm font-semibold">School details</legend>
                   <SchoolPicker
@@ -248,7 +232,7 @@ const Register = () => {
                   placeholder="Choose or type your school"
                 />
                 <div className="space-y-2">
-                  <Label htmlFor="className">Class / Course</Label>
+                  <Label htmlFor="className">Class or course</Label>
                   <Select
                     value={selectedCourse}
                     onValueChange={(value) => {
@@ -316,7 +300,7 @@ const Register = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm Password</Label>
+                  <Label htmlFor="confirmPassword">Confirm password</Label>
                   <Input 
                     id="confirmPassword"
                     name="confirm-password"
@@ -367,38 +351,9 @@ const Register = () => {
                   ) : <p className="text-sm text-muted-foreground">The topic builder opens after signup if you are signed in. You can also find it on your dashboard.</p>}
                   </div>
                 </details>
-                <details className="border-t" open={Boolean(geminiApiKey)}>
-                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Google AI Studio key (optional)</summary>
-                  <div className="space-y-2 pb-3">
-                    <p className="text-sm text-muted-foreground">You can add a key later in Settings. Leave this blank to register without one.</p>
-                    <Label htmlFor="geminiApiKey" className="sr-only">Google AI Studio key</Label>
-                      <Input
-                        id="geminiApiKey"
-                        name="geminiApiKey"
-                        type="password"
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        placeholder="Paste your Google AI Studio key"
-                        value={geminiApiKey}
-                        onChange={(e) => setGeminiApiKey(e.target.value)}
-                        onInput={updateFromInput(setGeminiApiKey)}
-                        aria-invalid={Boolean(geminiApiKey && getGeminiApiKeyIssue(geminiApiKey))}
-                        className="bg-background"
-                      />
-                      {geminiApiKey && !getGeminiApiKeyIssue(geminiApiKey) && (
-                        <p className="flex items-center gap-1 text-xs font-medium text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Correct format. We will verify it with Google before creating your account.
-                        </p>
-                      )}
-                  </div>
-                </details>
-                <Button type="submit" className="min-h-11 w-full" disabled={isLoading || isCheckingGeminiKey}>
-                  {isCheckingGeminiKey ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Checking key...</>
-                  ) : isLoading ? 'Creating Account...' : 'Create Account'}
+                <Button type="submit" className="min-h-11 w-full" disabled={isLoading}>
+                  {isLoading && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
+                  {isLoading ? 'Creating account...' : 'Create account'}
                 </Button>
               </form>}
       </div>

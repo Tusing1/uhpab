@@ -3,10 +3,9 @@ import { savedProgress as getAverageProgress } from '@/lib/studentPlan';
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
+import { WorkspacePage } from '@/components/workspace/WorkspacePage';
 import {
   WorkspaceEmptyState,
-  WorkspaceMetric,
   WorkspaceInputField,
 } from '@/components/workspace/WorkspaceWorkflow';
 import { WorkspaceRecords, WorkspacePagination } from '@/components/workspace/WorkspaceRecords';
@@ -15,6 +14,8 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { 
   Archive,
+  ArrowRight,
+  FileSearch,
   FileText,
   Plus,
   Search,
@@ -31,9 +32,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import type { Project } from '@/types';
 import { ReviewArchivePanel } from '@/pages/ReviewArchive';
+
+const dateLabel = (value: string) => new Date(value).toLocaleDateString('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala',
+});
 
 type ResearchWorkView = 'projects' | 'archive';
 
@@ -96,63 +99,49 @@ const ProjectsPage = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-6">
-        <WorkspacePageHeader
-          eyebrow="Research workspace"
-          tone="info"
-          icon={<FileText size={14} />}
-          title="My research work"
-          description="Continue projects and reopen saved document reviews from one place."
-          actions={
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                onClick={() => navigate('/projects/new')}
-                className="gap-2"
-              >
-                <Plus size={16} />
-                <span>New project</span>
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => navigate('/document-analysis')}
-                className="gap-2"
-              >
-                <FileText size={16} />
-                <span>Check document</span>
-              </Button>
-            </div>
-          }
-          aside={
-            activeView === 'projects' ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-              <WorkspaceMetric label="Projects" value={projects.length} detail="Total workspaces" tone="info" />
-              <WorkspaceMetric label="Proposals / reports" value={`${proposalCount}/${reportCount}`} detail="Current split" tone="success" />
-              <WorkspaceMetric className="col-span-2 sm:col-span-1" label="Average self-review" value={`${averageProgress}%`} detail="Across all projects" tone={averageProgress >= 70 ? 'success' : averageProgress >= 35 ? 'warning' : 'neutral'} />
-            </div> : undefined
-          }
-        />
+      <WorkspacePage width="wide" className="space-y-4 text-foreground">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold leading-8">My research work</h1>
+            {activeView === 'projects' && !isLoading && !loadError && projects.length > 0 && (
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <li><strong className="font-semibold text-foreground">{projects.length}</strong> {projects.length === 1 ? 'project' : 'projects'}</li>
+                <li>{proposalCount} {proposalCount === 1 ? 'proposal' : 'proposals'}</li>
+                <li>{reportCount} {reportCount === 1 ? 'report' : 'reports'}</li>
+                <li>Average self-review: <strong className="font-semibold text-primary">{averageProgress}%</strong></li>
+              </ul>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm"><Link to="/projects/new"><Plus size={16} />New project</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link to="/document-analysis"><FileSearch size={16} />Check document</Link></Button>
+          </div>
+        </header>
 
         <Tabs value={activeView} onValueChange={value => setActiveView(value as ResearchWorkView)}>
-          <TabsList aria-label="Research work areas" className="h-auto max-w-full flex-wrap justify-start gap-1">
-            <TabsTrigger value="projects" className="min-h-11 gap-2 whitespace-normal"><FileText size={16}/>Research projects</TabsTrigger>
-            <TabsTrigger value="archive" className="min-h-11 gap-2 whitespace-normal"><Archive size={16}/>Saved reviews</TabsTrigger>
+          <TabsList aria-label="Research work areas" className="grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex sm:w-auto">
+            <TabsTrigger value="projects" className="min-h-11 min-w-0 gap-2 whitespace-normal px-2 data-[state=active]:text-primary sm:min-h-10 sm:px-3"><FileText size={16}/>Research projects</TabsTrigger>
+            <TabsTrigger value="archive" className="min-h-11 min-w-0 gap-2 whitespace-normal px-2 data-[state=active]:text-primary sm:min-h-10 sm:px-3"><Archive size={16}/>Saved reviews</TabsTrigger>
           </TabsList>
-          <TabsContent value={activeView} className="mt-6 min-w-0">
+          <TabsContent value={activeView} className="mt-4 min-w-0">
         {activeView === 'archive' ? (
           <ReviewArchivePanel />
         ) : (
           <>
-            <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(140px,180px)]">
+            <div className="grid min-w-0 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(140px,180px)]">
+              <div className="min-[420px]:col-span-2 sm:col-span-1">
                 <WorkspaceInputField id="project-search" label="Search projects"
                   placeholder="Search by title"
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                 />
-              <div className="grid gap-2"><Label htmlFor="project-type-filter">Project type</Label>
+              </div>
+              <div className="grid min-w-0 gap-2"><Label htmlFor="project-type-filter">Project type</Label>
               <Select
                 value={filterType}
                 onValueChange={value => { setFilterType(value); setPage(1); }}
               >
-                <SelectTrigger id="project-type-filter" className="min-h-11 border-foreground/35">
+                <SelectTrigger id="project-type-filter" className="min-h-11 gap-1 bg-card px-2 sm:px-3">
                   <SelectValue placeholder="Filter by type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -162,12 +151,12 @@ const ProjectsPage = () => {
                 </SelectContent>
               </Select>
               </div>
-              <div className="grid gap-2"><Label htmlFor="project-sort">Sort projects</Label>
+              <div className="grid min-w-0 gap-2"><Label htmlFor="project-sort">Sort projects</Label>
               <Select
                 value={sortBy}
                 onValueChange={value => { setSortBy(value); setPage(1); }}
               >
-                <SelectTrigger id="project-sort" className="min-h-11 border-foreground/35">
+                <SelectTrigger id="project-sort" className="min-h-11 gap-1 bg-card px-2 sm:px-3">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
@@ -221,13 +210,61 @@ const ProjectsPage = () => {
                 }
               />
             ) : (
-              <div className="mt-5 min-w-0">
-                <WorkspaceRecords id="project-records" label="Research projects" records={visibleProjects} recordKey={project => project.id} columns={[
-                  { key: 'title', label: 'Project', className: 'md:w-[42%]', render: project => <Link to={`/projects/${project.id}`} className="font-semibold leading-6 text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{project.title}</Link> },
-                  { key: 'type', label: 'Type', render: project => <Badge variant="outline" className="gap-1">{project.type === 'proposal' ? <FilePlus size={14}/> : <FileEdit size={14}/>}{project.type === 'proposal' ? 'Proposal' : 'Report'}</Badge> },
-                  { key: 'progress', label: 'Self-review progress', render: project => <div className="space-y-2"><span>{Math.round(getAverageProgress(project))}%</span><Progress value={getAverageProgress(project)} aria-label={`Self-review progress for ${project.title}`} className="h-1.5"/></div> },
-                  { key: 'updated', label: 'Last updated', render: project => <time dateTime={project.updatedAt}>{new Date(project.updatedAt).toLocaleDateString()}</time> },
-                ]}/>
+              <div className="mt-4 min-w-0">
+                <WorkspaceRecords
+                  id="project-records"
+                  label="Research projects"
+                  records={visibleProjects}
+                  recordKey={project => project.id}
+                  columns={[
+                    {
+                      key: 'title', label: 'Project',
+                      className: 'md:align-middle',
+                      render: project => (
+                        <>
+                          <Link to={`/projects/${project.id}`} className="font-semibold leading-5 underline-offset-4 hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                            {project.title}
+                          </Link>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 font-medium capitalize text-primary">
+                              {project.type === 'proposal' ? <FilePlus size={14} /> : <FileEdit size={14} />}
+                              {project.type}
+                            </span>
+                            <time dateTime={project.updatedAt}>Updated {dateLabel(project.updatedAt)}</time>
+                          </div>
+                        </>
+                      ),
+                    },
+                    {
+                      key: 'progress', label: 'Self-review',
+                      className: 'md:w-40 md:align-middle lg:w-48',
+                      render: project => {
+                        const progress = getAverageProgress(project);
+                        return (
+                          <div className="flex max-w-xs items-center gap-2">
+                            <Progress value={progress} aria-label={`Self-review progress for ${project.title}`} className="h-1.5 bg-muted shadow-none" />
+                            <span className="w-11 shrink-0 text-right text-sm tabular-nums">{Math.round(progress)}%</span>
+                          </div>
+                        );
+                      },
+                    },
+                    {
+                      key: 'action', label: 'Next step',
+                      className: 'md:w-36 md:align-middle',
+                      render: project => {
+                        const complete = getAverageProgress(project) === 100;
+                        const label = complete ? 'Open' : 'Continue';
+                        return (
+                          <Button asChild variant="outline" size="sm" className="text-primary">
+                            <Link to={`/projects/${project.id}${complete ? '' : '/edit'}`} aria-label={`${label} ${project.title}`}>
+                              {label}<ArrowRight size={15} />
+                            </Link>
+                          </Button>
+                        );
+                      },
+                    },
+                  ]}
+                />
                 <WorkspacePagination page={currentPage} total={filteredProjects.length} pageSize={pageSize} onPageChange={setPage} resultsId="project-records" noun="projects" singularNoun="project"/>
               </div>
             )}

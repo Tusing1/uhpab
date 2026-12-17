@@ -9,7 +9,7 @@ export default {
 		"./src/**/*.{ts,tsx}",
 	],
 	prefix: "",
-		theme: {
+	theme: {
 		container: {
 			center: true,
 			padding: {
@@ -38,6 +38,7 @@ export default {
 				foreground: 'hsl(var(--foreground))',
 				primary: {
 					DEFAULT: 'hsl(var(--primary))',
+					hover: 'hsl(var(--primary-hover))',
 					foreground: 'hsl(var(--primary-foreground))'
 				},
 				secondary: {
@@ -90,33 +91,36 @@ export default {
 					ring: 'hsl(var(--sidebar-ring))'
 				},
 				uhpab: {
-					50: '#eaf5ff',
-					100: '#d9eeff',
-					200: '#b8ddff',
-					300: '#82c3ff',
-					400: '#479fff',
-					500: '#1e7cff',
-					600: '#0055ff',
-					700: '#0044de',
-					800: '#0033a6',
-					900: '#033087',
-					950: '#021d56',
+					50: '#effaf8',
+					100: '#d6f1ed',
+					200: '#ade4dd',
+					300: '#79cfc5',
+					400: '#43b2a7',
+					500: '#208f85',
+					600: '#08675f',
+					700: '#07554f',
+					800: '#084540',
+					900: '#0b3936',
+					950: '#042422',
 				},
 				accent1: {
-					50: '#f4f0ff',
-					100: '#ebe3ff',
-					200: '#d9cbff',
-					300: '#bda4ff',
-					400: '#9f73ff',
-					500: '#8645fc',
-					600: '#7c2cf3',
-					700: '#6a1fdd',
-					800: '#581cb3',
-					900: '#491b92',
-					950: '#2c0e65',
+					50: '#fffaf0',
+					100: '#fdf1d4',
+					200: '#f7e0a8',
+					300: '#efc771',
+					400: '#dfab42',
+					500: '#bd871f',
+					600: '#976511',
+					700: '#795010',
+					800: '#654214',
+					900: '#543716',
+					950: '#301c08',
 				}
 			},
 			borderRadius: {
+				xl: 'var(--radius)',
+				'2xl': 'var(--radius)',
+				'3xl': 'var(--radius)',
 				lg: 'var(--radius)',
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'
@@ -150,10 +154,10 @@ export default {
 				},
 				'soft-pulse': {
 					'0%, 100%': {
-						boxShadow: '0 0 0 0 rgba(30, 124, 255, 0.16)'
+						boxShadow: '0 0 0 0 hsl(var(--primary) / 0.16)'
 					},
 					'50%': {
-						boxShadow: '0 0 0 8px rgba(30, 124, 255, 0)'
+						boxShadow: '0 0 0 8px hsl(var(--primary) / 0)'
 					}
 				}
 			},

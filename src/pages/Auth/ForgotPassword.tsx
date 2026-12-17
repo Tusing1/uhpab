@@ -63,7 +63,7 @@ const ForgotPassword = () => {
           </Alert>
         )}
         {message && (
-          <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
+          <Alert className="border-success/25 bg-success-muted text-success">
             <MailCheck className="h-4 w-4" />
             <AlertDescription>{message}</AlertDescription>
           </Alert>
