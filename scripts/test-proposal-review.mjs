@@ -16,6 +16,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/draftQuality";',
   'export * from "@/lib/sectionCorrection";',
   'export * from "@/lib/documentReview";',
+  'export * from "@/lib/depthReview";',
   'export {questionFocus} from "@/lib/researchFormulation";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
@@ -76,6 +77,25 @@ const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await 
 const change=(from,to)=>JSON.stringify({from,to});
 const line='In May 2027, the tutor may support the trainee if sessions overlap.';
 const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
+const {depthInstructions,depthResults,compareExcerpt,evidenceRows,checkRecord}=await import(pathToFileURL(output));
+const citationStep={section:'chapter2',component:'body',text:'The survey found a rate of 45% (Kato, 2024).'};
+const refStep={section:'references',text:'Kato, P. (2024). A student survey. Journal. https://doi.org/10.1234/example'};
+const [record]=evidenceRows([citationStep,refStep]);
+assert.equal(record.doi,'10.1234/example');
+const work={DOI:record.doi,title:['A student survey'],author:[{family:'Kato'}],publisher:'Journal',published:{'date-parts':[[2024]]}};
+assert.match(checkRecord(record,work),/Findings not verified/);
+assert.match(checkRecord(record,{...work,published:{'date-parts':[[2023]]},'published-print':work.published}),/Confirm the edition/);
+assert.match(checkRecord(record,{...work,title:['A student']}),/Compare/);
+assert.match(checkRecord(record,{...work,title:['A student'],subtitle:['survey']}),/Findings not verified/);
+assert.match(checkRecord(record,{...work,title:['Another study']}),/Compare/);
+assert.equal(evidenceRows([citationStep,{...refStep,text:refStep.text+'\n'+refStep.text}])[0].ambiguous,true);
+assert.match(compareExcerpt(citationStep.text,'Observed: 145%'),/Not found/);
+assert.match(compareExcerpt(citationStep.text,'Observed: 45.0%'),/denominator/);
+const depth=reviewGroups([citationStep,refStep],depthInstructions).groups[0];
+const item={section:1,focus:'scope',quote:citationStep.text,question:'Who was surveyed?'};
+const verified=depthResults(depth,JSON.stringify([item,{...item,quote:'Invented supporting passage.'},{...item,section:2},{...item,focus:'fake'}]));
+assert.equal(verified.findings.length,1);
+assert.equal(verified.rejected,3);
 const parts=['The target is 30 trainees.','The target is 20 trainees.','x'.repeat(23000),'y'.repeat(23000),'z'.repeat(33000)].map((text,i)=>({text,component:i?'step'+i:'scope'}));
 const {groups,skipped}=reviewGroups(parts);
 assert.deepEqual(skipped,[parts[4]]);

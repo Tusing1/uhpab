@@ -11,12 +11,9 @@ const instructions=[
 ].join('\n');
 
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
-function prompt(steps:PlanStep[]){
-  return instructions+'\n'+JSON.stringify(steps.map((s,i)=>[i+1,s.section,s.component,clean(s.text)]));
-}
-
 // Repeat the methodological anchors for each batch. Never silently truncate a section.
-export function reviewGroups(steps:PlanStep[]){
+export function reviewGroups(steps:PlanStep[],task=instructions){
+  const prompt=(items:PlanStep[])=>task+'\n'+JSON.stringify(items.map((s,i)=>[i+1,s.section,s.component,clean(s.text)]));
   const readable=steps.filter(s=>clean(s.text));
   const core=readable.filter(s=>/^(specificObjectives|researchQuestions|scope|studyDesign|studyPopulation|sampleSize|studyVariables|inclusionExclusion|dataManagement|dataPresentation|tools)$/.test(s.component));
   const shared=prompt(core).length<12000?core:[];

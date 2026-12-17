@@ -5,9 +5,11 @@ import {generateWriting} from '@/lib/personalWritingProvider';
 import {reviewGroups,readConflicts,type ReviewGroup} from '@/lib/documentReview';
 import type {PlanStep} from '@/lib/studentPlan';
 
-type Result=ReturnType<typeof readConflicts>&{provider:string};
-export function DocumentReview({steps,openStep,disabled}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean}){
-  const {groups,skipped}=useMemo(()=>reviewGroups(steps),[steps]);
+import {depthInstructions,depthResults} from '@/lib/depthReview';
+import {EvidenceReview} from './EvidenceReview';
+type Result=(ReturnType<typeof readConflicts>|ReturnType<typeof depthResults>)&{provider:string};
+export function DocumentReview({steps,openStep,disabled,depth=false}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean;depth?:boolean}){
+  const {groups,skipped}=useMemo(()=>reviewGroups(steps,depth?depthInstructions:undefined),[steps,depth]);
   const [results,setResults]=useState<Record<number,{prompt:string;result?:Result;error?:string}>>({});
   const [loading,setLoading]=useState<number>();
   const [wait,setWait]=useState(0);
@@ -25,7 +27,7 @@ export function DocumentReview({steps,openStep,disabled}:{steps:PlanStep[];openS
     const {prompt}=group;
     try{
       const response=managedWriting?await studentWriting(prompt):{text:await generateWriting(prompt),provider:'Writing provider'};
-      const result={...readConflicts(group,response.text||''),provider:response.provider||'Writing provider'};
+      const result={...(depth?depthResults:readConflicts)(group,response.text||''),provider:response.provider||'Writing provider'};
       setResults(prev=>({...prev,[i]:{prompt,result}}));
     }catch(e){
       const error=e instanceof SyntaxError?'Comparison was not readable. No changes made.':e instanceof Error?e.message:'Comparison unavailable.';
@@ -34,7 +36,10 @@ export function DocumentReview({steps,openStep,disabled}:{steps:PlanStep[];openS
   }
   if(!groups.length&&!skipped.length)return null;
   return <details className="border-b pb-2 text-sm">
-    <summary className="cursor-pointer py-3 font-semibold">Compare proposal sections with AI</summary>
+    <summary className="cursor-pointer py-3 font-semibold">{depth?'Academic depth & evidence':'Compare proposal sections with AI'}</summary>
+    {depth&&<><EvidenceReview steps={steps} openStep={openStep} disabled={disabled}/>
+      <h3 className="mt-4 font-semibold">Academic review with AI</h3>
+      <p>Questions about synthesis, research gaps, scope and methods. The provider cannot read the original publications.</p></>}
     <p>Each group sends its readable text, including any names, to the writing provider for one request. Use only de-identified material. Comparisons are within groups, not between groups. Nothing is edited.</p>
     {skipped.length>0&&<p className="mt-2 text-amber-800">Too long for comparison: {skipped.map(s=>s.label).join(', ')}. Review separately.</p>}
     {groups.map((g,i)=>{
@@ -43,11 +48,15 @@ export function DocumentReview({steps,openStep,disabled}:{steps:PlanStep[];openS
       return <div key={i} className="space-y-2 border-t py-3 [overflow-wrap:anywhere]">
         <details><summary className="cursor-pointer py-2">Group {i+1} · {g.steps.length} sections</summary>
           <p>{g.steps.map(s=>s.label).join(' · ')}</p></details>
-        {!result&&<Button type="button" variant="outline" disabled={disabled||loading!==undefined||wait>0} onClick={()=>run(g,i)}>{loading===i?'Comparing...':wait?'Ready in '+wait+'s':'Compare group '+(i+1)}</Button>}
+        {!result&&<Button type="button" variant="outline" disabled={disabled||loading!==undefined||wait>0} onClick={()=>run(g,i)}>{loading===i?'Reviewing...':wait?'Ready in '+wait+'s':(depth?'Review depth group ':'Compare group ')+(i+1)}</Button>}
         {entry?.error&&<p role="alert">{entry.error}</p>}
         {result&&<div role="status">
-          <p>{result.provider}: {result.findings.length===1?'1 comparison':result.findings.length+' comparisons'} to review. {result.rejected>0&&('Excluded by evidence checks: '+result.rejected+'. ' )}This is not academic clearance.</p>
-          {result.findings.map((f,j)=><div className="mt-3 border-l-2 border-primary pl-3" key={j}>
+          <p>{result.provider}: {result.findings.length} to review. {result.rejected>0&&('Excluded by evidence checks: '+result.rejected+'. ' )}This is not academic clearance.</p>
+          {result.findings.map((f,j)=>'step' in f?<div className="mt-3 border-l-2 border-primary pl-3" key={j}>
+            <button type="button" className="min-h-11 text-left text-primary underline" disabled={disabled} onClick={()=>openStep(f.step)}>{f.step.label} · {f.focus}</button>
+            <blockquote className="mb-2 text-muted-foreground">{f.quote}</blockquote>
+            <strong>{f.question}</strong>
+          </div>:<div className="mt-3 border-l-2 border-primary pl-3" key={j}>
             <strong>{f.reason}</strong>
             {[f.left,f.right].map((s,n)=><div key={n}>
               <button type="button" className="min-h-11 text-left text-primary underline" disabled={disabled} onClick={()=>openStep(s)}>{s.label}</button>
