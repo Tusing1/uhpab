@@ -5,8 +5,8 @@ type Usage = {remaining:number;limit:number;primary?:string;fallback?:boolean;pr
 const messages:Record<string,string>={
   login:'Sign in again to use project drafting.',
   student_required:'A verified student account is required.',
-  daily_limit:'Daily writing limit reached. Try again after midnight in Kampala.',
-  shared_limit:'The shared writing budget is used up for today. Try again after midnight in Kampala.',
+  daily_limit:'You reached the UHPAB limit of 20 writing attempts today. It resets at midnight in Kampala. This is separate from provider credit.',
+  shared_limit:'UHPAB reached its shared limit of 100 writing attempts today. It resets at midnight in Kampala.',
   wait:'Wait ten seconds between draft requests.',
   length:'Shorten the section or notes. The full request must fit within 32,000 characters.',
   incomplete:'The response was incomplete. No draft was inserted.',

@@ -343,10 +343,10 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
 };
 
-export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3'; sectionIds: string[] };
+export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4'; sectionIds: string[] };
 
 export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[] } = {}) => {
-  if (!scope && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
+  if ((!scope||scope.chapterKey==='chapter4') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
     throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
   if (import.meta.env?.DEV && projectType === 'report' && !scope && projectData?.chapters?._objectiveFindings) {
@@ -363,6 +363,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       if (id === 'generalObjective' && !scope.sectionIds.includes('researchObjectives')) children.push(heading('1.3 Research Objectives', HeadingLevel.HEADING_2));
       addSection(children, projectData, section.title, [scope.chapterKey, id], section.description, options.structuredSections);
       if (scope.chapterKey === 'chapter2' && id === 'body') children.push(...frameworkBlocks(projectData));
+      if (scope.chapterKey === 'chapter4' && id === 'objectiveFindings') addRegisteredChapter4Assets(children,projectData);
     }
     const references = getNestedValue(projectData?.chapters, ['references', 'content']);
     const citations = manuscriptCitations(projectData, projectType, scope);

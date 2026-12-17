@@ -3,9 +3,9 @@ import type { ManuscriptPdfResult, ManuscriptFonts } from './manuscriptPdfRuntim
 import { currentManuscriptFonts } from './manuscriptPdfFonts';
 
 export async function createManuscriptPdf(docx: Blob, title: string, onProgress?: (message: string) => void,
-  onRendered?: (model:Awaited<ReturnType<typeof manuscriptPdfModel>>, result:ManuscriptPdfResult)=>void): Promise<Blob> {
-  onProgress?.('Reading the complete saved manuscript...');
-  const model = await manuscriptPdfModel(docx, title);
+  onRendered?: (model:Awaited<ReturnType<typeof manuscriptPdfModel>>, result:ManuscriptPdfResult)=>void, chapterOnly=false): Promise<Blob> {
+  onProgress?.(chapterOnly?'Reading Chapter Four...':'Reading the complete saved manuscript...');
+  const model = await manuscriptPdfModel(docx, title, chapterOnly);
   const fonts: ManuscriptFonts = currentManuscriptFonts();
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../workers/manuscriptPdf.worker.ts', import.meta.url), { type: 'module' });

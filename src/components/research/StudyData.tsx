@@ -3,6 +3,7 @@ import { clean, csv, interpretation, optionText, parseSurvey, questionIndex, sum
 import { reviewObjectives } from '@/lib/literatureNotes';
 import InstrumentBridge from './InstrumentBridge';
 import {CollectionPlan} from './CollectionPlan';
+import {DirectEntry} from './DirectEntry';
 import {gateSignature} from '@/lib/studyData';
 import {bridgeQuestionError} from '@/lib/instrumentBridge';
 import { BatchReview, type Publish } from './ResponseWorkflow';
@@ -38,6 +39,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
   const [approved,approve]=useState(false);
 
   const analysing=section==='chapter4';
+  const [manual,setManual]=useState(false);
   const objective=objectives[idx]||'';
   const question=questions.find(q=>clean(q.code)===clean(data?.headers[column]||''));
   const numeric=kind==='number';
@@ -153,7 +155,15 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
     {analysing && <>
       {!questions.length && <p>For batch results, link your questions in Chapter Three under Research instruments first.</p>}
       <p>Use anonymous responses only. Remove names, contact details and identifying text first. Rows stay in this tab until cleared or you leave this section. Only summaries you add go into the project.</p>
-      {!data && <>
+      {!data&&questions.length>0&&<div className="flex flex-wrap gap-2">
+        <button type="button" className={manual?primary:btn} aria-pressed={manual} disabled={stale||questions.length>79} onClick={()=>setManual(true)}>Enter questionnaires</button>
+        <button type="button" className={!manual?primary:btn} aria-pressed={!manual} onClick={()=>setManual(false)}>Import or paste</button>
+      </div>}
+      {stale&&<p role="alert">Review the linked questions and objectives in Chapter Three before entering responses.</p>}
+      {!stale&&questions.length>0&&questions.length<=79&&<div hidden={!manual||!!data}>
+        <DirectEntry key={JSON.stringify(questions)} chapters={chapters} publish={publish} backup={grid=>download('anonymous-responses',grid)}/>
+      </div>}
+      {!data&&(!manual||stale||!questions.length||questions.length>79) && <>
         <label className="block">CSV, TSV or single-sheet Excel (.xlsx)
           <input className={field+' text-sm'} type="file" accept=".csv,.tsv,.xlsx" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importFile(f)}}/>
         </label>

@@ -18,6 +18,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/documentReview";',
   'export * from "@/lib/depthReview";',
   'export {collectionPlan} from "@/lib/collectionPlan";',
+  'export * from "@/lib/directEntry";',
   'export {dataset} from "@/lib/studyData";',
   'export {reviewObjectives} from "@/lib/literatureNotes";',
   'export {responseBatch} from "@/lib/responseBatch";',
@@ -101,6 +102,21 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
   assert.ok(plan(html.replace('B1','P1')).issues.length);
   assert.ok(plan(html.replace('N = no;','')).issues.length);
   chapters._dataQuestions=items;
+  const {recordEntry,entryData,eligibility}=await import(pathToFileURL(output));
+  const first=recordEntry(items,[],'R001',['E','R']);
+  assert.throws(()=>recordEntry(items,first,'r001',['N','Y']),/already entered/);
+  assert.throws(()=>recordEntry(items,first,'R002',['E']),/B1/);
+  assert.throws(()=>recordEntry(items,first,'R002',['E','E']),/answer code/);
+  assert.throws(()=>recordEntry(items,first,'R002',['','']),/No answers/);
+  const corrected=recordEntry(items,first,'R001',['N','Y'],0);
+  assert.deepEqual(first,[['R001','E','R']]);
+  assert.deepEqual(entryData(items,corrected).rows,[['R001','N','Y']]);
+  const gated=[{code:'A',options:['Yes','No']},{code:'B',options:[],askIf:{code:'A',answer:'Yes'}}];
+  assert.equal(eligibility(gated[1],gated,['2']),'skip');
+  assert.throws(()=>recordEntry(gated,[],'R001',['1','lots']),/number/);
+  assert.throws(()=>recordEntry(gated,[],'R001',['','5']),/eligibility/);
+  assert.deepEqual(recordEntry(gated,[],'R001',['2','5']),[['R001','2','']]);
+  assert.deepEqual(recordEntry(gated,[],'R001',['1','0']),[['R001','1','0']]);
   const batch=(p='N',missing='')=>responseBatch(chapters,dataset([['record_id','P1','B1'],['T1',p,'N'],['T2','E','Y'],['T3','X','R'],['T4','R','N'],['T5','','Y']]),missing);
   assert.ok(batch('Y').errors.length);
   assert.ok(batch('N','N').errors.length);

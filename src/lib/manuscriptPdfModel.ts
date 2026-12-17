@@ -24,7 +24,7 @@ const xml = (bytes: Uint8Array) => {
 const base64 = (bytes: Uint8Array) => { let value = ''; for (let n = 0; n < bytes.length; n += 16384) value += String.fromCharCode(...bytes.subarray(n, n + 16384)); return btoa(value); };
 
 /** Only accepts the DOCX just produced by our manuscript builder, never arbitrary uploads. */
-export async function manuscriptPdfModel(blob: Blob, title: string): Promise<ManuscriptPdfModel> {
+export async function manuscriptPdfModel(blob: Blob, title: string, chapterOnly=false): Promise<ManuscriptPdfModel> {
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
   if (!files['word/document.xml']) throw new Error('The complete manuscript could not be read. Nothing was exported.');
   const document = xml(files['word/document.xml']);
@@ -33,7 +33,7 @@ export async function manuscriptPdfModel(blob: Blob, title: string): Promise<Man
   const relationships = files['word/_rels/document.xml.rels'] ? xml(files['word/_rels/document.xml.rels']) : undefined;
   const relations = relationships ? children(relationships) : [];
   const blocks: ManuscriptBlock[] = [];
-  let region: Base['region'] = 'cover', pendingBreak = false, suppressListBody = false;
+  let region: Base['region'] = chapterOnly?'main':'cover', pendingBreak = false, suppressListBody = false;
   const base = (): Base => ({ id: `manuscript-${blocks.length}`, region, breakBefore: pendingBreak || undefined });
   const paragraph = (node: Element): ManuscriptParagraph => {
     const props = child(node, 'w:pPr'), style = props && val(child(props, 'w:pStyle')) || '';

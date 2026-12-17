@@ -64,6 +64,25 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
   const results=currentAnalysis(chapters);
   const objectives=reviewObjectives(chapters);
   const stale=analysisState(chapters)==='stale';
+  async function exportFindings(format:'docx'|'pdf'){
+    setBusy(true);setMessage('Preparing Chapter Four findings...');
+    try{
+      const {buildTemplateDocx}=await import('@/lib/api');
+      const doc=await buildTemplateDocx('report',{title,chapters},{chapterKey:'chapter4',sectionIds:['objectiveFindings']});
+      let file=doc;
+      if(format==='pdf'){
+        const fonts=await import('@/lib/manuscriptPdfFonts');
+        if(!fonts.manuscriptFontsReady())await fonts.configureBundledFonts();
+        const {createManuscriptPdf}=await import('@/lib/manuscriptPdf');
+        file=await createManuscriptPdf(doc,title,setMessage,undefined,true);
+      }
+      const url=URL.createObjectURL(file);
+      triggerBrowserDownload(url,sanitizeFileName(title).slice(0,85)+'-findings.'+format);
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setMessage('Download requested. Check Downloads for the findings file.');
+    }catch(e){setMessage(e instanceof Error?e.message:'Could not export findings.')}
+    finally{setBusy(false)}
+  }
   async function download(){
     setBusy(true);setMessage('');
     try {
@@ -98,7 +117,14 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
         ].map(([s,id,label])=><Button key={id} type="button" disabled={disabled||busy} variant="outline" onClick={()=>open(s,id)}>{label}</Button>)}
       </div>
       {!results.length ? <p>In Chapter Four, open Analyse responses and apply a reviewed batch to prepare slides.</p> : <>
-        {unsaved && <p role="status">Save the current draft before downloading slides.</p>}
+        {unsaved && <p role="status">Save the current draft before downloading findings or slides.</p>}
+        <h4 className="font-semibold">4.2 Findings by objective</h4>
+        {!chapters.chapter4?.objectiveFindings?.trim() ? <p>Write the findings by objective before downloading this section.</p> :
+          <div className="flex flex-wrap gap-2">
+            {(['docx','pdf'] as const).map(format=><Button key={format} type="button" variant="outline" disabled={disabled||busy||unsaved} onClick={()=>exportFindings(format)}>
+              <Download size={16} className="mr-2"/>Findings {format.toUpperCase()}
+            </Button>)}
+          </div>}
         <label className="flex items-start gap-2"><input type="checkbox" disabled={unsaved} className="mt-1 shrink-0"
           checked={confirmed===snapshot} onChange={e=>confirm(e.target.checked?snapshot:'')}/>
           I checked these summaries against the saved Chapter Five text. Slides include the measures above and available discussion, conclusions and recommendations.</label>

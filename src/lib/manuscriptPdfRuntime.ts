@@ -78,12 +78,13 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
     return lines * (parsed.normal.ascent - parsed.normal.descent + parsed.normal.lineGap) / parsed.normal.unitsPerEm * 12 * 1.7;
   });
   const gap = (660 - coverHeights.reduce((sum, height) => sum + height, 0)) / Math.max(1, cover.length - 1);
-  if (cover.length !== 4 || gap < 20) throw new Error('The title-page details are too long for the required single-page cover. Shorten them or download Word for layout review.');
+  const standalone=model.blocks.every(block=>block.region==='main');
+  if (!standalone && (cover.length !== 4 || gap < 20)) throw new Error('The title-page details are too long for the required single-page cover. Shorten them or download Word for layout review.');
   for (let attempt = 0; attempt < 6; attempt++) {
     progress(attempt ? 'Checking contents, page numbers and final layout...' : 'Laying out the complete manuscript...');
     const mainStart = previous[main.id] || 2;
     const label = (id: string) => !previous[id] ? '000' : previous[id] < mainStart ? roman(previous[id] - 1) : String(previous[id] - mainStart + 1);
-    const content: Content[] = [{ stack: cover.map((block, index) => ({ ...p(block), margin: [0, 0, 0, index < cover.length - 1 ? gap : 0], alignment: 'center' })), unbreakable: true }];
+    const content: Content[] = standalone?[]:[{ stack: cover.map((block, index) => ({ ...p(block), margin: [0, 0, 0, index < cover.length - 1 ? gap : 0], alignment: 'center' })), unbreakable: true }];
     const consumed = new Set<string>();
     for (let index = 0; index < model.blocks.length; index++) {
       const block = model.blocks[index];
@@ -158,8 +159,8 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       content.push(block.breakBefore || headingBreaks.has(block.id) ? { stack: [value], pageBreak: 'before' } : value);
     }
     const definition: TDocumentDefinitions = { pageSize: 'A4', pageMargins: [72, 72, 72, 72], defaultStyle: { font: 'Manuscript', fontSize: 12, color: '#000000', lineHeight: 1.7 },
-      info: { title: model.title, creator: 'UHPAB Study', subject: `Complete saved manuscript; ${model.version}. References and approvals remain unverified.` }, content,
-      footer: current => current === 1 ? null : { text: current < mainStart ? roman(current - 1) : String(current - mainStart + 1), font: 'Manuscript', lineHeight: 1, alignment: 'center', fontSize: 12, margin: [72, 20, 72, 0] },
+      info: { title: model.title, creator: 'UHPAB Study', subject: `${standalone?'Chapter Four':'Complete saved manuscript'}; ${model.version}. References and approvals remain unverified.` }, content,
+      footer: current => !standalone && current === 1 ? null : { text: current < mainStart ? roman(current - 1) : String(current - mainStart + 1), font: 'Manuscript', lineHeight: 1, alignment: 'center', fontSize: 12, margin: [72, 20, 72, 0] },
       pageBreakBefore: node => {
         if (node.pages > MANUSCRIPT_PDF_LIMITS.pages) throw new Error('The manuscript exceeds 500 PDF pages. Download its Word copy instead.');
         // Headings are moved once, using actual destinations below. A second
@@ -171,7 +172,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
     const bytes = new Uint8Array(await pdfMake.createPdf(definition).getBuffer());
     if (bytes.byteLength > MANUSCRIPT_PDF_LIMITS.bytes) throw new Error('This PDF exceeds 25 MB. Use smaller appendix images or download Word.');
     const actual = await destinationPages(bytes);
-    if (actual.pageMap[prelim.id] !== 2 || !actual.pageMap[main.id]) throw new Error('The cover or chapter numbering could not be verified. No incomplete PDF was created.');
+    if (standalone ? actual.pageMap[main.id]!==1 : actual.pageMap[prelim.id] !== 2 || !actual.pageMap[main.id]) throw new Error('The cover or chapter numbering could not be verified. No incomplete PDF was created.');
     const targets = [main, ...entries, ...captions];
     const missingTarget=targets.find(entry=>!actual.pageMap[entry.id]);
     if (missingTarget) throw new Error(`A contents entry could not be linked to its manuscript page: ${missingTarget.kind==='paragraph' ? paragraphText(missingTarget) : 'section'}. No incomplete PDF was created.`);
