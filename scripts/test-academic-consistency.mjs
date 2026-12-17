@@ -24,6 +24,8 @@ clean.chapter3.studyVariables='Score A1-A2. Exclude blanks.';
 clean.appendices.tools='In the past four weeks. Blanks are excluded. '+table([['A1','Question'],['A2','Question']])+' A1:Y A2:N';
 clean.appendices.informationSheets='The previous 4 weeks.';
 assert.deepEqual(run(clean),[]);
+const mixed={chapter1:{specificObjectives:'To assess attendance in March 2027.'},chapter3:{inclusionExclusion:'Students aged 18 years or older.',dataCollection:'Data collection will take place in June 2027.',studyVariables:'Use P1 to P3.'},appendices:{informationSheets:'Students aged 16 years or older.',tools:table([['P1'],['P3']])}};
+for(const rule of ['minimum-age','study-month','instrument'])assert.ok(run(mixed).includes(rule));
 const displays=['Table','Figure','Table'].map(type=>({type,objectiveKey:'objective2'}));
 assert.ok(run({_tableFigureRegister:displays},'report').includes('objective-displays'));
 assert.ok(!run({_tableFigureRegister:displays.slice(0,2)},'report').includes('objective-displays'));

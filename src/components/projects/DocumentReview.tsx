@@ -1,0 +1,61 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {managedWriting,studentWriting} from '@/lib/studentWriting';
+import {generateWriting} from '@/lib/personalWritingProvider';
+import {reviewGroups,readConflicts,type ReviewGroup} from '@/lib/documentReview';
+import type {PlanStep} from '@/lib/studentPlan';
+
+type Result=ReturnType<typeof readConflicts>&{provider:string};
+export function DocumentReview({steps,openStep,disabled}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean}){
+  const {groups,skipped}=useMemo(()=>reviewGroups(steps),[steps]);
+  const [results,setResults]=useState<Record<number,{prompt:string;result?:Result;error?:string}>>({});
+  const [loading,setLoading]=useState<number>();
+  const [wait,setWait]=useState(0);
+  useEffect(()=>{
+    if(!wait)return;
+    const timer=setTimeout(()=>setWait(wait-1),1000);
+    return ()=>clearTimeout(timer);
+  },[wait]);
+  const lock=useRef(false);
+  async function run(group:ReviewGroup,i:number){
+    if(lock.current||disabled||wait)return;
+    lock.current=true;
+    setLoading(i);
+    setResults(prev=>({...prev,[i]:{prompt:group.prompt}}));
+    const {prompt}=group;
+    try{
+      const response=managedWriting?await studentWriting(prompt):{text:await generateWriting(prompt),provider:'Writing provider'};
+      const result={...readConflicts(group,response.text||''),provider:response.provider||'Writing provider'};
+      setResults(prev=>({...prev,[i]:{prompt,result}}));
+    }catch(e){
+      const error=e instanceof SyntaxError?'Comparison was not readable. No changes made.':e instanceof Error?e.message:'Comparison unavailable.';
+      setResults(prev=>({...prev,[i]:{prompt,error}}));
+    }finally{if(managedWriting)setWait(10);lock.current=false;setLoading(undefined)}
+  }
+  if(!groups.length&&!skipped.length)return null;
+  return <details className="border-b pb-2 text-sm">
+    <summary className="cursor-pointer py-3 font-semibold">Compare proposal sections with AI</summary>
+    <p>Each group sends its readable text, including any names, to the writing provider for one request. Use only de-identified material. Comparisons are within groups, not between groups. Nothing is edited.</p>
+    {skipped.length>0&&<p className="mt-2 text-amber-800">Too long for comparison: {skipped.map(s=>s.label).join(', ')}. Review separately.</p>}
+    {groups.map((g,i)=>{
+      const entry=results[i]?.prompt===g.prompt?results[i]:undefined;
+      const result=entry?.result;
+      return <div key={i} className="space-y-2 border-t py-3 [overflow-wrap:anywhere]">
+        <details><summary className="cursor-pointer py-2">Group {i+1} · {g.steps.length} sections</summary>
+          <p>{g.steps.map(s=>s.label).join(' · ')}</p></details>
+        {!result&&<Button type="button" variant="outline" disabled={disabled||loading!==undefined||wait>0} onClick={()=>run(g,i)}>{loading===i?'Comparing...':wait?'Ready in '+wait+'s':'Compare group '+(i+1)}</Button>}
+        {entry?.error&&<p role="alert">{entry.error}</p>}
+        {result&&<div role="status">
+          <p>{result.provider}: {result.findings.length===1?'1 comparison':result.findings.length+' comparisons'} to review. {result.rejected>0&&('Excluded by evidence checks: '+result.rejected+'. ' )}This is not academic clearance.</p>
+          {result.findings.map((f,j)=><div className="mt-3 border-l-2 border-primary pl-3" key={j}>
+            <strong>{f.reason}</strong>
+            {[f.left,f.right].map((s,n)=><div key={n}>
+              <button type="button" className="min-h-11 text-left text-primary underline" disabled={disabled} onClick={()=>openStep(s)}>{s.label}</button>
+              <blockquote>{n?f.other:f.quote}</blockquote>
+            </div>)}
+          </div>)}
+        </div>}
+      </div>;
+    })}
+  </details>;
+}

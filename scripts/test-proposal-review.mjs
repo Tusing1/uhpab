@@ -15,6 +15,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/sectionDraftBudgets";',
   'export * from "@/lib/draftQuality";',
   'export * from "@/lib/sectionCorrection";',
+  'export * from "@/lib/documentReview";',
   'export {questionFocus} from "@/lib/researchFormulation";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
@@ -74,6 +75,21 @@ assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]
 const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await import(pathToFileURL(output));
 const change=(from,to)=>JSON.stringify({from,to});
 const line='In May 2027, the tutor may support the trainee if sessions overlap.';
+const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
+const parts=['The target is 30 trainees.','The target is 20 trainees.','x'.repeat(23000),'y'.repeat(23000),'z'.repeat(33000)].map((text,i)=>({text,component:i?'step'+i:'scope'}));
+const {groups,skipped}=reviewGroups(parts);
+assert.deepEqual(skipped,[parts[4]]);
+assert.equal(groups.length,2);
+assert.ok(groups.every(g=>g.prompt.length<=31500&&g.steps.includes(parts[0])));
+const pair={a:1,b:2,quote:parts[0].text,other:parts[1].text,reason:'Two targets.'};
+const compared=readConflicts(groups[0],JSON.stringify([pair,{...pair,b:1},{...pair,quote:'The target is 90 trainees.'}]));
+assert.equal(compared.rejected,2);
+const quotes=['If the number of eligible students is 108 or fewer, all eligible students will be invited.','Review X X Pilot X Survey X'];
+assert.equal(readConflicts({steps:quotes.map(text=>({text}))},JSON.stringify([{...pair,quote:quotes[0],other:quotes[1]}])).rejected,1);
+assert.equal(compared.findings.length,1);
+assert.throws(()=>readConflicts(groups[0],'{}'));
+assert.equal(applyPhrase(line,JSON.stringify([{from:'may',to:'will'},{from:'sessions overlap',to:'sessions coincide'}])),line.replace('overlap','coincide'));
+assert.throws(()=>applyPhrase(line,'[]'));
 assert.equal(applyPhrase(line,change('sessions overlap','sessions coincide')),line.replace('overlap','coincide'));
 for(const [from,to] of [['2027','2028'],['may support','supports'],['May','June'],['the tutor may support the trainee','the trainee may support the tutor'],['sessions','<em>sessions</em>'],['the','a'],['absent','available'],['if','']])
   assert.throws(()=>applyPhrase(line,change(from,to)));

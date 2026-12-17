@@ -117,6 +117,23 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       add('window','Compare the time windows: "'+recall.phrase+'" and "'+expected.phrase+'". Confirm any intentional difference.',true,tools,step);
   }
   const size = method('sampleSize');
+  if(type==='proposal'){
+    const population=method('studyPopulation');
+    const minimumAge=(step?:PlanStep)=>step?.text.match(/\b(?:aged?\s+(?:at least\s+)?|at least\s+)(\d{1,2})\s+years?\s+(?:or older|and above|and over)\b/i)?.[1];
+    const required=minimumAge(eligibility);
+    for(const step of [population,participants,tools]){
+      const age=minimumAge(step);
+      if(required && age && required!==age)
+        add('minimum-age','Eligibility starts at '+required+' years, but '+step!.label+' says '+age+'. Confirm the age threshold.',true,eligibility,step);
+    }
+    const month=(step?:PlanStep)=>step?.text.match(/\b(?:in|during)\s+((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d\d)\b/i)?.[1];
+    const objective=find('chapter1','specificObjectives');
+    const collection=method('dataCollection');
+    const period=month(objective);
+    const fieldwork=collection?.text.match(/\b(?:data collection|the survey|fieldwork)\s+(?:will (?:take place|be conducted|occur)|is scheduled)\s+(?:in|during)\s+([A-Za-z]+\s+20\d\d)\b/i)?.[1];
+    if(period && fieldwork && period.toLowerCase()!==fieldwork.toLowerCase())
+      add('study-month','The objective mentions '+period+' and fieldwork is planned for '+fieldwork+'. Confirm whether the study is retrospective.',true,objective,collection);
+  }
   const target = size?.text.match(/\b(\d+)\s+invitations\b/i)?.[1];
   for (const step of [method('samplingMethod'),method('dataCollection')]) {
     const cap = step?.text.match(/\b(?:up to|maximum of)\s+(\d+)\s+invitations\b/i)?.[1];
@@ -124,7 +141,7 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
   }
   if (tools?.text) {
     const codes = rows(raw(tools)).map(r=>r[0]?.toUpperCase()).filter(Boolean);
-    for (const m of variables?.text.toUpperCase().matchAll(/\b([A-Z]{1,4})(\d{1,3})\s*[-–]\s*\1(\d{1,3})\b/g) || []) {
+    for (const m of variables?.text.toUpperCase().matchAll(/\b([A-Z]{1,4})(\d{1,3})\s*(?:[-–]|TO)\s*\1(\d{1,3})\b/g) || []) {
       const start=Number(m[2]), end=Number(m[3]);
       if (end<start || end-start>199) continue;
       const expected=Array.from({length:end-start+1},(_,i)=>m[1]+(start+i));
