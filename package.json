@@ -10,6 +10,7 @@
     "dev": "vite",
     "sync:guidelines": "node scripts/sync-guidelines.mjs",
     "test:guidelines": "node scripts/test-guideline-reconciliation.mjs",
+    "test:audit": "node scripts/test-result-review.mjs && node scripts/test-response-origin.mjs && node scripts/test-full-report.mjs",
     "build": "node scripts/build-public.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",

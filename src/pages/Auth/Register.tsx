@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { authDestination, authLink } from '@/lib/loginReturnPath';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,22 +19,40 @@ const isCustomSchool = (schoolValue: string) => schoolValue.startsWith('custom-s
 const registrationDraftKey = 'uhpab:registration-draft';
 type TopicMode = 'have-topic' | 'generate-topic';
 
+function readRegistrationDraft(): Record<string, string> {
+  try {
+    const saved = window.sessionStorage.getItem(registrationDraftKey);
+    const parsed = saved && JSON.parse(saved);
+    if (parsed && typeof parsed === 'object') {
+      return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+    }
+  } catch {
+    // Invalid or unavailable storage should not block registration.
+  }
+  return {};
+}
+
 const Register = () => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [schoolId, setSchoolId] = useState('');
-  const [className, setClassName] = useState('');
-  const [selectedCourse, setSelectedCourse] = useState('');
-  const [htin, setHtin] = useState('');
-  const [researchTopic, setResearchTopic] = useState('');
-  const [topicMode, setTopicMode] = useState<TopicMode>('have-topic');
+  const [initial] = useState(readRegistrationDraft);
+  const [name, setName] = useState(initial.name ?? '');
+  const [email, setEmail] = useState(initial.email ?? '');
+  const [schoolId, setSchoolId] = useState(initial.schoolId ?? '');
+  const [className, setClassName] = useState(initial.className ?? '');
+  const [selectedCourse, setSelectedCourse] = useState(initial.selectedCourse ?? '');
+  const [htin, setHtin] = useState(initial.htin ?? '');
+  const [researchTopic, setResearchTopic] = useState(initial.researchTopic ?? '');
+  const [topicMode, setTopicMode] = useState<TopicMode>(initial.topicMode === 'generate-topic' ? 'generate-topic' : 'have-topic');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [draftReady, setDraftReady] = useState(false);
   const [error, setError] = useState('');
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const { register, isLoading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = authDestination(location.state?.from, location.search);
+  const returnTo = destination ?? (topicMode === 'generate-topic'
+    ? '/research-topic-generator?from=signup&type=proposal'
+    : researchTopic.trim() ? '/projects/new?type=proposal' : '/getting-started');
   const signupLock = React.useRef(false);
   const alertRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -47,42 +66,6 @@ const Register = () => {
     };
 
   useEffect(() => {
-    try {
-      const savedDraft = window.sessionStorage.getItem(registrationDraftKey);
-      if (!savedDraft) {
-        setDraftReady(true);
-        return;
-      }
-
-      const parsed = JSON.parse(savedDraft) as {
-        name?: string;
-        email?: string;
-        schoolId?: string;
-        className?: string;
-        selectedCourse?: string;
-        htin?: string;
-        researchTopic?: string;
-        topicMode?: TopicMode;
-      };
-
-      setName(parsed.name || '');
-      setEmail(parsed.email || '');
-      setSchoolId(parsed.schoolId || '');
-      setClassName(parsed.className || '');
-      setSelectedCourse(parsed.selectedCourse || '');
-      setHtin(parsed.htin || '');
-      setResearchTopic(parsed.researchTopic || '');
-      if (parsed.topicMode === 'generate-topic') setTopicMode('generate-topic');
-    } catch {
-      try { window.sessionStorage.removeItem(registrationDraftKey); } catch { /* Draft storage is optional. */ }
-    } finally {
-      setDraftReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!draftReady) return;
-
     const draft = {
       name,
       email,
@@ -99,7 +82,7 @@ const Register = () => {
     } catch {
       // Losing a draft should not block signup.
     }
-  }, [className, draftReady, email, htin, name, researchTopic, schoolId, selectedCourse, topicMode]);
+  }, [className, email, htin, name, researchTopic, schoolId, selectedCourse, topicMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,6 +120,7 @@ const Register = () => {
     signupLock.current = true;
     try {
       const result = await register(submittedEmail, submittedPassword, name.trim(), {
+        returnTo,
         schoolId,
         className,
         htin: htin.trim(),
@@ -149,9 +133,11 @@ const Register = () => {
         setConfirmPassword('');
         return;
       }
-      if (topicMode === 'generate-topic') navigate('/research-topic-generator?from=signup&type=proposal');
-      else if (researchTopic.trim()) navigate('/projects/new?type=proposal', {state:{prefillTitle:researchTopic.trim()}});
-      else navigate('/getting-started');
+      navigate(returnTo, {
+        replace: true,
+        state: topicMode === 'have-topic' && researchTopic.trim() && returnTo.split(/[?#]/)[0] === '/projects/new'
+          ? { prefillTitle: researchTopic.trim() } : undefined,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create your account. Check your connection and try again.');
     } finally {
@@ -169,7 +155,7 @@ const Register = () => {
       footer={
         <div className="text-center text-sm text-muted-foreground">
           <span>Already have an account? </span>
-          <Link to="/login" className="font-medium text-primary hover:underline">
+          <Link to={authLink('/login', confirmationEmail ? returnTo : destination)} className="font-medium text-primary hover:underline">
             Sign in
           </Link>
         </div>
@@ -184,9 +170,9 @@ const Register = () => {
         )}
         {confirmationEmail && <Alert ref={alertRef} tabIndex={-1} role="status">
           <CheckCircle2 className="h-4 w-4" />
-          <AlertDescription>Check the confirmation email for {confirmationEmail}, then return here to sign in. If you already have an account, sign in instead.</AlertDescription>
+          <AlertDescription className="break-words">Open the confirmation link sent to {confirmationEmail} to continue. Sign in if prompted. If you already have an account, sign in below.</AlertDescription>
         </Alert>}
-        {draftReady && !confirmationEmail && <form onSubmit={handleSubmit} className="space-y-4">
+        {!confirmationEmail && <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="name">Full name</Label>
@@ -270,8 +256,10 @@ const Register = () => {
 
                 <div className="space-y-2">
                   <Label htmlFor="htin">Health Trainee Identification Number (HTIN)</Label>
+                  <p id="htin-help" className="text-sm text-muted-foreground">We save your HTIN as your student ID for proposal and report title pages. Enter it as shown on your school records.</p>
                   <Input 
                     id="htin"
+                    aria-describedby="htin-help"
                     name="htin"
                     type="text" 
                     autoCapitalize="characters"
@@ -348,9 +336,12 @@ const Register = () => {
                       className="min-h-20"
                     />
                     </>
-                  ) : <p className="text-sm text-muted-foreground">The topic builder opens after signup if you are signed in. You can also find it on your dashboard.</p>}
+                  ) : <p className="text-sm text-muted-foreground">{destination ? 'You will return to your chosen task. The topic builder is available from your dashboard.' : 'The topic builder opens after you sign in.'}</p>}
                   </div>
                 </details>
+                <p className="text-sm leading-6 text-muted-foreground">
+                  Before creating an account, review the <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Privacy notice</Link> and <Link to="/terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Terms of service</Link>. Both open in a new tab.
+                </p>
                 <Button type="submit" className="min-h-11 w-full" disabled={isLoading}>
                   {isLoading && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
                   {isLoading ? 'Creating account...' : 'Create account'}

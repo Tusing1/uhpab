@@ -8,6 +8,7 @@ import { getKeyOwner, setKeyOwner, setBrowserGeminiApiKey } from "@/lib/aiKeys";
 import { loadResearchKeys } from '@/lib/researchKeys';
 import { toCloudFallbackUser as toAppUser } from '@/lib/cloudAccount';
 import { createCloudAuthSession } from '@/lib/cloudAuthSession';
+import { authLink } from '@/lib/loginReturnPath';
 import { clearPreparedDownloads } from '@/lib/download';
 import { isDemoAuthEnabled, isSupabaseConfigured } from "@/lib/runtimeConfig";
 import { School, User, UserRole } from "@/types";
@@ -16,6 +17,7 @@ type StudentRegistrationProfile = {
   schoolId: string;
   className: string;
   htin: string;
+  returnTo?: string;
   researchTopic?: string;
 };
 
@@ -359,7 +361,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { data, error } = await runAuthRequest(() => supabase!.auth.signUp({
           email: normalizedEmail,
           password,
-          options: { data: metadata, emailRedirectTo: `${window.location.origin}/login` },
+          options: { data: metadata, emailRedirectTo: window.location.origin + authLink('/login', profile.returnTo) },
         }));
 
         if (error) throw new Error(error.message);

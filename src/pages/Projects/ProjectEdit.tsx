@@ -4,8 +4,9 @@ import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
 import FullReport from '@/components/research/FullReport';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
+import { ResultChanges } from '@/components/research/ResultChanges';
 import ResearchSynthesis from '@/components/research/ResearchSynthesis';
-import { managed, publishAnalysis } from '@/lib/responseAnalysis';
+import { isSimulatedResponseData, managed, publishAnalysis } from '@/lib/responseAnalysis';
 import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
@@ -766,7 +767,8 @@ const ProjectEdit = () => {
           title: project.title,
           chapters: {
             ...fullStructure,
-            ...project.chapters
+            ...project.chapters,
+            ...(isSimulatedResponseData(project.chapters,project.title) ? {responseDataOrigin:'simulated' as const} : {})
           },
           progress: {
             ...progressStructure,
@@ -1977,6 +1979,7 @@ const ProjectEdit = () => {
           busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
           onEditorArea={changeEditorArea}/>
         {!sourcesView && projectData.type==='report' && isSupabaseConfigured && <FullReport key={projectId} title={formData.title} chapters={formData.chapters}
+          onNavigate={async (section,key)=>{if(await selectComponent(section,key))changeEditorArea('write');}}
           disabled={planBusy||pendingChanges||isEditing||isDownloading||!!recovery.pending}
           save={async draft=>{
             if(saveLock.current)throw Error('Wait for the current save to finish.');
@@ -1987,6 +1990,7 @@ const ProjectEdit = () => {
               setFormData(next);setReviewed(sectionReviewed(next,selectedSection,selectedComponent));
             }finally{saveLock.current=false;setIsSaving(false)}
           }}/>}
+        {!sourcesView && projectData.type==='report' && <ResultChanges chapters={formData.chapters} plan={plan} open={openPlanStep} disabled={planBusy}/>}
         <header className="writing-controls min-w-0">
           <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
           <details ref={titleTools} className="min-w-0">
@@ -2735,13 +2739,14 @@ const ProjectEdit = () => {
                     <span className="text-xs text-muted-foreground">{step.sectionLabel} · {getComponentStatus(step.section,step.component)}</span>
                   </button>)}
                 </> : <>
-                <nav aria-label="Manuscript sections">
+                <h3 className="mb-2 font-semibold">{plan.next ? 'Your next step' : 'Writing progress'}</h3>
+                <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
+                <nav aria-label="Manuscript sections" className="mt-4">
                   {getWorkflowOrder(projectData?.type || 'proposal')
                     .filter(section => structure[section as keyof typeof structure])
                     .map(section => renderSectionCard(section, getComponentsForSection(structure[section as keyof typeof structure])))}
                 </nav>
                 <h3 className="mb-2 mt-5 font-semibold">Draft review</h3>
-                <NextTask plan={plan} open={openPlanStep} disabled={planBusy} current={selectedSection + '.' + selectedComponent}/>
                 {!pendingChanges && !pendingEvidence && !isEditing &&
                   <ResearchCompanion chapters={formData.chapters} plan={plan} report={projectData.type==='report'} open={openPlanStep} disabled={planBusy}/>}
                 <div className="mt-3">
@@ -2975,8 +2980,8 @@ const ProjectEdit = () => {
                         key={projectId+':data:'+selectedSection+':'+selectedComponent}
                         openInstrument={()=>void selectComponent('chapter3','researchInstruments')}
                         type={projectData?.type || 'proposal'} title={formData.title}
-                        publish={(findings,format)=>{
-                          const chapters=publishAnalysis(formData.chapters,findings,format);
+                        publish={(findings,format,origin)=>{
+                          const chapters=publishAnalysis(formData.chapters,findings,format,origin,formData.title);
                           setFormData(prev=>({...prev,chapters:{...prev.chapters,...chapters}}));
                           setReviewed(false);
                           toast.success('Reviewed results added. Save the project to keep them.');

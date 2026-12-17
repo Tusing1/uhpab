@@ -9,7 +9,7 @@ const Terms = () => (
       <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
         <FileCheck2 className="h-5 w-5" />
       </div>
-      <p className="mt-5 text-sm font-semibold text-primary">UHPAB Research Assistant</p>
+      <p className="mt-5 text-sm font-semibold text-primary">UHPAB Study</p>
       <h1 className="mt-2 text-3xl font-bold">Terms of use</h1>
       <p className="mt-2 text-sm text-muted-foreground">Last updated: 27 July 2026</p>
 

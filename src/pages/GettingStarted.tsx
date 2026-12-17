@@ -6,6 +6,8 @@ import { WorkspaceCountBadge, WorkspaceSectionHeader } from "@/components/worksp
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProjects } from "@/contexts/ProjectContext";
+import { originId } from "@/lib/reportDraft";
 import { studentPremiumPricing } from "@/data/pricing";
 import { isSupabaseConfigured } from "@/lib/runtimeConfig";
 import SchoolConnectionUnavailable from "@/components/school/SchoolConnectionUnavailable";
@@ -32,18 +34,18 @@ import {
 
 const studentSteps = [
   {
-    title: "Find your research title",
+    title: "Find a topic",
     text: "Use plain words. Mention the topic, people or place, and what you want to find out.",
     icon: Lightbulb,
     href: "/research-topic-generator",
-    action: "Get title help",
+    action: "Find a topic",
   },
   {
     title: "Create your proposal",
     text: "Use the chosen title to create a proposal workspace with the correct UHPAB structure.",
     icon: FileText,
     href: "/projects/new?type=proposal",
-    action: "Create proposal",
+    action: "Start my proposal",
   },
   {
     title: "Prepare for proposal defence",
@@ -54,10 +56,11 @@ const studentSteps = [
   },
   {
     title: "Start the full report",
-    text: "Open a report workspace when you are ready to write findings, discussion, conclusion, and recommendations.",
+    text: "Write up your findings, discussion and recommendations.",
     icon: BookOpen,
     href: "/projects/new?type=report",
-    action: "Create report",
+    action: "Start a blank report",
+    report: true,
   },
   {
     title: "Follow each UHPAB section",
@@ -67,11 +70,11 @@ const studentSteps = [
     action: "Open guide",
   },
   {
-    title: "Check your document",
-    text: "Find missing sections, formatting problems, and places that may need correction.",
+    title: "Check structure and missing sections",
+    text: "Upload a draft to check its headings and formatting. Use the marking guide for self-assessment.",
     icon: SearchCheck,
     href: "/document-analysis",
-    action: "Check document",
+    action: "Check a draft",
   },
   {
     title: "Improve the wording",
@@ -218,6 +221,52 @@ const roadmapDescription = (schoolAdmin: boolean, schoolSupervisor: boolean) => 
   return "Choose a title, prepare your proposal and review your final report.";
 };
 
+function ReportStep({ blankHref, blankLabel }: { blankHref: string; blankLabel: string }) {
+  const { projects, isLoading, loadError, reloadProjects, startReport } = useProjects();
+  const navigate = useNavigate();
+  const [selected, setSelected] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const proposals = projects.filter(p => p.type === "proposal")
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const source = proposals.find(p => p.id === selected) ?? proposals[0];
+  const linked = source && projects.find(p => p.type === "report" && p.userId === source.userId &&
+    p.schoolId === source.schoolId && originId(p) === source.id);
+
+  if (isLoading) return <p role="status">Looking for saved proposals...</p>;
+  if (loadError) return <div><p role="alert">Could not load your proposals.</p>
+    <Button variant="outline" onClick={() => void reloadProjects()}>Try again</Button></div>;
+  if (!source) return <Button asChild><Link to={blankHref}>{blankLabel}<ArrowRight /></Link></Button>;
+
+  const create = async () => {
+    if (busy || linked) return;
+    setBusy(true);
+    setError("");
+    try {
+      const report = await startReport(source);
+      navigate("/projects/" + report.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create the report. Reload your projects and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="grid min-w-0 gap-2 text-sm">
+    {proposals.length > 1 ? <label className="grid min-w-0 gap-1 font-medium">Saved proposal
+      <select className="min-h-11 w-full min-w-0 rounded-md border border-input bg-card px-2 text-base"
+        value={source.id} disabled={busy} onChange={event => { setSelected(event.target.value); setError(""); }}>
+        {proposals.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+      </select>
+    </label> : <p className="font-medium [overflow-wrap:anywhere]">Proposal: {source.title}</p>}
+    <p className="leading-5 text-muted-foreground">The report copies saved Chapters 1 to 3, references and shared appendix text once. Later edits stay separate.</p>
+    {linked ? <Button asChild><Link to={"/projects/" + linked.id}>Open linked report<ArrowRight /></Link></Button>
+      : <Button disabled={busy} onClick={create}>{busy ? "Creating report..." : "Create report from this proposal"}</Button>}
+    {error && <p role="alert" className="text-destructive [overflow-wrap:anywhere]">{error}</p>}
+    {!busy && <Link className="justify-self-start py-2 text-primary underline underline-offset-4" to={blankHref}>{blankLabel}</Link>}
+  </div>;
+}
+
 const GettingStarted = () => {
   const navigate = useNavigate();
   const { isPremium, isSchoolAdmin, isSchoolSupervisor, isSchoolStudent } = useAuth();
@@ -250,6 +299,16 @@ const GettingStarted = () => {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {roadmapSteps.map((step, index) => {
               const Icon = step.icon;
+              if ("report" in step && step.report) return (
+                <article key={step.title} className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <Icon className="h-9 w-9 rounded-md bg-secondary p-2 text-primary" aria-hidden="true" />
+                    <span className="text-xs font-medium text-muted-foreground">Step {index + 1}</span>
+                  </div>
+                  <h3 className="font-semibold">{step.title}</h3>
+                  <ReportStep blankHref={step.href} blankLabel={step.action} />
+                </article>
+              );
               return (
                 <Link
                   key={step.title}

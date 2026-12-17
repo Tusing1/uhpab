@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { isSimulatedResponseData } from '@/lib/responseAnalysis';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Download, FileText, Loader2, Pause, Play, Presentation, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -124,7 +125,7 @@ export default function DefenceSlides() {
   elapsedSeconds.current = seconds;
   const [editorTab, setEditorTab] = useState('content');
   const [ruleSuggestion, setRuleSuggestion] = useState<DefenceSlide | null>(null);
-  const [draftMissing, setDraftMissing] = useState(true);
+  const [draftMissing, setDraftMissing] = useState(false);
   const [draftProgress, setDraftProgress] = useState<DefenceDraftProgress | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DefenceDraftResult | null>(null);
   const [storedDraftSession, setDraftSession] = useState<DefenceDraftSession | null>(null);
@@ -142,8 +143,14 @@ export default function DefenceSlides() {
   if (workspaceOwner === user?.id) latestDeck.current = { ownerId: user?.id, deck };
   const proposals = useMemo(() => projects.filter(p => p.type === 'proposal'), [projects]);
   const reports = projects.filter(p => p.type === 'report' && p.userId===user?.id);
-  const [reportId,setReportId]=useState('');
-  const report=reports.find(p=>p.id===reportId);
+  const reportId = new URLSearchParams(location.search).get('report');
+  const reportMode = reportId !== null;
+  const report = reports.find(item => item.id === reportId);
+  const simulated = report && (isSimulatedResponseData(report.chapters, report.title) ||
+    ('responseDataOrigin' in report && report.responseDataOrigin === 'simulated'));
+  const reportTitle = report && simulated && !/simulated data/i.test(report.title)
+    ? 'SIMULATED DATA ONLY: ' + report.title : report?.title;
+  const reportRoute = (id: string) => '/defence-slides?' + new URLSearchParams({ report: id });
   const navigate=useNavigate();
   const missing = missingDefenceFacts(facts);
   const draftable = missingDefenceDraftKeys(facts);
@@ -212,13 +219,11 @@ export default function DefenceSlides() {
     const incoming = (location.state as { defenceSource?: { text?: string; name?: string } } | null)?.defenceSource;
     const routeKey = `${user.id}:${location.key}`;
     if (handledRoute.current === routeKey) return;
-    const routeReport = new URLSearchParams(location.search).get('report');
-    if (routeReport) {
-      const selected = reports.find(p=>p.id===routeReport);
-      setReportId(selected?.id || '');
-      setStep('source');
-      setError(selected ? '' : 'This report is unavailable. Choose one of your saved reports.');
-    } else if (routeProject) {
+    if (reportMode) {
+      handledRoute.current = routeKey;
+      return;
+    }
+    if (routeProject) {
       const project = proposals.find(p => p.id === routeProject);
       if (!project) { setError('This proposal is unavailable. Choose one of your saved proposals below.'); return; }
       try { openStudy(extractProjectDefenceFacts(project, user), { name: project.title, projectId: project.id, version: project.updatedAt }, 'project'); setProjectId(project.id); setStep('facts'); setError(''); }
@@ -228,7 +233,7 @@ export default function DefenceSlides() {
       catch (error) { setError(error instanceof Error ? error.message : 'The proposal could not be opened.'); }
     }
     handledRoute.current = routeKey;
-  }, [isLoading, proposals, reports, user, location.key, location.search, location.state, openStudy]);
+  }, [isLoading, proposals, reportMode, user, location.key, location.search, location.state, openStudy]);
 
   useEffect(() => {
     if (!deck || !user?.id || workspaceOwner !== user.id) return;
@@ -464,17 +469,36 @@ export default function DefenceSlides() {
   return <DashboardLayout><WorkspacePage width="wide" className="space-y-6 pb-28">
     <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
       <div><p className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"><Presentation size={16} />Research presentations</p><h1 className="text-2xl font-bold sm:text-3xl">Defence slides</h1></div>
-      {deck && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground" role="status">{saveStatus}</span><Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setError(''); }}><FileText size={16} className="mr-2" />New presentation</Button></div>}
+      {!reportMode && deck && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground" role="status">{saveStatus}</span><Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setError(''); }}><FileText size={16} className="mr-2" />New presentation</Button></div>}
     </header>
-    {step==='source' && reports.length>0 && <section className="min-w-0 space-y-3 border-b pb-4">
-      <Label htmlFor="defence-report">Report defence from reviewed responses</Label>
-      <select id="defence-report" className="block min-h-11 w-full max-w-full rounded-md border bg-background px-3" disabled={busy} value={report?.id||''} onChange={e=>setReportId(e.target.value)}>
-        <option value="">Select a saved report</option>
-        {reports.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}
-      </select>
-      {report && <ResultsJourney key={report.id} title={report.title} chapters={report.chapters} disabled={busy} unsaved={false} expanded
-        open={(section,component)=>navigate('/projects/'+encodeURIComponent(report.id)+'/edit?'+new URLSearchParams({section,component}))}/>}
-    </section>}
+    <div role="group" aria-label="Defence mode" className="flex w-fit gap-1 rounded-md bg-muted p-1">
+      <Button variant={reportMode ? 'ghost' : 'default'} aria-pressed={!reportMode} disabled={busy}
+        onClick={() => { if (reportMode) navigate('/defence-slides'); }}>Proposal</Button>
+      <Button variant={reportMode ? 'default' : 'ghost'} aria-pressed={reportMode} disabled={busy}
+        onClick={() => { if (!reportMode) navigate(reportRoute('')); }}>Report</Button>
+    </div>
+    {reportMode ? <section className="min-w-0 space-y-4" aria-label="Report defence">
+      <div className="space-y-2">
+        <Label htmlFor="defence-report">Report defence from reviewed responses</Label>
+        <select id="defence-report" className="block min-h-11 w-full max-w-full rounded-md border border-input bg-background px-3 text-sm"
+          disabled={isLoading} value={report?.id || ''} onChange={event => navigate(reportRoute(event.target.value), { replace: true })}>
+          <option value="">{isLoading ? 'Loading reports...' : 'Select a saved report'}</option>
+          {reports.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+        </select>
+        {!isLoading && reportId && !report && <p role="alert">This report is unavailable. Choose one of your saved reports.</p>}
+        {!isLoading && !reports.length && <Link className="inline-block text-sm font-medium text-primary underline" to="/projects/new?type=report">Start a report</Link>}
+      </div>
+      {report && <>
+        {simulated && <p role="status" className="border-l-2 border-warning pl-3 text-sm font-semibold text-warning">Simulated data only</p>}
+        {!report.chapters._publishedData && <Button asChild className="h-auto min-h-11 max-w-full whitespace-normal">
+          <Link to={'/projects/' + encodeURIComponent(report.id) + '/edit?section=chapter4&component=objectiveFindings#analyse-responses'}>
+            Analyse responses in Chapter Four <ArrowRight aria-hidden="true" size={16} />
+          </Link>
+        </Button>}
+        <ResultsJourney key={report.id} title={reportTitle ?? report.title} chapters={report.chapters} disabled={busy} unsaved={false} expanded
+          open={(section,component)=>navigate('/projects/'+encodeURIComponent(report.id)+'/edit?'+new URLSearchParams({section,component}))}/>
+      </>}
+    </section> : <>
     <nav aria-label="Presentation steps" className="grid grid-cols-3 gap-1 border-b pb-3 sm:flex">
       {(['source', 'facts', 'slides'] as Step[]).map((item, i) => <Button key={item} variant={step === item ? 'secondary' : 'ghost'} disabled={busy || (item === 'facts' && !source.name) || (item === 'slides' && !deck)} onClick={() => { setStep(item); setError(''); }} aria-current={step===item?'step':undefined} className="min-w-0 gap-1 px-1 text-xs sm:gap-2 sm:px-4 sm:text-sm"><span className="text-xs text-muted-foreground">{i + 1}.</span><span className="sm:hidden">{['Proposal','Details','Slides'][i]}</span><span className="hidden sm:inline">{['Choose proposal', 'Review study details', 'Edit slides'][i]}</span></Button>)}
     </nav>
@@ -503,7 +527,7 @@ export default function DefenceSlides() {
       {!draftProgress && <fieldset disabled={busy} className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h2 className="text-xl font-semibold">Review your study details</h2><p className="mt-1 max-w-3xl break-words text-sm text-muted-foreground">{source.name}</p></div><div className="flex items-center gap-3"><Label htmlFor="defence-duration">Duration</Label><select id="defence-duration" className="h-10 rounded-md border bg-background px-3 text-sm" value={duration} onChange={e => setDuration(Number(e.target.value))}>{[5, 8, 10, 12, 15, 20].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></div></div>
       <div className="flex items-center gap-3 border-b pb-4"><Checkbox id="defence-test-data" checked={testData} onCheckedChange={value => setTestData(value === true)} /><Label htmlFor="defence-test-data">Test presentation</Label></div>
-      {draftable.length > 0 && <div className="flex items-start gap-3 border-y py-4"><Checkbox id="defence-draft-missing" checked={draftMissing} onCheckedChange={value => setDraftMissing(value === true)} /><div className="space-y-2"><Label htmlFor="defence-draft-missing">Draft missing sections with Gemini</Label><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{draftable.length} sections can be drafted. Existing writing stays unchanged. New methods are suggestions for your review, not approved study facts. Your Gemini key is used for generation. <Link to="/settings" className="font-medium text-primary underline">Research key settings</Link></p></div></div>}
+      {draftable.length > 0 && <div className="flex items-start gap-3 border-y py-4"><Checkbox id="defence-draft-missing" checked={draftMissing} onCheckedChange={value => setDraftMissing(value === true)} /><div className="space-y-2"><Label htmlFor="defence-draft-missing">Draft missing sections with Gemini</Label><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{draftable.length} sections can be drafted. Existing writing stays unchanged. New methods are suggestions for your review, not approved study facts. You can create slides without AI. {draftMissing && <Link to="/settings#ai" className="font-medium text-primary underline">Gemini key settings for AI drafting</Link>}</p></div></div>}
       {suggested.length > 0 && <p className="border-l-4 border-sky-500 bg-sky-50 p-4 text-sm text-sky-950">{suggested.length} suggested details still need your review. Confirm each only after checking it against your planned study and sources.</p>}
       {missing.length > 0 && <Alert className="border-amber-300 bg-amber-50 text-amber-950"><AlertTitle>{missing.length} details still needed</AlertTitle><AlertDescription>{missing.map(f => f.label).join(', ')}. You can continue with a working draft.</AlertDescription></Alert>}
       <RuleFindings findings={factFindings} onSuggestion={finding => { if (finding.suggestion) changeFact(finding.key, finding.suggestion); }} />
@@ -606,5 +630,6 @@ export default function DefenceSlides() {
         </>}
       </DialogContent>
     </Dialog>
+    </>}
   </WorkspacePage></DashboardLayout>;
 }

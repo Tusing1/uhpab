@@ -6,22 +6,40 @@ import { Button } from "@/components/ui/button";
 const Privacy = () => (
   <main className="min-h-screen bg-muted/30 px-4 py-10 sm:py-16">
     <article className="mx-auto max-w-3xl rounded-lg border bg-card p-6 shadow-sm sm:p-10">
-      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <ShieldCheck className="h-5 w-5" />
       </div>
-      <p className="mt-5 text-sm font-semibold text-primary">UHPAB Research Assistant</p>
+      <p className="mt-5 text-sm font-semibold text-primary">UHPAB Study</p>
       <h1 className="mt-2 text-3xl font-bold">Privacy notice</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated: 28 October 2026</p>
+      <p className="mt-2 text-sm text-muted-foreground">Last updated: 17 December 2026</p>
 
       <div className="mt-8 space-y-7 text-sm leading-7 text-muted-foreground">
         <section>
+          <h2 className="text-lg font-semibold text-foreground">Student registration</h2>
+          <p className="mt-1">
+            Your profile includes your name, email, school, course, HTIN (your student ID) and any topic you provide.
+            While you register, this tab can save these details, but not your password, as a draft.
+            Successful registration clears the draft. On a shared device, clear site data if you leave the form unfinished.
+          </p>
+        </section>
+        <section>
           <h2 className="text-lg font-semibold text-foreground">Research documents and results</h2>
           <p className="mt-1">
-            Some tools, including saved defence presentations and draft recovery, keep work in this browser.
-            Online projects and chapter workspaces use account-protected cloud storage. When private
-            document analysis is enabled, uploaded files and results use private cloud storage with
-            the retention choice shown in that tool. Browser-only records do not automatically
-            synchronize to another device.
+            <strong className="text-foreground">Structure checks.</strong> The checker saves a copy of the file and its result in this browser
+            (IndexedDB), even when you sign in online. They do not sync to other devices. In-app deletion and automatic expiry
+            are disabled. Copies can remain indefinitely, including after sign-out, unless the browser removes them.
+            To remove them, back up your work first, then clear site data for UHPAB Study in browser settings.
+            This also removes other local work and can sign you out. It does not delete your original file or cloud copies.
+          </p>
+          <p className="mt-3">
+            <strong className="text-foreground">Private cloud reviews.</strong> Where private examiner reviews are enabled,
+            the file and result are stored under your account. The cloud service sets a seven-day access period for
+            records not marked to keep. Kept records have no scheduled expiry. Expiry does not guarantee immediate removal.
+            In-app deletion is disabled. For help with a cloud removal request, use <Link className="text-primary underline" to="/feedback">Feedback and support</Link> without attaching the document.
+          </p>
+          <p className="mt-3">
+            Online projects and chapter workspaces use account-protected cloud storage. Saved defence presentations and
+            recovery drafts can remain in this browser and do not automatically sync to another device.
           </p>
         </section>
         <section>

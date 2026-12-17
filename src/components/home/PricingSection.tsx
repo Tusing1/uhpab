@@ -39,10 +39,11 @@ const PricingSection = () => {
       <div className="mx-auto max-w-6xl px-4">
         <h2 className="mb-6 text-center text-3xl font-semibold">Plans and pricing</h2>
         <div className="flex justify-center mb-8">
-          <div className="bg-muted/50 p-1 rounded-full flex items-center">
+          <div className="bg-muted/50 p-1 rounded-md flex items-center">
             <div className="flex items-center gap-2 px-3">
               <Switch 
                 id="billing-switch"
+                aria-label="Annual billing"
                 checked={billingPeriod === 'annual'}
                 onCheckedChange={(checked) => setBillingPeriod(checked ? 'annual' : 'monthly')}
               />
@@ -91,10 +92,11 @@ const PricingSection = () => {
 
                 <div className="flex flex-col h-full">
                   <h3 className="text-2xl font-bold mb-2">Premium</h3>
-                  <p className="text-2xl font-bold mb-1">
-                    {billingPeriod === 'monthly'
-                      ? studentPremiumPricing.monthly.compact
-                      : studentPremiumPricing.annual.compact}
+                  <p aria-live="polite" className="text-2xl font-bold mb-1">
+                    {studentPremiumPricing[billingPeriod].compact}
+                  </p>
+                  <p className="mb-4 border-l-2 border-warning pl-3 text-sm leading-6">
+                    <strong>Premium activation is currently unavailable.</strong> Prices are for reference only. You can continue with Free.
                   </p>
                   <p className="text-sm text-muted-foreground mb-6">Everything in Free, plus:</p>
                   <div className="space-y-4 mb-8 flex-grow">
@@ -105,8 +107,8 @@ const PricingSection = () => {
                       </div>
                     ))}
                   </div>
-                  <Button asChild className="w-full">
-                    <Link to="/premium">Upgrade Now</Link>
+                  <Button asChild variant="outline" className="w-full">
+                    <Link to={`/premium?billing=${billingPeriod}`}>View plan in workspace</Link>
                   </Button>
                 </div>
               </GlassmorphismCard>

@@ -27,6 +27,8 @@ import {resolveAppendixImages,type AppendixExportContext} from '@/lib/appendixAs
 import { researchTitlePageBlocks, savedResearchTitlePageBlocks } from '@/lib/researchTitlePage';
 import { cleanManuscriptSection, sectionBodyTitle } from './manuscriptContent';
 import { assertManuscriptExportable } from './manuscriptCorrection';
+import { reportReview } from './resultReview';
+import { studentPlan } from './studentPlan';
 import JSZip from 'jszip';
 import { compactWordContentsFields } from './manuscriptWordContents';
 
@@ -229,7 +231,7 @@ const referenceContentOrPlaceholder = (content: string, citations: ReturnType<ty
 };
 
 import { frameworkImage, readFramework } from './studyFramework';
-import { analysisState, managed } from './responseAnalysis';
+import { analysisState, isSimulatedResponseData, managed } from './responseAnalysis';
 
 function frameworkBlocks(project: any) {
   const data = readFramework(project.chapters?._conceptualFramework);
@@ -349,16 +351,23 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
   if ((!scope||scope.chapterKey==='chapter4'||scope.chapterKey==='chapter5') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
     throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
+  if (!scope && projectType === 'report' && projectData.reviewCopy === false) {
+    const {reason} = reportReview(studentPlan(projectData, 'report'), projectData.chapters || {});
+    if (reason) throw Error(reason + ' Choose a review copy instead.');
+  }
   if (import.meta.env?.DEV && projectType === 'report' && !scope && projectData?.chapters?._objectiveFindings) {
     const { inspectFindingsPublication } = await import('@/lib/researchWorkspace/objectiveFindings');
     if ((await inspectFindingsPublication(projectData)).status !== 'current') throw new Error('Preview and confirm the current objective findings before exporting this report. The saved manuscript has not been changed.');
   }
   const structure = projectType === 'report' ? reportStructure : proposalStructure;
+  const simulated = isSimulatedResponseData(projectData.chapters || {}, projectData.title);
+  const simulationNotice = 'SIMULATED DATA ONLY';
   if (scope) {
     const chapter = structure[scope.chapterKey];
     const selected = Object.entries(chapter?.sections || {}).filter(([id]) => scope.sectionIds.includes(id));
     if (!selected.length) throw new Error('Choose at least one valid chapter section to download.');
     const children: Array<Paragraph | import('docx').Table> = [heading(chapter.title)];
+    if (simulated) children.push(paragraph(simulationNotice, {bold:true, alignment:AlignmentType.CENTER}));
     for (const [id, section] of selected) {
       if (id === 'generalObjective' && !scope.sectionIds.includes('researchObjectives')) children.push(heading('1.3 Research Objectives', HeadingLevel.HEADING_2));
       addSection(children, projectData, section.title, [scope.chapterKey, id], section.description, options.structuredSections);
@@ -390,11 +399,13 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     { lines: [new Date().toLocaleString('en-GB',{month:'long',year:'numeric',timeZone:'Africa/Kampala'}).toUpperCase()] }
   ] : savedResearchTitlePageBlocks(projectType, getTemplateContent(projectData, ['preliminaryPages', 'titlePage']))
     ?? researchTitlePageBlocks(projectType, title, student);
-  const cover = coverBlocks.map(block => new Paragraph({
+  // The PDF renderer requires exactly four cover blocks, including on review copies.
+  const cover = coverBlocks.map((block, blockIndex) => new Paragraph({
     alignment: AlignmentType.CENTER,
     keepLines: true,
     spacing: { before: 0, after: 0, line: 480, lineRule: LineRuleType.AUTO },
-    children: block.lines.flatMap((line, index) => [
+    children: (simulated && blockIndex===0 && !block.lines.some(line=>/SIMULATED DATA ONLY/i.test(line))
+      ? [simulationNotice,...block.lines] : block.lines).flatMap((line, index) => [
       ...(index ? [new TextRun({ break: 1 })] : []),
       textRun(line, { bold: block.bold }),
     ]),

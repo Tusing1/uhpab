@@ -1,5 +1,5 @@
 import type PptxGenJS from 'pptxgenjs';
-import { currentAnalysis, type Finding } from './responseAnalysis';
+import { currentAnalysis, isSimulatedResponseData, type Finding } from './responseAnalysis';
 import logo from '@/data/defenceLogo.json';
 
 const W = 13 + 1 / 3, H = 7.5, margin = 0.76, width = W - 2 * margin;
@@ -77,6 +77,7 @@ export async function buildReportDefence(title: string, chapters: Record<string,
   const findings = [...currentAnalysis(chapters)].sort((a, b) => a.number - b.number);
   if (!findings.length) throw new Error('Save a current response analysis before exporting the report defence.');
   const topic = clean(title);
+  const simulated = isSimulatedResponseData(chapters, title);
   if (!topic || placeholder.test(topic)) throw new Error('Enter the confirmed report title before exporting.');
   const objectives = new Map<number, string>();
   for (const f of findings) {
@@ -110,7 +111,7 @@ export async function buildReportDefence(title: string, chapters: Record<string,
   rect(cover, 'Spine', 0, 0, 0.16, H, sea);
   rect(cover, 'Logo backing', W - margin - 0.84, 0.49, 0.84, 0.84, white);
   cover.addImage({ data: logo.dataUrl, x: W - margin - 0.77, y: 0.56, w: 0.7, h: 0.7, altText: 'UHPAB Study' });
-  text(cover, 'Report type', ['RESEARCH REPORT DEFENCE'], margin, 0.77, 9, 16, sea, true);
+  text(cover, 'Report type', [simulated ? 'RESEARCH REPORT DEFENCE  /  SIMULATED DATA ONLY' : 'RESEARCH REPORT DEFENCE'], margin, 0.77, 9, 16, sea, true);
   const titleSize = [40, 36, 32, 28, 24, 20].find(size => {
     try { return lines(topic, width, size, true).length * leading(size) <= 4.25; } catch { return false; }
   });
@@ -212,7 +213,7 @@ export async function buildReportDefence(title: string, chapters: Record<string,
   }
   slides.slice(1).forEach((s, i) => {
     rect(s, 'Footer rule', margin, 6.77, width, 0.014, 'CCDCDF');
-    text(s, 'Footer', ['UHPAB Study    /    Research report defence'], margin, 6.94, 9, 12, muted);
+    text(s, 'Footer', ['UHPAB Study    /    Research report defence' + (simulated ? '    /    SIMULATED DATA ONLY' : '')], margin, 6.94, 9, 12, muted);
     text(s, 'Page', [pad(i + 2) + ' / ' + pad(slides.length)], W - margin - 2, 6.94, 2, 12, teal, true, 'right');
   });
   const blob = await pptx.write({ outputType: 'blob', compression: true });

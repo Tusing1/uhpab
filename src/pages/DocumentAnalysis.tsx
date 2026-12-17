@@ -34,10 +34,10 @@ import { STRUCTURAL_ENGINE_VERSION } from '@/utils/documentAnalysis/structuralEv
 import { useAuth } from "@/contexts/AuthContext";
 import { useProjects } from "@/contexts/ProjectContext";
 import { isMatchingProposalSource, projectReviewText } from "@/lib/projectReviewText";
-import { markingPassage } from "@/lib/markingImprovement";
 import { captureProjectSection, sectionContainsQuotedEvidence, type ProjectReviewSource } from '@/lib/projectCorrection';
 import { writingSections } from '@/lib/projectWritingFlow';
-import { criterionMarkLabel, markingAllocation, gradingExportAllowed, downloadReviewChecklist } from '@/lib/markingPresentation';
+import { DocumentChecklist, reviewPassage } from '@/components/DocumentChecklist';
+import { markingAllocation, gradingExportAllowed } from '@/lib/markingPresentation';
 import { extractDocumentText } from "@/lib/documentTextExtraction";
 import {
   ANALYSIS_ENGINE_VERSION,
@@ -63,7 +63,6 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   BookOpenCheck,
-  CheckCircle2,
   ClipboardCheck,
   Info,
   ListChecks,
@@ -103,31 +102,7 @@ const analysisSteps = [
   "Save result",
 ];
 
-const statusStyles = {
-  met: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  partial: "border-amber-200 bg-amber-50 text-amber-700",
-  missing: "border-rose-200 bg-rose-50 text-rose-700",
-};
-
-const statusLabels = {
-  met: "Awarded",
-  partial: "Partial",
-  missing: "Not awarded",
-};
-
 const hasReusedResult = (notes: string[]) => notes.some((note) => note.toLowerCase().includes("same file"));
-
-const formatCriterionFinding = (text: string, status: "met" | "partial" | "missing") => {
-  const cleaned = text
-    .replace(/^Examiner note:\s*/i, "")
-    .replace(/^Finding:\s*/i, "")
-    .replace(/^Compare your findings with studies reviewed earlier\.$/i, "Findings are compared with studies reviewed earlier.")
-    .replace(/^Explain what the findings mean for nursing or health practice\.$/i, "Implications for nursing or health practice are stated.");
-
-  if (status === "met") return `Evidence identified: ${cleaned}`;
-  if (status === "partial") return `Partial evidence identified: ${cleaned}`;
-  return `Evidence not identified: ${cleaned}`;
-};
 
 type MarkingCriterion = NonNullable<AnalysisResult["rubricScore"]>["sections"][number]["criteria"][number];
 
@@ -245,12 +220,12 @@ const DocumentAnalysisLegacy = () => {
     criterion: MarkingCriterion,
     sourceRecord?: StoredAnalysisRecord | null
   ) => {
-    const passage = markingPassage(criterion);
+    const baseRecord = sourceRecord ?? activeRecord;
+    const passage = reviewPassage(criterion, baseRecord?.result.rubricScore?.assessmentMode === 'structural');
     if (!passage) {
       toast.info('No passage was identified to improve. Add the missing text to your document, or paste the relevant section into Improve my writing.');
       return;
     }
-    const baseRecord = sourceRecord ?? activeRecord;
     const savedSource = baseRecord?.projectSource;
     if (savedSource) {
       try {
@@ -346,10 +321,11 @@ const DocumentAnalysisLegacy = () => {
   };
 
   const improveStoredAnalysisRecord = (record: StoredAnalysisRecord) => {
+    const isStructural = record.result.rubricScore?.assessmentMode === "structural";
     const section = record.result.rubricScore?.sections.find((item) =>
-      item.criteria.some((criterion) => criterion.status !== "met" && markingPassage(criterion))
+      item.criteria.some((criterion) => criterion.status !== "met" && reviewPassage(criterion, isStructural))
     );
-    const criterion = section?.criteria.find((item) => item.status !== "met" && markingPassage(item));
+    const criterion = section?.criteria.find((item) => item.status !== "met" && reviewPassage(item, isStructural));
 
     if (!section || !criterion) {
       toast.info("No quoted passage is available to improve. Add the missing text to your document or paste a relevant section into Improve my writing.");
@@ -593,7 +569,7 @@ const DocumentAnalysisLegacy = () => {
       setAnalysisStatus("complete");
       const rubric = analysis.rubricScore;
       toast.success("Marking-guide check complete", {
-        description: 'Readable text cues checked locally. No academic marks awarded.',
+        description: 'Your chapter checklist is ready.',
       });
     } catch (error) {
       if (request !== uploadSequence.current) return;
@@ -615,7 +591,7 @@ const DocumentAnalysisLegacy = () => {
           tone="info"
           icon={<ClipboardCheck size={14} />}
           title="Check your document structure"
-          description="Review readable text cues alongside the marking guide. Academic marking is not enabled; this check does not issue a grade."
+          description="Compare your draft with the marking guide, chapter by chapter."
           actions={
             <>
               <Button asChild className="gap-2">
@@ -646,17 +622,16 @@ const DocumentAnalysisLegacy = () => {
               <div className="mt-4 grid gap-2 text-sm text-foreground/80">
                 <div className="rounded-lg border bg-muted/45 p-3">Methodology carries {methodologyMarks} marks.</div>
                 {documentType === 'report' ? <div className="rounded-lg border bg-muted/45 p-3">Discussion, conclusion, recommendations, and practice implications carry 19 marks.</div> : <div className="rounded-lg border bg-muted/45 p-3">The proposal guide excludes report results and discussion, and includes a work plan and budget.</div>}
-                <div className="rounded-lg border bg-muted/45 p-3">Guide weights are shown for reference, not awarded by this local structure check.</div>
               </div>
             </>
           }
         />
 
         {projectReviewNotice && <Alert className="mt-6"><AlertTitle>Saved project text</AlertTitle><AlertDescription>{projectReviewNotice}</AlertDescription></Alert>}
-        <Alert className="mt-6"><AlertTitle>Local structure check</AlertTitle><AlertDescription>Checks readable text cues against the guide, not academic quality. No marks or final grade are issued. Files and results stay in this browser; nothing is sent to an AI provider. Academic marking remains unavailable in this release candidate. Deletion is disabled.</AlertDescription></Alert>
+        <Alert className="mt-6"><AlertTitle>Local structure check</AlertTitle><AlertDescription>{!result && 'This checks readable text, not academic quality, and gives no grade. '}Files and results stay in this browser; nothing is sent to an AI provider. Deletion is disabled.</AlertDescription></Alert>
         {projectsLoadError && routeProjectReviewId && <Alert className="mt-4"><AlertTitle>Saved project unavailable</AlertTitle><AlertDescription>{projectsLoadError}</AlertDescription></Alert>}
-        <section className="mt-8 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-          <Card className="study-card animate-fade-up rounded-lg p-6 [animation-delay:120ms]">
+        <section className="mt-6 grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <Card className="study-card animate-fade-up min-w-0 rounded-lg p-3 [overflow-wrap:anywhere] sm:p-5 [animation-delay:120ms]">
             <WorkspaceSectionHeader
               title="1. Add the document"
               description="Upload a file, or paste text sent from another review tool."
@@ -823,10 +798,10 @@ const DocumentAnalysisLegacy = () => {
             </div>
           </Card>
 
-          <Card className="study-card animate-fade-up rounded-lg p-6 [animation-delay:180ms]">
+          <Card className="study-card animate-fade-up min-w-0 rounded-lg p-3 [overflow-wrap:anywhere] sm:p-5 [animation-delay:180ms]">
             <WorkspaceSectionHeader
               title="2. Review results"
-              description="Readable evidence and assessment status, without guessing a grade."
+              description="Findings by chapter and section."
               icon={<ListChecks size={18} />}
             />
 
@@ -835,7 +810,7 @@ const DocumentAnalysisLegacy = () => {
                 tone="info"
                 icon={<Info size={22} />}
                 title="Your checklist will appear here"
-                description="Add a saved project, upload a supported file or paste text. This local check identifies cues; it does not assess academic quality."
+                description="Add a saved project, upload a supported file or paste text."
               />
             )}
 
@@ -849,113 +824,29 @@ const DocumentAnalysisLegacy = () => {
 
             {result && (
               <div className="space-y-5">
-                {earlierEngineResult && <Alert><AlertTitle>Earlier saved review</AlertTitle><AlertDescription>This report is preserved exactly as saved. The current local structure check has not recalculated or certified its academic marks.</AlertDescription></Alert>}
-                <Alert>
-                  <AlertTitle>{structural ? 'Structure only - not an academic assessment' : incomplete ? 'Assessment incomplete - no final grade' : 'Saved practice assessment, not an official UHPAB grade'}</AlertTitle>
-                  <AlertDescription>Unreadable evidence is pending, not a deduction. Layout, source authenticity and scanned content cannot be certified from extracted text. Earlier awards and saved results have not been changed.</AlertDescription>
-                </Alert>
-                <WorkspaceStatusNote
-                  tone={resultReused ? "success" : "info"}
-                  icon={resultReused ? <RotateCcw size={18} /> : <CheckCircle2 size={18} />}
-                  title={resultReused ? "Saved review opened unchanged" : structural ? 'Structure checklist ready' : "Marking-guide report opened"}
-                  description={
-                    resultReused
-                      ? structural ? 'This exact document was already checked. Its saved structure checklist is open unchanged.' : 'This exact document was already checked. Its saved marking-guide result is open unchanged.'
-                      : structural ? 'Text cues are not quality awards. Unreadable or absent cues need inspection of the original; they are not zero marks.' : 'This saved practice review has not been recalculated.'
-                  }
-                  actions={
-                    <Button className="w-full gap-2 sm:w-auto" onClick={exportMarkingGuideReport}>
-                      <Download size={16} />
-                      {structural ? 'Export structure PDF' : 'Export review PDF'}
-                    </Button>
-                  }
-                />
-
-                <div className="rounded-lg border bg-card p-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">{structural ? 'Assessment status' : 'Marking-guide score'}</p>
-                      <p className="text-2xl font-bold text-primary">{incomplete ? 'No final grade' : `${scorePercent}%`}</p>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {structural ? 'Academic assessment not run' : allocation ? `${allocation.awarded} awarded / ${allocation.total}; ${allocation.pending} pending; ${allocation.withheld} withheld` : 'Historical result; assessment details unavailable'}
-                    </p>
-                  </div>
-                  {!incomplete && <Progress value={scorePercent} className="mt-3" />}
+                <div className="border-l-2 border-primary bg-muted/40 p-3 text-sm leading-5">
+                  <h3 className="font-semibold">{structural ? 'Structure only · No academic grade' : incomplete ? 'Assessment incomplete · No final grade' : 'Practice assessment · Not an official UHPAB grade'}</h3>
+                  <p className="mt-1">{structural
+                    ? 'Text matches do not establish quality. A missing match does not prove work is absent. Check the original for scanned text, tables, sources and formatting.'
+                    : 'Unreadable evidence is pending, not a deduction. Check layout, source authenticity and scanned content in the original.'}</p>
+                  {(earlierEngineResult || resultReused) && <p className="mt-1 font-medium">{earlierEngineResult ? 'Earlier saved review' : 'Saved review'} opened unchanged.</p>}
                 </div>
-
-                {result.rubricScore && (
-                  <div className="space-y-3">
-                    {result.rubricScore.sections.map((section) => {
-                      const sectionPercent = Math.round((section.awarded / section.marks) * 100);
-                      const sectionAllocation = markingAllocation(section, structural);
-                      return (
-                        <div key={section.id} className="rounded-lg border bg-card p-4">
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                              <h3 className="font-semibold">{section.title}</h3>
-                              <p className="text-sm text-muted-foreground">
-                                {structural ? 'Readable text cues only' : `${sectionAllocation.awarded} awarded; ${sectionAllocation.pending} pending; ${sectionAllocation.withheld} withheld / ${sectionAllocation.total}`}
-                              </p>
-                            </div>
-                            <Badge variant="outline" className="w-fit bg-primary/5 text-primary">
-                              {structural ? 'Not assessed' : sectionAllocation.pending ? 'Pending review' : `${section.awarded}/${section.marks} marks`}
-                            </Badge>
-                          </div>
-                          {!structural && !sectionAllocation.pending && <Progress value={sectionPercent} className="mt-3" />}
-                          <div className="mt-4 grid gap-2">
-                            {section.criteria.map((criterion) => (
-                              <div key={criterion.id} className="rounded-md border bg-slate-50 px-3 py-2">
-                                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-medium">{criterion.label}</p>
-                                    {criterion.evidenceSnippet && !criterion.found?.length && (
-                                      <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
-                                        {criterion.pageNumber ? `Page ${criterion.pageNumber}: ` : ""}
-                                        {criterion.evidenceSnippet}
-                                      </p>
-                                    )}
-                                    {criterion.status !== "met" && !criterion.missing?.length && (
-                                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                                        {formatCriterionFinding(criterion.guidance, criterion.status)}
-                                      </p>
-                                    )}
-                                    {!!criterion.found?.length && <div className="mt-2 text-xs leading-5"><strong>{structural ? 'Structural evidence candidates (not verified)' : 'Found'}</strong><ul className="list-disc pl-4">{criterion.found.map((finding, i) => <li key={i}>{finding}</li>)}</ul></div>}
-                                    {structural ? <p className="mt-2 text-xs text-muted-foreground">{criterion.guidance}</p> : <>
-                                    {!!criterion.missing?.length && <div className="mt-2 text-xs leading-5"><strong>{criterion.assessmentState === 'unassessable' ? 'Human assessment needed' : 'Missing / weak'}</strong><ul className="list-disc pl-4">{criterion.missing.map((finding, i) => <li key={i}>{finding}</li>)}</ul></div>}
-                                    {!!criterion.improvements?.length && <div className="mt-2 text-xs leading-5"><strong>Required improvement</strong><ul className="list-disc pl-4">{criterion.improvements.map((finding, i) => <li key={i}>{finding}</li>)}</ul></div>}
-                                    </>}
-                                  </div>
-                                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                                    <Badge variant="outline" className={criterion.assessmentState === 'unassessable' ? statusStyles.partial : statusStyles[criterion.status]}>
-                                      {criterionMarkLabel(criterion, structural)}
-                                    </Badge>
-                                    {criterion.status !== "met" && markingPassage(criterion) && (
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-8 bg-card"
-                                        onClick={() => improveCriterion(section.title, criterion)}
-                                      >
-                                        Improve
-                                      </Button>
-                                    )}
-                                    {criterion.status !== "met" && !markingPassage(criterion) && <span className="text-xs text-muted-foreground">No passage identified to improve</span>}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                {!structural && <div className="space-y-2">
+                  {!incomplete && <p className="text-xl font-semibold text-primary">{scorePercent}%</p>}
+                  <p className="text-sm text-muted-foreground">
+                    {allocation ? `${allocation.awarded} awarded / ${allocation.total}; ${allocation.pending} pending; ${allocation.withheld} withheld` : 'Historical result; assessment details unavailable'}
+                  </p>
+                  {!incomplete && <Progress aria-label="Practice score" value={scorePercent} />}
+                </div>}
+                {result.rubricScore ? (
+                  <DocumentChecklist rubric={result.rubricScore} guide={currentGuide} improve={improveCriterion} />
+                ) : (
+                  <ul className="list-disc pl-5 text-sm">{result.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>
                 )}
 
                 {markedEvidence.length > 0 && !structural && result.rubricScore?.assessmentMode !== 'strict' && (
                   <div className="rounded-lg border bg-card p-4">
-                    <div className="mb-3 flex items-center justify-between gap-3">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="font-semibold">Color-marked evidence preview</h3>
                         <p className="text-sm text-muted-foreground">Common research language stays neutral; weak or missing rubric evidence gets attention.</p>
@@ -980,7 +871,7 @@ const DocumentAnalysisLegacy = () => {
                               : "rounded-md border border-amber-200 bg-amber-50 p-3"
                           }
                         >
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="flex flex-col items-start gap-2">
                             <div>
                               <p className="text-sm font-semibold">{passage.label}</p>
                               <p className="mt-1 text-sm leading-6 text-muted-foreground">{passage.text}</p>
@@ -995,17 +886,9 @@ const DocumentAnalysisLegacy = () => {
                   </div>
                 )}
 
-                <Alert className={result.issues.length ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}>
-                  <CheckCircle2 className={result.issues.length ? "h-4 w-4 text-amber-700" : "h-4 w-4 text-emerald-700"} />
-                  <AlertTitle className={result.issues.length ? "text-amber-950" : "text-emerald-950"}>
-                    {structural ? 'Assessment still needed' : result.issues.length ? "Revision priorities" : "All criteria awarded"}
-                  </AlertTitle>
-                  <AlertDescription className={result.issues.length ? "text-amber-900" : "text-emerald-900"}>
-                    {structural ? 'Presence of headings or wording does not establish quality. Check the original document, including images, tables and references, before academic assessment.' : result.issues.length
-                      ? result.issues.slice(0, 4).join(" | ")
-                      : "No partial or not-awarded marking-guide criterion remains in this review."}
-                  </AlertDescription>
-                </Alert>
+                <Button variant="outline" onClick={exportMarkingGuideReport}>
+                  <Download size={16} />{structural ? 'Export structure PDF' : 'Export review PDF'}
+                </Button>
               </div>
             )}
           </Card>
@@ -1089,7 +972,7 @@ const DocumentAnalysisLegacy = () => {
         {result && (
           <WorkspaceActionDock
             title={structural ? 'Structure checklist ready' : incomplete ? 'Assessment incomplete' : 'Marking-guide report ready'}
-            description={structural ? 'No academic grade. Export the structure checklist or open a section to improve its wording.' : incomplete ? 'Pending evidence is not zero marks. Export the incomplete review; no final grade is issued.' : `${result.matchedGuidelines}/${result.totalGuidelines} marks awarded.`}
+            description={structural ? 'Export your checklist or review a chapter.' : incomplete ? 'Export the review with pending items included.' : `${result.matchedGuidelines}/${result.totalGuidelines} marks awarded.`}
             primaryAction={{
               label: structural ? 'Export structure PDF' : "Export review PDF",
               icon: <Download size={16} />,

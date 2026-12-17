@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link, Navigate } from 'react-router-dom';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,16 +9,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { AlertCircle, LogIn } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { isDemoAuthEnabled } from '@/lib/runtimeConfig';
-import { loginReturnPath } from '@/lib/loginReturnPath';
+import { authDestination, authLink } from '@/lib/loginReturnPath';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const { login, isLoading } = useAuth();
+  const { login, user, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = loginReturnPath(location.state?.from);
+  const destination = authDestination(location.state?.from, location.search);
+
+  // A confirmation link can establish a session before the form is submitted.
+  if (user && !isLoading && destination) return <Navigate to={destination} replace />;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +32,7 @@ const Login = () => {
 
     try {
       await login(submittedEmail, submittedPassword);
-      navigate(redirectTo, { replace: true });
+      navigate(destination ?? '/dashboard', { replace: true });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -45,7 +48,7 @@ const Login = () => {
         <div className="space-y-4 text-center">
           <div className="text-sm text-muted-foreground">
             <span>New here? </span>
-            <Link to="/register" className="font-medium text-primary hover:underline">
+            <Link to={authLink('/register', destination)} className="font-medium text-primary hover:underline">
               Create account
             </Link>
           </div>

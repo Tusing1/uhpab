@@ -91,7 +91,7 @@ export function AuthShell({
         </main>
 
         <footer className="pb-2 text-center text-xs text-muted-foreground">
-          Copyright {new Date().getFullYear()} UHPAB Research Assistant. All rights reserved.
+          Copyright {new Date().getFullYear()} UHPAB Study. All rights reserved.
         </footer>
       </div>
     </div>

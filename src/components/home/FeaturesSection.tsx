@@ -10,8 +10,8 @@ const features = [
   },
   {
     icon: SearchCheck,
-    title: 'Check your draft early',
-    description: 'Upload your work and spot missing parts, formatting issues, and unclear areas before submission.',
+    title: 'Check structure and missing sections',
+    description: 'Upload a draft to see which sections and formatting need attention. This check does not give a grade.',
     link: '/document-analysis',
   },
   {

@@ -64,7 +64,7 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
   const result = useMemo(()=>{
     try { return researchQuality(project,plan); }
     catch { return null; }
-  },[project.type,project.title,project.chapters,plan]);
+  },[project,plan]);
   const [filter,setFilter]=useState('handoff');
   const [initial]=useState(()=>restoreReview(revision,practiceGuide(project.type,plan,{})));
   const [ratings,setRatings]=useState<Ratings>(initial.ratings);
@@ -89,6 +89,9 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
   if(!result) return <p role="alert">This draft could not be checked. Review the sections manually and keep a copy before editing.</p>;
   const {advice,topic,rows,target,blockers}=result;
   const tasks=submissionTasks(plan,advice,followUp||[],issues,guide);
+  const empty = plan.steps.filter(step => !step.text);
+  const placeholders = plan.steps.filter(step => step.status === 'Check placeholder');
+  const unfinished = empty[0] || placeholders[0];
   const fix=tasks.filter(t=>t.fix).length;
   const download=(
       <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-primary-foreground" onClick={()=>{
@@ -102,6 +105,15 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
   const subset=advice.filter(a=>a.group===filter);
   const action=(a:Advice)=>a.editTitle?editTitle():open(a.target);
   return <div className="min-w-0 space-y-3 pb-4 leading-6 [overflow-wrap:anywhere]">
+    <div role="status" className="space-y-1 border-l-2 border-primary bg-muted/40 px-3 py-2">
+      <p className="font-semibold">{unfinished ? 'Incomplete content' : 'Draft content'} · {plan.steps.length - empty.length} of {plan.steps.length} sections filled</p>
+      {unfinished && <p>{empty.length} empty · {placeholders.length} with placeholders</p>}
+      <p>Formatting blockers: <strong>{blockers}</strong>. Formatting checks do not establish submission readiness.</p>
+      {unfinished && <button type="button" disabled={disabled} onClick={() => open(unfinished)}
+        className="min-h-11 text-left font-medium text-primary underline underline-offset-4 disabled:opacity-60">
+        {empty.length ? 'Fill' : 'Check'} {unfinished.label}
+      </button>}
+    </div>
     <div className="grid grid-cols-2 gap-3 border-y py-3" aria-label="Submission progress">
       <div><strong className="block text-lg">{fix} to fix</strong>{tasks.length-fix} to review</div>
       <div><strong className="block text-lg">{plan.reviewed}/{plan.steps.length}</strong>Sections reviewed</div>
@@ -136,7 +148,7 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
       {result.samplingRoute!=='Census' && result.samplingRoute!=='Qualitative' && <SampleCheck target={target}/>}
     </>}
     {filter==='files' && <div className="space-y-3">
-      <p role="status">{blockers+' manuscript blockers. '}{guide.remaining} unrated criteria. Downloads are draft copies, not submission approval.</p>
+      <p role="status">{guide.remaining} unrated criteria. Downloads are draft copies, not submission approval.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={disabled} className="min-h-11 rounded-md border px-3 font-medium text-primary" onClick={files}>Word and PDF downloads</button>
         <button type="button" disabled={disabled} className="min-h-11 rounded-md border px-3 font-medium text-primary" onClick={defence}>Prepare defence slides</button>
@@ -145,7 +157,7 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
       {download}
     </div>}
     {filter==='handoff' && <div className="space-y-3">
-      <p role="status">{blockers?blockers+' manuscript blockers. Review before exporting.':!followUp?'Automatic checks unavailable. Review manually.':fix?'Start with the flagged fixes.':plan.remaining.length?'Review the remaining sections.':tasks.length?'Compare the flagged passages with your evidence.':guide.remaining?'Complete the marking guide.':'Confirm the final files with your supervisor.'}</p>
+      <p role="status">{blockers?'Review formatting before exporting.':!followUp?'Automatic checks unavailable. Review manually.':fix?'Start with the flagged fixes.':plan.remaining.length?'Review the remaining sections.':tasks.length?'Compare the flagged passages with your evidence.':guide.remaining?'Complete the marking guide.':'Confirm the final files with your supervisor.'}</p>
       <SubmissionQueue tasks={tasks} disabled={disabled} go={item=>item.editTitle?editTitle():open(item.target)}/>
       <details><summary className="cursor-pointer py-3 font-medium">Section and citation audit</summary>
         <StudentChecks plan={plan} open={open} disabled={disabled}/>

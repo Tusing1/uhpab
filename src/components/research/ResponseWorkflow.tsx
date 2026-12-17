@@ -5,18 +5,21 @@ import { Button } from '@/components/ui/button';
 import { triggerBrowserDownload, sanitizeFileName } from '@/lib/download';
 import { reviewObjectives } from '@/lib/literatureNotes';
 import { responseBatch } from '@/lib/responseBatch';
-import { analysisBasis, analysisState, currentAnalysis, canChart, type Finding, type Presentation } from '@/lib/responseAnalysis';
+import { analysisBasis, analysisState, currentAnalysis, canChart, isSimulatedResponseData, type Finding, type Presentation, type ResponseDataOrigin } from '@/lib/responseAnalysis';
 import type { Dataset } from '@/lib/studyData';
 
 type Chapters=Record<string,any>;
-export type Publish=(items:Finding[],format:Presentation)=>void;
-export function BatchReview({data,chapters,publish,append}:{data:Dataset;chapters:Chapters;publish:Publish;append?:(text:string)=>void}){
+export type Publish=(items:Finding[],format:Presentation,origin:ResponseDataOrigin)=>void;
+export function BatchReview({data,chapters,title,publish,append}:{data:Dataset;chapters:Chapters;title:string;publish:Publish;append?:(text:string)=>void}){
+  const locked=isSimulatedResponseData(chapters,title);
+  const [source,setSource]=useState<ResponseDataOrigin|''>('');
+  const origin=locked?'simulated':source;
   const [missing,setMissing]=useState('');
   const [format,setFormat]=useState<Presentation>('table');
   const [approval,approve]=useState('');
   const [error,setError]=useState('');
   const batch=useMemo(()=>responseBatch(chapters,data,missing),[chapters,data,missing]);
-  const signature=JSON.stringify([analysisBasis(chapters),missing,format,batch.findings]);
+  const signature=JSON.stringify([analysisBasis(chapters),missing,format,origin,batch.findings]);
   const codes=new Set(batch.findings.map(f=>f.number));
   const objectives=reviewObjectives(chapters);
   return <section className="space-y-3 border-y py-4">
@@ -27,6 +30,16 @@ export function BatchReview({data,chapters,publish,append}:{data:Dataset;chapter
     {batch.errors.length>0 && <ul role="alert" className="list-disc pl-5 text-destructive">{batch.errors.map((v,i)=><li key={i}>{v}</li>)}</ul>}
     {batch.warnings.map((v,i)=><p className="text-amber-900" key={i}>{v}</p>)}
     {!!batch.findings.length && <>
+      {locked ? <p className="font-medium text-warning-foreground">Simulated responses only. Use a separate project for collected responses.</p> :
+        <label className="block">Response source
+          <select required className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2"
+            value={source} onChange={e=>{setSource(e.target.value as ResponseDataOrigin);approve('')}}>
+            <option value="">Choose the source of this batch</option>
+            <option value="collected">Collected responses</option>
+            <option value="simulated">Simulated responses</option>
+          </select>
+        </label>}
+      {!locked && source==='simulated' && <p className="text-sm">Applying these results permanently marks this project and its copies as simulated.</p>}
       <p>{codes.size} of {objectives.length} objectives represented. {data.rows.length} response records.</p>
       {objectives.map((o,i)=><div className="border-l-2 border-primary/40 pl-3" key={i}>
         <strong>Objective {i+1}</strong> · {o}
@@ -48,8 +61,9 @@ export function BatchReview({data,chapters,publish,append}:{data:Dataset;chapter
       {chapters._responseAnalysis && <p className="text-amber-900">This replaces the previous batch of tables and figures. Manual results and chapter text stay unchanged. Recheck earlier conclusions and table numbers.</p>}
       <label className="flex items-start gap-2"><input className="mt-1 h-4 w-4 shrink-0" type="checkbox" checked={approval===signature}
         onChange={e=>approve(e.target.checked?signature:'')}/>I checked the coding, totals, missing values and objective links. These summaries contain no identifying details.</label>
-      <Button type="button" disabled={approval!==signature} onClick={()=>{
-        try{publish(batch.findings,format);approve('');setError('')}catch(e){setError(e instanceof Error?e.message:'Check the summaries.')}
+      <Button type="button" disabled={!origin||approval!==signature} onClick={()=>{
+        if(!origin)return;
+        try{publish(batch.findings,format,origin);approve('');setError('')}catch(e){setError(e instanceof Error?e.message:'Check the summaries.')}
       }}>Apply reviewed results</Button>
       {error && <p role="alert">{error}</p>}
     </>}
@@ -60,7 +74,8 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [confirmed,confirm]=useState('');
-  const snapshot=JSON.stringify([title,chapters._responseAnalysis?.register,chapters.chapter4,chapters.chapter5]);
+  const simulated=isSimulatedResponseData(chapters,title);
+  const snapshot=JSON.stringify([title,simulated,chapters._responseAnalysis?.register,chapters.chapter4,chapters.chapter5]);
   const results=currentAnalysis(chapters);
   const objectives=reviewObjectives(chapters);
   const stale=analysisState(chapters)==='stale';
@@ -97,7 +112,7 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
     finally{setBusy(false)}
   }
   return <details open={expanded} className="min-w-0 text-sm [overflow-wrap:anywhere]">
-    <summary className="cursor-pointer font-medium text-primary">Results and report defence{stale?' · Review required':''}</summary>
+    <summary className="cursor-pointer font-medium text-primary">Results and report defence{simulated?' · Simulated data only':''}{stale?' · Review required':''}</summary>
     <div className="space-y-3 py-2">
       {stale && <p role="alert">Study details or registered results changed. Recheck your response file in Chapter Four before using these findings.</p>}
       {objectives.map((o,i)=>{
@@ -115,7 +130,7 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
           ['chapter5','discussionOfFindings','Discussion'],
           ['chapter5','recommendations','Recommendations'],
           ['chapter5','conclusions','Conclusions'],
-          ['chapter5','implicationsToNursingPractice','Nursing implications'],
+          ['chapter5','implicationsToNursingPractice','Professional implications'],
         ].map(([s,id,label])=><Button key={id} type="button" disabled={disabled||busy} variant="outline" onClick={()=>open(s,id)}>{label}</Button>)}
       </div>
       {!results.length ? <p>In Chapter Four, open Analyse responses and apply a reviewed batch to prepare slides.</p> : <>

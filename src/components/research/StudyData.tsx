@@ -1,4 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { clean, csv, interpretation, optionText, parseSurvey, questionIndex, summarise, validateQuestion, type Question, type Dataset, type Summary } from '@/lib/studyData';
 import { reviewObjectives } from '@/lib/literatureNotes';
 import InstrumentBridge from './InstrumentBridge';
@@ -161,7 +163,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
       </div>}
       {stale&&<p role="alert">Review the linked questions and objectives in Chapter Three before entering responses.</p>}
       {!stale&&questions.length>0&&questions.length<=79&&<div hidden={!manual||!!data}>
-        <DirectEntry key={JSON.stringify(questions)} chapters={chapters} publish={publish} backup={grid=>download('anonymous-responses',grid)}/>
+        <DirectEntry key={JSON.stringify(questions)} chapters={chapters} title={topic} publish={publish} backup={grid=>download('anonymous-responses',grid)}/>
       </div>}
       {!data&&(!manual||stale||!questions.length||questions.length>79) && <>
         <label className="block">CSV, TSV or single-sheet Excel (.xlsx)
@@ -176,8 +178,8 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>{data.rows.length} records · {data.headers.length} columns</strong>
           <button type="button" className={btn} onClick={()=>{set(undefined);name('');setMissing('');approve(false);tell('')}}>Clear data</button></div>
         <p>{data.trimmed} cells trimmed. {data.headers.map(clean).includes('record_id')?'Record codes are unique.':'No record_id column. Check for duplicate responses manually.'}</p>
-        {!!questions.length && <BatchReview data={data} chapters={chapters} append={component==='objectiveFindings'?append:undefined} publish={(findings,format)=>{
-          publish(findings,format);set(undefined);approve(false);setMissing('');tell('Reviewed results added. Save your project, then use these findings in Chapter Four.');
+        {!!questions.length && <BatchReview data={data} chapters={chapters} title={topic} append={component==='objectiveFindings'?append:undefined} publish={(findings,format,origin)=>{
+          publish(findings,format,origin);set(undefined);approve(false);setMissing('');tell('Reviewed results added. Save your project, then use these findings in Chapter Four.');
         }}/>}
         <details className="space-y-3 border-t pt-2" open={!questions.length}>
         <summary className="min-h-11 cursor-pointer py-2 font-medium text-primary">Analyse one column separately</summary>
@@ -224,9 +226,30 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
   </fieldset>;
 }
 export default function StudyData(props:Props){
-  const [opened,show]=useState(false);
-  return <details className="max-w-full text-sm [overflow-wrap:anywhere]" onToggle={e=>{if(e.currentTarget.open)show(true)}}>
+  const { projectId } = useParams();
+  const { hash } = useLocation();
+  const responses = props.type === 'report' && props.section === 'chapter4';
+  const fromDefence = responses && props.component === 'objectiveFindings' && hash === '#analyse-responses';
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [opened,show]=useState(fromDefence);
+  useEffect(() => {
+    if (!fromDefence || !panel.current) return;
+    panel.current.open = true;
+    const frame = requestAnimationFrame(() => {
+      panel.current?.querySelector('summary')?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fromDefence]);
+  return <details ref={panel} id={responses ? 'analyse-responses' : undefined} className="max-w-full scroll-mt-24 text-sm [overflow-wrap:anywhere]" onToggle={e=>{if(e.currentTarget.open)show(true)}}>
     <summary className="cursor-pointer font-medium text-primary">{props.section==='chapter4'?'Analyse responses':'Build questionnaire'}</summary>
+    {responses && projectId && <div className="mb-3 flex flex-wrap items-center gap-x-4">
+      <Link className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline"
+        to={'/defence-slides?' + new URLSearchParams({ report: projectId })}>
+        <ArrowLeft aria-hidden="true" size={16} />{fromDefence ? 'Back to report defence' : 'Report defence'}
+      </Link>
+      <span className="text-muted-foreground">Save reviewed results before returning to slides.</span>
+    </div>}
     {opened && props.section==='chapter4' && props.openInstrument && !props.chapters._dataQuestions?.length &&
       <div className="my-2 border-l-2 border-primary pl-3">
         <p>For a response file, link its columns to questions first. For manual totals, use Enter category counts manually.</p>

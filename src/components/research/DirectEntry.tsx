@@ -7,8 +7,8 @@ import {reviewObjectives} from '@/lib/literatureNotes';
 import {BatchReview,type Publish} from './ResponseWorkflow';
 
 const field='block w-full min-w-0 min-h-11 mt-1 rounded-md border bg-background px-2 text-base';
-type Props={chapters:Record<string,any>;publish:Publish;backup:(grid:string[][])=>void};
-export function DirectEntry({chapters,publish,backup}:Props){
+type Props={chapters:Record<string,any>;title:string;publish:Publish;backup:(grid:string[][])=>void};
+export function DirectEntry({chapters,title,publish,backup}:Props){
   const questions:Question[]=chapters._dataQuestions;
   const objectives=reviewObjectives(chapters);
   const [rows,setRows]=useState<string[][]>([]);
@@ -55,8 +55,8 @@ export function DirectEntry({chapters,publish,backup}:Props){
     <p>Download a CSV before leaving this section. Saving the project saves summaries, not individual records.</p>
     {notice&&<p role="status" className="font-medium text-primary">{notice}</p>}
     {review?<><Button type="button" variant="outline" onClick={()=>open(rows.length)}>Return to records</Button>
-      <BatchReview chapters={chapters} data={review} publish={(findings,format)=>{
-        publish(findings,format);setReview(undefined);setNotice('Reviewed results added. Save your project and check the findings by objective in Chapter Four.');
+      <BatchReview chapters={chapters} title={title} data={review} publish={(findings,format,origin)=>{
+        publish(findings,format,origin);setReview(undefined);setNotice('Reviewed results added. Save your project and check the findings by objective in Chapter Four.');
       }}/>
     </>:<>
       {!!rows.length&&<label className="block font-medium">Record

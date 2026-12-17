@@ -549,7 +549,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <p>Copyright {new Date().getFullYear()} UHPAB Research Assistant.</p>
+              <p>Copyright {new Date().getFullYear()} UHPAB Study.</p>
               <Link to="/privacy" className="inline-flex min-h-10 items-center hover:text-foreground">Privacy Policy</Link>
               <Link to="/terms" className="inline-flex min-h-10 items-center hover:text-foreground">Terms of Service</Link>
               <a href="/third-party-notices.txt" className="inline-flex min-h-10 items-center hover:text-foreground">Open-source notices</a>

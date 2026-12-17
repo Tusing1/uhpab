@@ -1,8 +1,19 @@
 import { reviewObjectives } from './literatureNotes';
 import { resultData } from './resultPresentation';
+import type { Project } from '../types';
 import { interpretation, questionIndex, validateQuestion, type Question } from './studyData';
 
 type Chapters = Record<string,any>;
+export type ResponseDataOrigin = NonNullable<Project['chapters']['responseDataOrigin']>;
+
+// Legacy projects may have only a title or a generated disclosure. Never let a
+// renamed title or a conflicting project flag override the saved batch.
+export function isSimulatedResponseData(c:Chapters, title='') {
+  return c.responseDataOrigin==='simulated' || c._responseAnalysis?.origin==='simulated' ||
+    /\bsimulated[\s_-]+data\b/i.test(title) ||
+    [c.preliminaryPages?.abstract,c.chapter4?.introduction,c.chapter4?.objectiveFindings]
+      .some(text=>typeof text==='string' && /SIMULATED DATA ONLY|These are simulated data, not field findings/i.test(text));
+}
 export type Finding = {
   exclusions?:number[];
   code:string; objective:string; number:number; measure:string; summary:string;
@@ -74,24 +85,38 @@ export function paperNote(q:Question,counts:number[]|undefined,missing:number){
   return ' Missing breakdown: '+[...q.paper.excluded.map(([code,label],i)=>code+' ('+label+'): '+counts[i]),'unanswered: '+(missing-counts.reduce((a,b)=>a+b,0))].join('; ')+'.';
 }
 export const skipNote=(n?:number)=>n?' Skipped by design: '+n+'.':'';
-export function publishAnalysis(c:Chapters, findings:Finding[], format:Presentation) {
-  if(!findings.length)throw Error('Check responses before adding findings.');
-  const items=register(c).filter(item=>item?.managedBy!==managed);
-  const next=(type:string)=>type+' 4.'+(1+Math.max(0,...items.map(item=>item?.type===type?Number(String(item.number).split('.').pop())||0:0)));
-  // Store only approved aggregate fields, never the imported sheet or invalid values.
-  const safe=findings.map(({code,objective,number,measure,summary,valid,missing,total,rows,skipped,exclusions})=>({
+// Whitelist aggregates and normalize key order for comparisons after a JSONB round trip.
+function aggregateFindings(findings:Finding[]) {
+  return findings.map(({code,objective,number,measure,summary,valid,missing,total,rows,skipped,exclusions})=>({
     ...(exclusions?{exclusions:[...exclusions]}:{}),
     ...(skipped?{skipped}:{}),
     code,objective,number,measure,summary,valid,missing,total,
     rows:rows.map(({label,frequency,percentage})=>({label,frequency,percentage})),
   })).sort((a,b)=>a.number-b.number);
+}
+
+export function publishAnalysis(c:Chapters, findings:Finding[], format:Presentation, origin?:ResponseDataOrigin, title='') {
+  if(!findings.length)throw Error('Check responses before adding findings.');
+  const simulated=isSimulatedResponseData(c,title);
+  if(simulated && origin==='collected')throw Error('Simulated responses cannot be relabelled as collected. Use a separate project for fieldwork.');
+  const responseDataOrigin:ResponseDataOrigin|undefined=simulated?'simulated':origin ?? c.responseDataOrigin ?? c._responseAnalysis?.origin;
+  const items=register(c).filter(item=>item?.managedBy!==managed);
+  const next=(type:string)=>type+' 4.'+(1+Math.max(0,...items.map(item=>item?.type===type?Number(String(item.number).split('.').pop())||0:0)));
+  const safe=aggregateFindings(findings);
+  const previous=c._responseAnalysis?.findings;
+  const changed=Array.isArray(previous) && previous.length>0 &&
+    JSON.stringify(aggregateFindings(previous))!==JSON.stringify(safe);
   for(const f of safe){
     const table={managedBy:managed,code:f.code,id:managed+'-'+f.code,type:'Table',number:next('Table'),title:f.measure,
       objectiveKey:'objective'+f.number,linkedObjective:f.objective,chartType:'table',rows:f.rows,total:f.valid,note:f.summary};
     items.push(table);
     if(format!=='table' && canChart(f)) items.push({...table,id:table.id+'-figure',type:'Figure',number:next('Figure'),tableId:table.id,chartType:format});
   }
-  const output={...c,_tableFigureRegister:items,_responseAnalysis:{
+  const output={...c,
+    ...(responseDataOrigin ? {responseDataOrigin} : {}),
+    ...(changed ? {_previousFindings:previous} : {}),
+    _tableFigureRegister:items,_responseAnalysis:{
+    ...(responseDataOrigin ? {origin:responseDataOrigin} : {}),
     version:1,basis:analysisBasis(c),findings:safe,register:stamp(items.filter(x=>x.managedBy===managed)),
   }};
   if(!currentAnalysis(output).length)throw Error('These summaries no longer match the questionnaire. Check the coding and import again.');

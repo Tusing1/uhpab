@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const outfile=resolve('tmp/full-report-tests.mjs');
+await build({stdin:{resolveDir:process.cwd(),contents:`
+  export * from './src/lib/fullReport';
+  export {reviewObjectives} from './src/lib/literatureNotes';
+  export {dataset} from './src/lib/studyData';
+  export {responseBatch} from './src/lib/responseBatch';
+  export {publishAnalysis} from './src/lib/responseAnalysis';
+`},bundle:true,platform:'node',format:'esm',alias:{'@':resolve('src')},outfile});
+const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,
+  dataset,responseBatch,publishAnalysis,reviewObjectives}=await import(pathToFileURL(outfile));
+const statements=[
+  'Kado (2025) reported varied attendance at practical sessions among trainees.',
+  'Kado (2025) described barriers to placements among trainees.',
+  'Kado (2025) reported traffic congestion during the morning commute.'
+];
+const book={
+  chapter1:{specificObjectives:'<p>1. To describe attendance among trainees.</p><p>2. To describe barriers among trainees.</p>'},
+  chapter2:{body:statements.map(s=>'<p>'+s+'</p>').join('')},chapter3:{},
+  appendices:{tools:'Anonymous questionnaire.',similarityReport:'No external similarity report is attached.'},
+  references:{content:'Kado, P. (2025). A study of practical attendance. College Press.'}
+};
+for(const item of reportPrerequisites(book)){
+  const [section,key]=item.split('.');
+  if(key)book[section][key]='Reviewed protocol text.';
+}
+const [a,b]=reviewObjectives(book);
+book._dataQuestions=[['A1',a,'Was attendance required?'],['A2',a,'Was attendance recorded?'],['B1',b,'Were there placement barriers?']]
+  .map(([code,objective,prompt])=>({code,objective,prompt,options:['Yes','No']}));
+const batch=responseBatch(book,dataset([['record_id','A1','A2','B1'],['T1','1','1','2'],['T2','2','1','1']]),'');
+assert.deepEqual(batch.errors,[]);
+const chapters=publishAnalysis(book,batch.findings,'table');
+const choices=['attendance','barriers'].map((measure,i)=>({
+  code:i?'B1':'A2',sentence:statements[i],population:'Trainees',measure,
+  rationale:'Both surveys cover '+measure+' but settings differ.'
+}));
+const title='Placement survey',project={course:'Diploma in Midwifery'};
+const ask=(input,c=chapters,p=project)=>reportRequest(title,c,false,input,p);
+const prompt=ask(choices);
+assert.match(prompt,/Diploma in Midwifery/);
+assert.match(prompt,/follow directly from findings/);
+assert.doesNotMatch(prompt,/nursing|record_id/i);
+const evidence=JSON.parse(prompt.split('\n').at(-1)).evidence;
+assert.equal(evidence[0].mainMeasure,'A2');
+assert.equal(String(evidence[0].year),'2025');
+assert.equal(evidence[1].population,'Trainees');
+assert.match(ask(choices,chapters,{course:'Clinical Medicine'}),/Clinical Medicine/);
+for(const patch of [{code:'B1'},{code:''},{population:''},{measure:''},{rationale:'same'},{sentence:statements[2]},{sentence:statements[1]}])
+  assert.throws(()=>ask([{...choices[0],...patch},choices[1]]),/objective/i);
+assert.throws(()=>ask(choices,{...chapters,responseDataOrigin:'simulated'}),/simulated/);
+assert.throws(()=>ask(choices,chapters,{responseDataOrigin:'simulated'}),/simulated/);
+assert.throws(()=>ask(choices,{...chapters,_responseAnalysis:{...chapters._responseAnalysis,origin:'simulated'}}),/simulated/);
+assert.throws(()=>reportRequest('Simulated data only',chapters,false,choices),/simulated/);
+const raw=JSON.stringify({aim:'This exercise describes placement experiences.',objectives:choices.map(()=>({
+  discussion:'The settings and response categories differ between surveys.',
+  conclusion:'Responses were limited to this sample.',
+  recommendation:'Tutors could check the register before the next placement.',
+  implication:'Self reports cannot establish actual behaviour or its causes.'
+}))});
+const draft=assembleReport(title,chapters,true,choices,raw,'',project).chapters;
+assert.match(draft.preliminaryPages.abstract,/A2 .*2 of 2/);
+assert.doesNotMatch(draft.preliminaryPages.abstract,/A1 /);
+assert.match(draft.chapter4.objectiveFindings,/A1:/);
+assert.match(draft.chapter5.discussionOfFindings,/attendance recorded/);
+assert.equal(draft.responseDataOrigin,'simulated');
+assert.equal(needsReportWriting(draft),false);
+assert.equal(needsReportWriting({...draft,chapter4:{}}),true);
+const status=reportReadiness(title,draft);
+assert.ok(status.writing.every(w=>w.written&&!w.reviewed));
+assert.ok(status.evidence.every(e=>!e.attached));
+assert.equal(status.approval.key,'approval');
+assert.equal(draft.appendices.similarityReport,book.appendices.similarityReport);
+const collected=assembleReport(title,chapters,false,choices,raw,'An anonymous placement survey was used.',project);
+assert.equal(collected.chapters.responseDataOrigin,'collected');
+assert.ok(!collected.changes.some(change=>change.key==='similarityReport'));
+console.log('PASS full report: objective comparisons, main measures, course, origin, evidence and draft readiness');

@@ -47,6 +47,7 @@ export interface Project {
     references?: number;
   };
   chapters: {
+    responseDataOrigin?: 'simulated' | 'collected';
     chapter1?: unknown;
     chapter2?: unknown;
     chapter3?: unknown;

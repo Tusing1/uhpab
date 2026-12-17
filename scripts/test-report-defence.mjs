@@ -39,6 +39,11 @@ function fixture(many = false) {
     }},findings,'bar');
 }
 const chapters = fixture();
+const simulation = await buildReportDefence('Renamed report', {...chapters,responseDataOrigin:'simulated'});
+const simulatedDeck = await JSZip.loadAsync(await simulation.arrayBuffer());
+const slidesWithNotice = simulatedDeck.file(/^ppt\/slides\/slide\d+\.xml$/);
+assert.ok(slidesWithNotice.length > 1);
+for (const slide of slidesWithNotice) assert.match(await slide.async('string'), /SIMULATED DATA ONLY/);
 const before = structuredClone(chapters);
 await assert.rejects(buildReportDefence(title, {}), /analysis/i);
 const stale = structuredClone(chapters);

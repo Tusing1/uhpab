@@ -159,14 +159,15 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
     const study={chapter2:{body:'Kado (2025) reported different patterns of practical attendance.'},references:{content:'Kado, P. (2025). A study of practical attendance. College Press.'}};
     assert.equal(comparisonChoices(study).length,1);
     const {assembleReport,reportRequest,reportPrerequisites}=await import(pathToFileURL(output));
-    const book=structuredClone({...saved,...study,chapter3:{},preliminaryPages:{dedication:'My original dedication'}});
+    const barrierSource='Kado (2025) described barriers to practical attendance among trainees.';
+    const book=structuredClone({...saved,...study,chapter2:{body:'<p>'+study.chapter2.body+'</p><p>'+barrierSource+'</p>'},chapter3:{},preliminaryPages:{dedication:'My original dedication'}});
     for(const item of reportPrerequisites(book)){
       const [section,key]=item.split('.');
       assert.ok(key,item);
       book[section][key]='Reviewed protocol text.';
     }
     assert.deepEqual(reportPrerequisites(book),[]);
-    const sources=[study.chapter2.body,study.chapter2.body];
+    const sources=[study.chapter2.body,barrierSource];
     const title='Practice and barriers in March 2027';
     const responseText={aim:'This exercise describes reported practice in March 2027.',objectives:sources.map(()=>({
       discussion:'The settings and response categories differ between surveys.',
@@ -196,10 +197,14 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
     assert.match(report.chapters.preliminaryPages.abstract,/simulated questionnaire records/);
     assert.match(report.chapters.preliminaryPages.abstract,/P1 /);
     assert.match(report.chapters.preliminaryPages.abstract,/B1 /);
-    const actual=assembleReport(title,book,false,sources,JSON.stringify(responseText),'A clinic survey used anonymous forms.');
+    assert.throws(()=>assembleReport(title,book,false,sources,JSON.stringify(responseText)),/simulated/);
+    // Publish a separate fixture from the questionnaire, without the simulated Chapter Four passages.
+    const collected=publishAnalysis(structuredClone({...chapters,chapter1:book.chapter1,chapter2:book.chapter2,
+      chapter3:book.chapter3,references:book.references,preliminaryPages:{}}),result.findings,format,'collected');
+    const actual=assembleReport(title,collected,false,sources,JSON.stringify(responseText),'A clinic survey used anonymous forms.');
     assert.match(actual.chapters.preliminaryPages.abstract,/clinic survey/);
-    assert.doesNotMatch(reportRequest(title,book,false,sources),/clinic survey/);
-    assert.throws(()=>assembleReport(title,book,false,sources,JSON.stringify(responseText),'word '.repeat(301)),/300 words/);
+    assert.doesNotMatch(reportRequest(title,collected,false,sources),/clinic survey/);
+    assert.throws(()=>assembleReport(title,collected,false,sources,JSON.stringify(responseText),'word '.repeat(301)),/300 words/);
     assert.equal(JSON.stringify(book),before);
     assert.match(report.title,/SIMULATED DATA ONLY/);
     assert.equal(report.chapters.preliminaryPages.dedication,book.preliminaryPages.dedication);
@@ -210,7 +215,7 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
     assert.throws(()=>reportRequest(title,report.chapters,true,sources),/already written/);
     assert.throws(()=>reportRequest(title,book,true,['Unknown source',sources[1]]),/matching/);
     assert.throws(()=>reportRequest(title,{...book,_responseAnalysis:null},true,sources),/Reviewed results/);
-    assert.throws(()=>reportRequest(report.title,book,false,sources),/simulated/);
+    assert.throws(()=>reportRequest(report.title,collected,false,sources),/simulated/);
     assert.throws(()=>generate({...responseText,aim:'This study describes practice in 2033.'}),/Aim/);
     assert.throws(()=>generate({...responseText,objectives:[]}),/every objective/);
     responseText.objectives[0].discussion='Adherence was higher than the other study.';

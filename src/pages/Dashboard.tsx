@@ -202,7 +202,7 @@ const Dashboard = () => {
           <section aria-labelledby="tools-heading" className="min-w-0">
             <h2 id="tools-heading" className="flex min-h-11 items-center border-b pb-1 text-base font-semibold">Research tools</h2>
             {[
-              { to: '/document-analysis', icon: FileSearch, title: 'Check my document', detail: 'Upload a draft for practice marking.' },
+              { to: '/document-analysis', icon: FileSearch, title: 'Check structure and missing sections', detail: 'Upload a draft for feedback on layout and headings. No grade is given.' },
               { to: '/guidelines', icon: BookOpen, title: 'UHPAB guidelines', detail: 'Section order and formatting.' },
             ].map(({ to, icon: Icon, title, detail }) => (
               <Link key={to} to={to} className="group flex items-center gap-3 border-b py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

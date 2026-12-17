@@ -25,9 +25,9 @@ export function ResearchCompanion({chapters,plan,report,open,disabled}:Props) {
       <h2 className="flex items-center gap-2 font-semibold"><Route aria-hidden="true" className="size-4 text-primary"/>Research companion</h2>
       <span className="text-muted-foreground">{plan.remaining.length} sections awaiting review</span>
     </div>
-    {actions.length>0 && <ul>{row(actions[0],0)}</ul>}
     <details>
       <summary className="min-h-11 cursor-pointer py-2 font-medium text-primary">Objective links and follow-up ({actions.length})</summary>
+      <ul className="divide-y">{actions.map(row)}</ul>
       <p>Links show coded questions, not proof of coverage. Check interviews and manual findings separately.</p>
       {coverage.map(({objective,codes,results},i)=><div key={i} className="border-b py-3">
         <p className="font-medium">{i+1}. {objective}</p>
@@ -39,7 +39,6 @@ export function ResearchCompanion({chapters,plan,report,open,disabled}:Props) {
           {f.rows.length>0 && <p className="text-muted-foreground">Use {f.valid} valid answers as the denominator. {Math.max(...f.rows.map(r=>r.frequency))*2<=f.valid?'No category has a majority.':''}</p>}
         </div>)}
       </div>)}
-      <ul className="divide-y">{actions.slice(1).map(row)}</ul>
       <p className="text-muted-foreground">Open Prepare for submission for source, wording and file checks. These prompts do not certify your evidence.</p>
     </details>
   </section>;

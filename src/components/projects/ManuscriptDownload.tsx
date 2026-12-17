@@ -3,6 +3,7 @@ import {DocumentReview} from './DocumentReview';
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { academicConsistency } from '@/lib/academicConsistency';
+import { reportReview } from '@/lib/resultReview';
 import type { StudentPlan, PlanStep } from '@/lib/studentPlan';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -33,6 +34,8 @@ export function focusManuscriptDownloads() {
 
 export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
   const review = useMemo(()=>plan && academicConsistency(plan,chapters,projectType),[plan,chapters,projectType]);
+  const gate = useMemo(()=>plan && projectType==='report' ? reportReview(plan,chapters) : null,[plan,chapters,projectType]);
+  useEffect(()=>{ if(gate?.reason && !reviewCopy) setReviewCopy(true); },[gate,reviewCopy,setReviewCopy]);
   const [fontOpen, setFontOpen] = useState(false), [fontBusy, setFontBusy] = useState(false), [fontError, setFontError] = useState('');
   const fontRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { fontRequest.current?.abort(); fontRequest.current = null; }, []);
@@ -74,9 +77,16 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
         <label className="mt-2 block text-sm">Cover and declaration
           <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
             <option value="review">Review copy (not submitted)</option>
-            <option value="award">Academic award submission</option>
+            <option value="award" disabled={!!gate?.reason}>Academic award submission</option>
           </select>
         </label>
+        {gate?.reason && <div className="mt-2 text-sm">
+          <p className="font-medium text-amber-900">{gate.reason}</p>
+          {gate.pending.length>0 && <details>
+            <summary className="cursor-pointer py-3">{gate.pending.length} sections to check</summary>
+            {gate.pending.map(s=><button type="button" key={s.section+s.component} disabled={disabled||busy} onClick={()=>openStep(s)} className="block min-h-11 text-left text-primary underline">{s.label}</button>)}
+          </details>}
+        </div>}
         <p className="mt-1 text-sm text-muted-foreground">Review copies replace the cover, declaration and approval text only. Other sections may still identify you. Unfinished sections retain placeholders.</p>
       </div>
       <div className="grid w-full min-w-0 gap-2 sm:w-auto">
