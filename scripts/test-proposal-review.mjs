@@ -19,6 +19,8 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/depthReview";',
   'export {collectionPlan} from "@/lib/collectionPlan";',
   'export * from "@/lib/directEntry";',
+  'export * from "@/lib/objectiveWriting";',
+  'export {synthesisPreviews} from "@/lib/researchSynthesis";',
   'export {dataset} from "@/lib/studyData";',
   'export {reviewObjectives} from "@/lib/literatureNotes";',
   'export {responseBatch} from "@/lib/responseBatch";',
@@ -128,6 +130,20 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
   assert.deepEqual(result.findings.map(f=>[f.valid,f.rows[0].label,f.exclusions]),[[2,'never',[1,1]],[4,'no',[1]]]);
   for(const format of ['pie','bar','table']){
     const saved=structuredClone(publishAnalysis(chapters,result.findings,format));
+    const {draftPassages,draftRequest,comparisonChoices,synthesisPreviews}=await import(pathToFileURL(output));
+    const four=synthesisPreviews(saved,'chapter4','objectiveFindings');
+    const response=JSON.stringify(four.map(p=>({code:p.code,text:'The responses were divided between the options.'})));
+    assert.throws(()=>draftPassages(four,{},true,response.replace('divided','90% divided')));
+    assert.throws(()=>draftPassages(four,{},true,response.replace('B1','P1')));
+    const draft=draftPassages(four,{},true,response);
+    saved.chapter4={objectiveFindings:draft.map(d=>d.text).join('\n')};
+    assert.ok(draft.every(d=>d.text.startsWith('SIMULATED DATA ONLY')));
+    assert.throws(()=>draftRequest(synthesisPreviews(saved,'chapter4','objectiveFindings'),{},true));
+    const five=synthesisPreviews(saved,'chapter5','discussionOfFindings');
+    assert.throws(()=>draftRequest(five,{},true),/Chapter Two/);
+    const study={chapter2:{body:'Kado (2025) reported different patterns of practical attendance.'},references:{content:'Kado, P. (2025). A study of practical attendance. College Press.'}};
+    assert.equal(comparisonChoices(study).length,1);
+    assert.equal(comparisonChoices({...study,references:{}}).length,0);
     assert.equal(currentAnalysis(saved).length,2);
     saved._responseAnalysis.findings[0].exclusions[0]=0;
     assert.equal(currentAnalysis(saved).length,0);

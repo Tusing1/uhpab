@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import {ObjectiveWriting} from './ObjectiveWriting';
+import {managedWriting} from '@/lib/studentWriting';
 import { Button } from '@/components/ui/button';
 import { reviewObjectives } from '@/lib/literatureNotes';
 import { percentageChecks } from '@/lib/researchCompanion';
@@ -113,6 +115,7 @@ export default function ResearchSynthesis({ chapters, section, component, disabl
   const objectives = started ? reviewObjectives(chapters) : [];
   const active = objectives[objective-1] ? objective : 0;
   const visible = previews.filter(p=>!active || p.number===active);
+  const available=visible.filter(p=>!p.blocked&&!existingPassage(p));
   const remaining = component==='objectiveFindings'
     ? visible.map(p=>guidedDraft(p)).filter((s,i)=>s && !alreadyAppended(visible[i],s)) : [];
   return <details className="min-w-0 max-w-full text-sm [overflow-wrap:anywhere]"
@@ -136,6 +139,8 @@ export default function ResearchSynthesis({ chapters, section, component, disabl
             : 'No reviewed measures. Check the objective links or write up manual evidence separately.'}</p>;
         })}
       </div>}
+      {managedWriting&&!!available.length&&<ObjectiveWriting key={JSON.stringify([component,available.map(p=>[p.code,p.objective,p.finding]),chapters.chapter2?.body,chapters.references?.content])}
+        items={available} chapters={chapters} disabled={disabled} append={append}/>}
       {remaining.length>1 && <Button type="button" variant="outline" disabled={disabled}
         onClick={()=>append(remaining.join('\n'))}>Append {remaining.length} new summaries</Button>}
       {!previews.length && <p role="status" className="py-2">No current results. Check the objectives and analyse the responses in Chapter Four.</p>}

@@ -159,7 +159,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       content.push(block.breakBefore || headingBreaks.has(block.id) ? { stack: [value], pageBreak: 'before' } : value);
     }
     const definition: TDocumentDefinitions = { pageSize: 'A4', pageMargins: [72, 72, 72, 72], defaultStyle: { font: 'Manuscript', fontSize: 12, color: '#000000', lineHeight: 1.7 },
-      info: { title: model.title, creator: 'UHPAB Study', subject: `${standalone?'Chapter Four':'Complete saved manuscript'}; ${model.version}. References and approvals remain unverified.` }, content,
+      info: { title: model.title, creator: 'UHPAB Study', subject: `${standalone?'Report extract':'Complete saved manuscript'}; ${model.version}. References and approvals remain unverified.` }, content,
       footer: current => !standalone && current === 1 ? null : { text: current < mainStart ? roman(current - 1) : String(current - mainStart + 1), font: 'Manuscript', lineHeight: 1, alignment: 'center', fontSize: 12, margin: [72, 20, 72, 0] },
       pageBreakBefore: node => {
         if (node.pages > MANUSCRIPT_PDF_LIMITS.pages) throw new Error('The manuscript exceeds 500 PDF pages. Download its Word copy instead.');

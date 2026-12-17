@@ -64,11 +64,13 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
   const results=currentAnalysis(chapters);
   const objectives=reviewObjectives(chapters);
   const stale=analysisState(chapters)==='stale';
-  async function exportFindings(format:'docx'|'pdf'){
-    setBusy(true);setMessage('Preparing Chapter Four findings...');
+  const five=['introduction','discussionOfFindings','recommendations','conclusions','implicationsToNursingPractice']
+    .filter(key=>typeof chapters.chapter5?.[key]==='string'&&chapters.chapter5[key].replace(/<[^>]*>|&nbsp;/g,'').trim());
+  async function exportFindings(format:'docx'|'pdf',discussion=false){
+    setBusy(true);setMessage('Preparing report extract...');
     try{
       const {buildTemplateDocx}=await import('@/lib/api');
-      const doc=await buildTemplateDocx('report',{title,chapters},{chapterKey:'chapter4',sectionIds:['objectiveFindings']});
+      const doc=await buildTemplateDocx('report',{title,chapters},discussion?{chapterKey:'chapter5',sectionIds:five}:{chapterKey:'chapter4',sectionIds:['objectiveFindings']});
       let file=doc;
       if(format==='pdf'){
         const fonts=await import('@/lib/manuscriptPdfFonts');
@@ -77,9 +79,9 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
         file=await createManuscriptPdf(doc,title,setMessage,undefined,true);
       }
       const url=URL.createObjectURL(file);
-      triggerBrowserDownload(url,sanitizeFileName(title).slice(0,85)+'-findings.'+format);
+      triggerBrowserDownload(url,sanitizeFileName(title).slice(0,85)+(discussion?'-chapter-five.':'-findings.')+format);
       setTimeout(()=>URL.revokeObjectURL(url),60000);
-      setMessage('Download requested. Check Downloads for the findings file.');
+      setMessage('Download requested. Check Downloads for the report extract.');
     }catch(e){setMessage(e instanceof Error?e.message:'Could not export findings.')}
     finally{setBusy(false)}
   }
@@ -125,6 +127,14 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
               <Download size={16} className="mr-2"/>Findings {format.toUpperCase()}
             </Button>)}
           </div>}
+        {!!five.length&&<>
+          <h4 className="font-semibold">Chapter Five · {five.length} of 5 sections written</h4>
+          <p>Only sections with text are included.</p>
+          <div className="flex flex-wrap gap-2">{(['docx','pdf'] as const).map(format=>
+            <Button key={format} type="button" variant="outline" disabled={disabled||busy||unsaved} onClick={()=>exportFindings(format,true)}>
+              <Download size={16} className="mr-2"/>Chapter Five {format.toUpperCase()}
+            </Button>)}</div>
+        </>}
         <label className="flex items-start gap-2"><input type="checkbox" disabled={unsaved} className="mt-1 shrink-0"
           checked={confirmed===snapshot} onChange={e=>confirm(e.target.checked?snapshot:'')}/>
           I checked these summaries against the saved Chapter Five text. Slides include the measures above and available discussion, conclusions and recommendations.</label>

@@ -24,7 +24,7 @@ export function synthesisStage(section: string, component: string): Stage | null
 const line = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 const plain = (value: string) => !!line(value) && !/<\/?[a-z][^>]*>|\[\[|\[(?:insert|add|verify|enter|provide|replace)\b/i.test(value);
 
-function paragraphs(value: unknown) {
+export function paragraphs(value: unknown) {
   if (typeof value !== 'string') return [];
   return value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<\/(?:p|div|li|h[1-6])>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
@@ -104,7 +104,7 @@ export function noteCitation(p: SynthesisPreview, index: number) {
 }
 
 const sentence = (v: string) => /[.!?]$/.test(v) ? v : v + '.';
-function resultSentence(f: Finding) {
+export function resultSentence(f: Finding) {
   const extra = [f.missing && f.missing + ' missing', f.skipped && f.skipped + ' skipped by design'].filter(Boolean);
   const qualifier = extra.length ? ' Exclusions: ' + extra.join('; ') + '.' : '';
   if (!f.rows.length) {

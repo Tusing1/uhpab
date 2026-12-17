@@ -343,10 +343,10 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
 };
 
-export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4'; sectionIds: string[] };
+export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4' | 'chapter5'; sectionIds: string[] };
 
 export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[] } = {}) => {
-  if ((!scope||scope.chapterKey==='chapter4') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
+  if ((!scope||scope.chapterKey==='chapter4'||scope.chapterKey==='chapter5') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
     throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
   if (import.meta.env?.DEV && projectType === 'report' && !scope && projectData?.chapters?._objectiveFindings) {
@@ -367,7 +367,10 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     }
     const references = getNestedValue(projectData?.chapters, ['references', 'content']);
     const citations = manuscriptCitations(projectData, projectType, scope);
-    if (references || citations.length) children.push(newPageHeading('REFERENCES'), ...referenceContentOrPlaceholder(references, citations));
+    const relevant = scope.chapterKey==='chapter4'||scope.chapterKey==='chapter5'
+      ? parseResearchReferences(cleanExportText(references || '')).filter(entry=>citations.some(c=>c.key===entry.key)).map(entry=>entry.text).join('\n\n')
+      : references;
+    if (relevant || citations.length) children.push(newPageHeading('REFERENCES'), ...referenceContentOrPlaceholder(relevant, citations));
     return packResearchWord(new Document({
       styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 480, after: 0 } } } } },
       sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }, pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL } } },

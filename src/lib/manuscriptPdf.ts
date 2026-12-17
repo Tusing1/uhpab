@@ -4,7 +4,7 @@ import { currentManuscriptFonts } from './manuscriptPdfFonts';
 
 export async function createManuscriptPdf(docx: Blob, title: string, onProgress?: (message: string) => void,
   onRendered?: (model:Awaited<ReturnType<typeof manuscriptPdfModel>>, result:ManuscriptPdfResult)=>void, chapterOnly=false): Promise<Blob> {
-  onProgress?.(chapterOnly?'Reading Chapter Four...':'Reading the complete saved manuscript...');
+  onProgress?.(chapterOnly?'Reading the selected chapter...':'Reading the complete saved manuscript...');
   const model = await manuscriptPdfModel(docx, title, chapterOnly);
   const fonts: ManuscriptFonts = currentManuscriptFonts();
   return new Promise((resolve, reject) => {

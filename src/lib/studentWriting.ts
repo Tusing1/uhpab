@@ -5,8 +5,8 @@ type Usage = {remaining:number;limit:number;primary?:string;fallback?:boolean;pr
 const messages:Record<string,string>={
   login:'Sign in again to use project drafting.',
   student_required:'A verified student account is required.',
-  daily_limit:'You reached the UHPAB limit of 20 writing attempts today. It resets at midnight in Kampala. This is separate from provider credit.',
-  shared_limit:'UHPAB reached its shared limit of 100 writing attempts today. It resets at midnight in Kampala.',
+  daily_limit:'Your daily UHPAB writing allowance is used up. It resets at midnight in Kampala. This is separate from provider credit.',
+  shared_limit:'UHPAB reached its shared writing limit. It resets at midnight in Kampala.',
   wait:'Wait ten seconds between draft requests.',
   length:'Shorten the section or notes. The full request must fit within 32,000 characters.',
   incomplete:'The response was incomplete. No draft was inserted.',
@@ -30,10 +30,12 @@ export async function studentWriting(prompt?:string):Promise<Usage & {text?:stri
   if(revision!==getKeyRevision() || owner!==getKeyOwner()) throw Error('Account changed. Draft discarded.');
   const failure=error?.context instanceof Response?await error.context.json().catch(()=>null):null;
   if(prompt!==undefined) window.dispatchEvent(new CustomEvent(usageChanged,{detail:{owner,provider:data?.provider}}));
-  if(error) throw Error(messages[failure?.code] || (error.context?.status===401?messages.login:'Writing service unavailable. No automatic retry was made.'));
+  if(error) throw Error(failure?.code==='daily_limit'?writingNotice(failure):messages[failure?.code] || (error.context?.status===401?messages.login:'Writing service unavailable. No automatic retry was made.'));
   if(prompt!==undefined && !data?.text?.trim()) throw Error(messages.incomplete);
   return data;
 }
 
 export { isSupabaseConfigured as managedWriting } from './runtimeConfig';
-export const writingNotice=(u:Usage)=>messages[u.code] || (u.remaining+' of '+u.limit+' requests left today. Resets at midnight in Kampala.');
+export const writingNotice=(u:Usage)=>u.code==='daily_limit'&&Number.isInteger(u.limit)
+  ? 'All '+u.limit+' UHPAB writing attempts used. Resets at midnight in Kampala. This is separate from provider credit.'
+  : messages[u.code] || (u.remaining+' of '+u.limit+' requests left today. Resets at midnight in Kampala.');
