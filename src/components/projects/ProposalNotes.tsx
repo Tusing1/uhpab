@@ -3,8 +3,9 @@ import {managedWriting} from '@/lib/studentWriting';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
-import {proposalGroups,notesPrompt,readNotesDraft,draftWarnings,previewChecks} from '@/lib/proposalNotes';
+import {proposalGroups,notesPrompt,readNotesDraft} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
+import {draftQuality} from '@/lib/draftQuality';
 import type {StudentPlan} from '@/lib/studentPlan';
 
 export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
@@ -15,7 +16,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const [loading,setLoading]=useState(false);
   const [lite,setLite]=useState(false);
   const [selected,setSelected]=useState<string[]>([]);
-  const [preview,setPreview]=useState<{items:ReturnType<typeof readNotesDraft>;context:string}>();
+  const [preview,setPreview]=useState<{items:Array<{id:string;html:string;review:ReturnType<typeof draftQuality>}>;context:string}>();
   const group=proposalGroups[index];
   // Inserting one selection may change only those fields. All other context
   // must still match the original request before more items can be inserted.
@@ -35,8 +36,8 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const raw=lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
-      const items=readNotesDraft(group,raw,refs,sources);
-      setSelected(items.filter(item=>!previewChecks(group.section,item.id,item.html).issues.length).map(item=>item.id));
+      const items=readNotesDraft(group,raw,refs,sources).map(item=>({...item,review:draftQuality(group.section,item.id,item.html,notes,refs)}));
+      setSelected(items.filter(item=>!item.review.issues.length).map(item=>item.id));
       setPreview({items,context:snapshot()});
     }catch(e){
       setError(e instanceof SyntaxError?'The response was incomplete. No draft inserted.':e instanceof Error?e.message:'Draft unavailable.');
@@ -65,20 +66,21 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       {preview&&<>
         {!ready&&<p role="alert">Your manuscript has changed. Discard this preview before continuing.</p>}
         <p>Check facts, citations and calculations. Existing writing is kept. Inserted sections still need saving and review.</p>
+        <p role="status" className="font-medium">{available.filter(i=>i.review.issues.length).length} of {available.length} sections flagged for review. Flagged sections start unchecked.</p>
         {available.map(item=>{
-          const {words,characters,issues}=previewChecks(group.section,item.id,item.html);
+          const {words,characters,issues}=item.review;
           return <div key={item.id} className="space-y-2 border-t py-2">
           <label className="flex items-center gap-2 font-medium">
             <input type="checkbox" checked={selected.includes(item.id)} onChange={e=>setSelected(e.target.checked?[...selected,item.id]:selected.filter(id=>id!==item.id))}/>
             {step(item.id)?.label}
           </label>
           {issues.map(issue=><p className="border-l-2 border-amber-500 pl-2" key={issue}>{issue}</p>)}
-          {draftWarnings(notes,item.html).map(w=><p className="border-l-2 border-amber-500 pl-2" key={w}>{w}</p>)}
+
           <details><summary className="cursor-pointer py-2 font-medium">Preview · {words} words · {characters} characters of prose</summary>
           <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details></div>})}
         <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
           const rest=available.filter(item=>!selected.includes(item.id));
-          apply(group.section,chosen);
+          apply(group.section,chosen.map(({id,html})=>({id,html})));
           setSelected([]);
           setPreview(rest.length?{items:rest,context:snapshot(chosen)}:undefined);
         }}>Insert into {chosen.length} empty {chosen.length === 1 ? 'section' : 'sections'}</Button>

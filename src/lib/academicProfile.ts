@@ -1,3 +1,4 @@
+import { draftQuality } from './draftQuality';
 import type { WritingForm } from './projectWritingFlow';
 import { analysisState } from './responseAnalysis';
 import { studyProfile, studySection } from './researchStudyTools';
@@ -52,6 +53,10 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
       const text = stripHtmlWithBreaks(proposed);
       const original = stripHtmlWithBreaks(before);
       const warnings = [...issues, ...reviewDraft(section, component, type, text), ...reviewMethods(c, section, component, type, text)];
+      if (type === 'proposal') {
+        const notes = [original, ...Object.values(three).filter(v=>typeof v==='string'), evidence.prompt].join('\n');
+        warnings.push(...draftQuality(section,component,proposed,notes,studySection(form,'references').content || '').issues);
+      }
       if (literature) warnings.push(...checkEvidenceDraft(text, evidence));
       if (component === 'researchQuestions' && specificQuestionLines(proposed).length !== objectives.length)
         warnings.push('The draft question count differs from your objectives.');

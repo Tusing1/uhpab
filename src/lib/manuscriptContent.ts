@@ -88,6 +88,11 @@ export function cleanManuscriptSection(content: string, title: string, section =
     for (const item of items) {
       if (item instanceof Text && !inTable) {
         if (/\\(?:frac|text|times|approx|cdot)\b|\$\$/.test(item.data)) problems.push({ code: 'equation-markup', message: 'Raw equation markup needs review before export. Use a readable plain-text equation or a checked figure; values and operators have not been guessed.' });
+        // A blank beside a consent label is a field, not an ASCII figure.
+        const field = section === 'appendices' && component === 'ethicalRequirements'
+          && /^\s*_{6,}\s*$/.test(item.data) && item.parent instanceof Element
+          && /\b(?:signature|name|date|initials)(?:\s*\(optional\))?\s*:\s*_{6,}/i.test(textOf(item.parent));
+        if (field) continue;
         if (/[\u2500-\u257f]|(?:^|\n)\s*[|+_=-]{6,}/m.test(item.data)) problems.push({ code: 'text-diagram', message: 'A text-drawn diagram cannot be exported as a reliable figure. Replace it with a checked image or a real table; its original text has been kept.' });
         else if ((item.data.match(/\|/g) || []).length >= 2) problems.push({ code: 'unstructured-table', message: 'Table-like text has no reliable column structure. Rebuild it as an editable table; no values were removed.' });
       }

@@ -13,6 +13,8 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/uhpabWritingEngine";',
   'export * from "@/lib/regionalWriting";',
   'export * from "@/lib/sectionDraftBudgets";',
+  'export * from "@/lib/draftQuality";',
+  'export {questionFocus} from "@/lib/researchFormulation";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
 const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDraft,proposalGroups}=await import(pathToFileURL(output));
@@ -68,7 +70,25 @@ assert.throws(()=>readNotesDraft(proposalGroups[1],JSON.stringify({introduction:
 assert.ok(draftWarnings('blank missing','incorrect/blank (0)').length);
 assert.ok(draftWarnings('within preceding four weeks','shifts preceding the last four weeks').length);
 assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]);
-const {previewChecks}=await import(pathToFileURL(output));
+const {previewChecks,draftQuality}=await import(pathToFileURL(output));
+const flags=(id,html,notes='',refs='')=>draftQuality(id==='tools'?'appendices':id==='background'?'chapter1':'chapter3',id,html,notes,refs).issues.join(' ');
+assert.match(flags('background','<p>Attendance was 69%.</p>','Attendance was 59%'),/69%/);
+assert.doesNotMatch(flags('background','<p>Attendance was 59.0 percent.</p>','59%'),/not found/);
+assert.match(flags('background','<p>Kado (2024) reported attendance.</p>','','<p>Kado, P. (2024). Research in practice. https://doi.org/</p>'),/incomplete DOI/);
+assert.match(flags('samplingMethod','<p>We will use convenience sampling.</p>','simple random sampling'),/simple random/);
+assert.match(flags('studyDesign','<p>The survey will establish causation.</p>','cross-sectional'),/causation/);
+assert.doesNotMatch(flags('studyDesign','<p>This cross-sectional study cannot prove causation.</p>','cross-sectional'),/cause|causation/);
+assert.match(flags('ethicalConsiderations','<p>Ethical approval was granted.</p>'),/approval record/);
+assert.doesNotMatch(flags('ethicalConsiderations','<p>Approval will be sought.</p>'),/approval record/);
+assert.match(flags('tools','<table><tr><td>B1</td><td>Surely you agree?</td></tr><tr><td>B1</td><td>Why?</td></tr></table>','B1 B2'),/Repeated.*B2.*leading/);
+assert.equal(flags('tools','<table><tr><td>B1</td><td>Was water available?</td></tr></table><h3>Analyst key</h3><table><tr><td>B1</td><td>Yes</td></tr></table>','B1'),'');
+assert.match(flags('tools','<p>Blank answers score zero.</p>','blank missing'),/missing/);
+assert.match(flags('tools','<p>shifts preceding the last four weeks</p>','within preceding four weeks'),/recall/);
+assert.match(flags('sampleSize','A 5% margin of error, divided by 0.10 squared.'),/mismatch/);
+assert.equal(flags('sampleSize','Margin of error of 10%, divided by 0.10 squared. We cannot guarantee precision.'),'');
+assert.equal(flags('studyDesign','A descriptive cross-sectional study cannot establish causes.'),'');
+assert.match(flags('background','<p>Abel et al. (2024) observed students.</p>','Abel et al. (2024) students as observers.'),/who observed/);
+assert.doesNotMatch(flags('scope','<p>It will not test causes.</p>'),/correlation/);
 const inspectDesign=html=>previewChecks('chapter3','studyDesign',html);
 assert.equal(inspectDesign('<p>'+('word '.repeat(66))+'</p>').issues.length,1);
 assert.equal(inspectDesign('<p>'+('abcdefgh '.repeat(55))+'</p>').issues.length,1);
@@ -79,6 +99,9 @@ assert.ok(previewChecks('chapter2','body','<h3>Evidence</h3><p>In the supplied n
 const appendix={...proposalGroups[4],fields:{tools:'Instrument'}};
 const parseTool=tools=>readNotesDraft(appendix,JSON.stringify({tools}),'',[]);
 const {isDraftMarkup}=await import(pathToFileURL(output));
+assert.ok(isDraftMarkup('<p>First<br>Second<br />Third</p>'));
+assert.ok(!isDraftMarkup('<p>First<br onclick="alert(1)">Second</p>'));
+assert.match(flags('background','Low adherence indicates that barriers were present.'),/does not identify barriers/);
 assert.ok(isDraftMarkup('<p><strong>Practice</strong></p><table><tbody><tr><td>P1</td></tr></tbody></table>'));
 assert.throws(()=>parseTool('<p><strong onclick="x">Practice</strong></p>'));
 assert.match(notesPrompt(proposalGroups[2],'Title','Evidence'),/65 words or 480 characters/);
@@ -90,6 +113,18 @@ assert.equal(widths.reduce((n,w)=>n+w),9026);
 assert.ok(widths[1]>widths[2]*4);
 console.log('PASS reference parsing, questionnaire layout, draft screening and warning cases');
 const {cleanManuscriptSection}=await import(pathToFileURL(output));
+const {questionFocus}=await import(pathToFileURL(output));
+const fieldIssues=html=>cleanManuscriptSection(html,'Consent','appendices','ethicalRequirements').problems;
+assert.equal(fieldIssues('<p><strong>Participant signature:</strong> __________</p>').length,0);
+assert.ok(fieldIssues('<p>___________</p>').length);
+assert.ok(fieldIssues('<p><strong>Signature:</strong> _________|____</p>').length);
+const frequencies=['How often is attendance reported among students?','What is the frequency of self-reported attendance among students?'];
+const proportions=['What proportion of students report difficulty in March 2027?','What is the proportion reporting difficulty among students in March 2027?'];
+for(const pair of [frequencies,proportions]) {
+  assert.equal(questionFocus(pair[0]),questionFocus(pair[1]));
+  assert.notEqual(questionFocus(pair[0]),questionFocus(pair[1].replace('students','teachers')));
+}
+assert.notDeepEqual([frequencies[0],proportions[0]].map(questionFocus),[proportions[1],frequencies[1]].map(questionFocus));
 const pasted='<h3>Page A</h3><h3><p>Instructions</p><table><tr><td>P1</td><td>Never</td></tr></table></h3>';
 const cleaned=cleanManuscriptSection(pasted,'Tools','appendices','tools').html;
 assert.match(cleaned,/<h3>Page A<\/h3><p>Instructions<\/p><table>/);

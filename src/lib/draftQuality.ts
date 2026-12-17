@@ -1,0 +1,76 @@
+import { manuscriptPlainText } from './manuscriptContent';
+import { extractResearchCitations } from './researchCitations';
+import { referenceRisks } from './sourceReview';
+import { draftWarnings, previewChecks } from './proposalNotes';
+
+function percentages(text:string) {
+  return Array.from(text.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:%|per\s+cent\b|percent\b)/gi), m=>Number(m[1]));
+}
+
+function instrumentChecks(html:string, notes:string) {
+  const issues:string[]=[];
+  const respondent=html.split(/<h3[^>]*>[^<]*(?:analyst|scoring key|answer key)/i)[0];
+  const rows=Array.from(respondent.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), m=>
+    Array.from(m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), c=>manuscriptPlainText(c[1]).trim()));
+  const items=rows.filter(row=>row.length && /^[A-Z]{1,4}\d+[.)]?$/i.test(row[0]));
+  const codes=items.map(row=>row[0].replace(/[.)]$/,'').toUpperCase());
+  const duplicates=codes.filter((code,i)=>codes.indexOf(code)!==i);
+  if(duplicates.length) issues.push('Repeated questionnaire codes: '+[...new Set(duplicates)].join(', ')+'. Give each item a unique code.');
+  const missing=[...new Set(notes.match(/\b[A-Z]\d{1,2}\b/g))].filter(code=>!codes.includes(code));
+  if(missing.length) issues.push('Check item codes against the notes. Not found in the first column: '+missing.join(', ')+'.');
+  if(!rows.length && /\bquestionnaire\b/i.test(notes)) issues.push('Check the response layout. No questionnaire table was found.');
+  const weak=rows.filter(row=>/\b(?:don.t you agree|surely|obviously|as a good|always and without fail)\b/i.test(row.join(' ')) ||
+    /\b(?:water and soap|soap and water|available and affordable|knowledge and practice|clean and accessible)\b/i.test(row[1]||'') ||
+    (row[1]?.match(/\?/g)?.length||0)>1);
+  if(weak.length) issues.push('Check for leading wording or two questions sharing one answer: '+weak.slice(0,3).map(row=>(row[0]+' '+row[1]).slice(0,70)).join('; ')+'.');
+  return issues;
+}
+
+// These are review prompts, not evidence verification or automatic marks.
+export function draftQuality(section:string,id:string,html:string,notes:string,refs:string) {
+  const metrics=previewChecks(section,id,html);
+  const text=manuscriptPlainText(html);
+  const issues=[...metrics.issues,...draftWarnings(notes,text)];
+  if(['background','statementOfProblem','body'].includes(id)) {
+    const known=new Set(percentages(notes));
+    const extra=[...new Set(percentages(text))].filter(n=>!known.has(n));
+    if(extra.length) issues.push('Check percentages not found in the study notes: '+extra.slice(0,5).map(n=>n+'%').join(', ')+'. Verify the population and denominator.');
+    if(id==='body' && metrics.words>1850) issues.push('Review the literature length. Combine repeated comparisons and check the rendered page count before submission.');
+    if(/\b(?:non[- ]?adherence|low (?:compliance|adherence)) (?:proves|indicates|shows|demonstrates) (?:that )?barriers\b/i.test(text))
+      issues.push('Low adherence alone does not identify barriers. Separate observed practice from reported explanations.');
+    if(id==='background' && metrics.words>400 && !metrics.issues.some(issue=>issue.startsWith('Shorten')))  issues.push('The background exceeds the 400-word preview target. Keep the closest comparisons and move detailed study summaries to Chapter Two.');
+    for(const line of notes.split(/\r?\n/)) {
+      if(!/\b(?:student observations|students (?:as observers|observed staff|conducted observations))\b/i.test(line)) continue;
+      const author=line.trim().split(/\s/)[0];
+      if(author.length<3) continue;
+      const at=text.indexOf(author);
+      if(at>=0 && /\b(?:observed (?:nursing )?students|students were observed)\b/i.test(text.slice(at,at+150)))
+        issues.push('Check who observed whom in '+author+'. The notes describe students as observers, not the observed group.');
+    }
+    const citations=extractResearchCitations(text);
+    if(!citations.length && metrics.words>=40) issues.push('No author-year citation detected. Link the evidence to a saved reference.');
+    if(citations.length) issues.push(...referenceRisks(refs).slice(0,2));
+    if(/\b(?:no (?:previous )?(?:studies|research) (?:exist|have|has)|the first ever study)\b/i.test(text))
+      issues.push('Avoid claiming that no studies exist. Describe the gap in the evidence actually reviewed.');
+  }
+  if(id==='sampleSize') {
+    const margin=text.match(/(\d+(?:\.\d+)?)\s*%\s*margin of error|margin of error (?:of )?(\d+(?:\.\d+)?)\s*%/i);
+    const divisor=text.match(/(?:divided by|\/)\s*\(?\s*(0?\.\d+)\s*\)?\s*(?:squared|²|\^2)/i);
+    if(margin && divisor && Math.abs(Number(margin[1]||margin[2])-Number(divisor[1])*100)>0.00001)
+      issues.push('Margin of error mismatch: the formula uses '+divisor[1]+' but the text states '+(margin[1]||margin[2])+'%. Recalculate before accepting.');
+  }
+  if(/\b(?:guarantees?|will (?:eliminate|ensure improved|prevent all)|will directly (?:improve|reduce))\b/i.test(text.replace(/\b(?:cannot|does not|will not|may not|no) guarantees?\b/gi,'')))
+    issues.push('Distinguish intended benefits from guaranteed outcomes.');
+  if(/\b(?:ethical (?:clearance|approval)|permission|consent) (?:has been|was|had been|is already) (?:granted|obtained|secured)\b/i.test(text))
+    issues.push('Verify the approval record before describing permission as granted.');
+  if(section==='chapter3' || id==='tools'){
+    if(/\bcross[- ]sectional\b/i.test(notes) && /\b(?:will (?:prove|establish|demonstrate) (?:a )?caus|will (?:use|employ|adopt) (?:a |an )?(?:prospective cohort|longitudinal|experimental))\w*/i.test(text))
+      issues.push('Reconcile this claim with the cross-sectional design. It cannot establish causation.');
+    if(/\bsimple random\b/i.test(notes) && /\b(?:convenience|purposive|snowball) sampling\b/i.test(text))
+      issues.push('The notes specify simple random selection. Check the different sampling method in this draft.');
+    if(/\b(?:self[- ]reported|self[- ]report)\b/i.test(notes) && /\b(?:will (?:directly )?observe (?:each|the|all)|will be directly observed)\b/i.test(text))
+      issues.push('Check the measurement method: self-report and observation are different.');
+  }
+  if(id==='tools') issues.push(...instrumentChecks(html,notes));
+  return {...metrics,issues:[...new Set(issues)]};
+}
