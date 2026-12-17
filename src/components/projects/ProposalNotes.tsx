@@ -5,6 +5,7 @@ import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
 import {proposalGroups,notesPrompt,readNotesDraft} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
+import {SectionCorrection} from './SectionCorrection';
 import {draftQuality} from '@/lib/draftQuality';
 import type {StudentPlan} from '@/lib/studentPlan';
 
@@ -77,14 +78,22 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
           {issues.map(issue=><p className="border-l-2 border-amber-500 pl-2" key={issue}>{issue}</p>)}
 
           <details><summary className="cursor-pointer py-2 font-medium">Preview · {words} words · {characters} characters of prose</summary>
-          <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details></div>})}
+          <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details>
+          {item.id!=='introduction' && <SectionCorrection preview disabled={disabled||loading||!ready} busy={busy}
+            context={{section:group.section,id:item.id,html:item.html,notes,refs,sources}}
+            apply={html=>{
+              const review=draftQuality(group.section,item.id,html,notes,refs);
+              setPreview({...preview,items:preview.items.map(x=>x.id===item.id?{...x,html,review}:x)});
+              setSelected(ids=>ids.filter(id=>id!==item.id));
+            }}/>}
+          </div>})}
         <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
           const rest=available.filter(item=>!selected.includes(item.id));
           apply(group.section,chosen.map(({id,html})=>({id,html})));
           setSelected([]);
           setPreview(rest.length?{items:rest,context:snapshot(chosen)}:undefined);
         }}>Insert into {chosen.length} empty {chosen.length === 1 ? 'section' : 'sections'}</Button>
-        <Button variant="outline" onClick={()=>setPreview(undefined)}>Discard preview</Button></div>
+        <Button variant="outline" disabled={disabled} onClick={()=>setPreview(undefined)}>Discard preview</Button></div>
       </>}
     </div>
   </details>

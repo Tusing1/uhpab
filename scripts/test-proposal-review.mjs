@@ -14,6 +14,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/regionalWriting";',
   'export * from "@/lib/sectionDraftBudgets";',
   'export * from "@/lib/draftQuality";',
+  'export * from "@/lib/sectionCorrection";',
   'export {questionFocus} from "@/lib/researchFormulation";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
@@ -70,7 +71,19 @@ assert.throws(()=>readNotesDraft(proposalGroups[1],JSON.stringify({introduction:
 assert.ok(draftWarnings('blank missing','incorrect/blank (0)').length);
 assert.ok(draftWarnings('within preceding four weeks','shifts preceding the last four weeks').length);
 assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]);
-const {previewChecks,draftQuality}=await import(pathToFileURL(output));
+const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await import(pathToFileURL(output));
+const change=(from,to)=>JSON.stringify({from,to});
+const line='In May 2027, the tutor may support the trainee if sessions overlap.';
+assert.equal(applyPhrase(line,change('sessions overlap','sessions coincide')),line.replace('overlap','coincide'));
+for(const [from,to] of [['2027','2028'],['may support','supports'],['May','June'],['the tutor may support the trainee','the trainee may support the tutor'],['sessions','<em>sessions</em>'],['the','a'],['absent','available'],['if','']])
+  assert.throws(()=>applyPhrase(line,change(from,to)));
+assert.throws(()=>applyPhrase(line,change('sessions','lessons'),'Another sentence.'));
+assert.throws(()=>applyPhrase('Kado (2024) described attendance.',change('Kado','Miro')));
+assert.ok(!correctionPrompt({id:'studySetting',html:'PRIVATE',notes:'PRIVATE',refs:'PRIVATE'},line,'Shorten').includes('PRIVATE'));
+const formula='A 5% margin of error: 1.96 squared times 0.5 times 0.5 divided by 0.10 squared, which equals 96.04.';
+assert.match(localEdit('sampleSize',formula).after,/10%/);
+assert.equal(localEdit('sampleSize',formula.replace('96.04','385.00')),undefined);
+assert.equal(localEdit('studyDesign',formula),undefined);
 const flags=(id,html,notes='',refs='')=>draftQuality(id==='tools'?'appendices':id==='background'?'chapter1':'chapter3',id,html,notes,refs).issues.join(' ');
 assert.match(flags('background','<p>Attendance was 69%.</p>','Attendance was 59%'),/69%/);
 assert.doesNotMatch(flags('background','<p>Attendance was 59.0 percent.</p>','59%'),/not found/);
