@@ -19,6 +19,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/depthReview";',
   'export {collectionPlan} from "@/lib/collectionPlan";',
   'export * from "@/lib/directEntry";',
+  'export * from "@/lib/fullReport";',
   'export * from "@/lib/objectiveWriting";',
   'export {synthesisPreviews} from "@/lib/researchSynthesis";',
   'export {dataset} from "@/lib/studyData";',
@@ -156,6 +157,40 @@ const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
     assert.throws(()=>draftRequest(five,{},true),/Chapter Two/);
     const study={chapter2:{body:'Kado (2025) reported different patterns of practical attendance.'},references:{content:'Kado, P. (2025). A study of practical attendance. College Press.'}};
     assert.equal(comparisonChoices(study).length,1);
+    const {assembleReport,reportRequest,reportPrerequisites}=await import(pathToFileURL(output));
+    const book=structuredClone({...saved,...study,chapter3:{},preliminaryPages:{dedication:'My original dedication'}});
+    for(const item of reportPrerequisites(book)){
+      const [section,key]=item.split('.');
+      assert.ok(key,item);
+      book[section][key]='Reviewed protocol text.';
+    }
+    assert.deepEqual(reportPrerequisites(book),[]);
+    const sources=[study.chapter2.body,study.chapter2.body];
+    const title='Practice and barriers in March 2027';
+    const responseText={aim:'This exercise describes reported practice in March 2027.',objectives:sources.map(()=>({
+      discussion:'The settings and response categories differ between surveys.',
+      conclusion:'Responses were divided across the options.',
+      recommendation:'Tutors could check the register before the next placement.',
+      implication:'Self reports cannot establish actual behaviour or its causes.'
+    }))};
+    const generate=(input=responseText)=>assembleReport(title,book,true,sources,JSON.stringify(input));
+    const before=JSON.stringify(book);
+    const report=generate();
+    assert.equal(JSON.stringify(book),before);
+    assert.match(report.title,/SIMULATED DATA ONLY/);
+    assert.equal(report.chapters.preliminaryPages.dedication,book.preliminaryPages.dedication);
+    assert.equal(report.chapters.chapter4.objectiveFindings,book.chapter4.objectiveFindings);
+    assert.match(report.chapters.chapter4.introduction,/SIMULATED/);
+    assert.equal(currentAnalysis(report.chapters).length,2);
+    assert.match(report.chapters.chapter5.discussionOfFindings,/Kado/);
+    assert.throws(()=>reportRequest(title,report.chapters,true,sources),/already written/);
+    assert.throws(()=>reportRequest(title,book,true,['Unknown source',sources[1]]),/matching/);
+    assert.throws(()=>reportRequest(title,{...book,_responseAnalysis:null},true,sources),/Reviewed results/);
+    assert.throws(()=>reportRequest(report.title,book,false,sources),/simulated/);
+    assert.throws(()=>generate({...responseText,aim:'This study describes practice in 2033.'}),/Aim/);
+    assert.throws(()=>generate({...responseText,objectives:[]}),/every objective/);
+    responseText.objectives[0].discussion='Adherence was higher than the other study.';
+    assert.throws(()=>generate(),/ranking/);
     assert.equal(comparisonChoices({...study,references:{}}).length,0);
     assert.equal(currentAnalysis(saved).length,2);
     saved._responseAnalysis.findings[0].exclusions[0]=0;

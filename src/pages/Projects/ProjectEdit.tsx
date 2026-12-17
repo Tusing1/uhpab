@@ -2,6 +2,7 @@ import { useSectionRecovery } from '@/hooks/useSectionRecovery';
 import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
 import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
+import FullReport from '@/components/research/FullReport';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
 import ResearchSynthesis from '@/components/research/ResearchSynthesis';
 import { managed, publishAnalysis } from '@/lib/responseAnalysis';
@@ -1974,6 +1975,17 @@ const ProjectEdit = () => {
         <ProjectWorkspaceNav project={{ id: projectId!, title: formData.title, type: projectData.type }} active={sourcesView ? 'sources' : 'write'}
           busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
           onEditorArea={changeEditorArea}/>
+        {!sourcesView && projectData.type==='report' && isSupabaseConfigured && <FullReport key={projectId} title={formData.title} chapters={formData.chapters}
+          disabled={planBusy||pendingChanges||isEditing||isDownloading||!!recovery.pending}
+          save={async draft=>{
+            if(saveLock.current)throw Error('Wait for the current save to finish.');
+            saveLock.current=true;setIsSaving(true);
+            try {
+              const next={...formData,title:draft.title,chapters:draft.chapters};
+              if(!await persistProjectFormData(next))throw Error('Project unavailable.');
+              setFormData(next);setReviewed(sectionReviewed(next,selectedSection,selectedComponent));
+            }finally{saveLock.current=false;setIsSaving(false)}
+          }}/>}
         <header className="min-w-0">
           <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
           <details ref={titleTools} className="min-w-0">
