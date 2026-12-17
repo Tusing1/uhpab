@@ -37,9 +37,9 @@ export function BatchReview({data,chapters,publish,append}:{data:Dataset;chapter
           {f.rows.map(r=><div key={r.label} className="flex justify-between gap-3"><span>{r.label}</span><span className="shrink-0 tabular-nums">{r.frequency} ({r.percentage}%)</span></div>)}
         </div>)}
       </div>)}
-      <Suspense fallback={<p role="status">Loading statistics...</p>}>
+      {!chapters._dataQuestions.some((q:{paper?:unknown})=>q.paper)&&<Suspense fallback={<p role="status">Loading statistics...</p>}>
         <StatisticalStudio key={JSON.stringify([analysisBasis(chapters),missing])} questions={chapters._dataQuestions} data={data} missing={missing} append={append}/>
-      </Suspense>
+      </Suspense>}
       {batch.findings.some(canChart) && <label className="block">Display for eligible categories
         <select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2" value={format} onChange={e=>{setFormat(e.target.value as Presentation);approve('')}}>
           <option value="table">Tables only</option><option value="bar">Tables and bar graphs</option><option value="pie">Tables and pie charts</option>

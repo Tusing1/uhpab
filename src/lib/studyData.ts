@@ -2,6 +2,7 @@ import { resultData } from './resultPresentation';
 import { objectiveKey } from './literatureNotes';
 
 export type Question={
+  paper?:{codes:string[];excluded:[string,string][]};
   code:string;objective:string;prompt:string;options:string[];
   askIf?:{code:string;answer:string;signature:string};
   score?:{domain:'Knowledge'|'Attitude'|'Practice';points:number[]};
@@ -20,6 +21,15 @@ export function questionIndex(q:Question,objectives:string[]){
   return keys.indexOf(key)===keys.lastIndexOf(key)?keys.indexOf(key):-1;
 }
 export function validateQuestion(q:Question,others:Question[],objectives:string[]){
+  if(q.paper){
+    const {codes,excluded}=q.paper;
+    if(q.askIf||q.score||!Array.isArray(codes)||!Array.isArray(excluded)||codes.length!==q.options.length||codes.length<2||
+      excluded.some(e=>!Array.isArray(e)||e.length!==2||typeof e[1]!=='string'||!/^[\p{L}][\p{L}\p{N} ,.'()/-]{0,99}$/u.test(e[1])))
+      return 'Review the paper answer key.';
+    const all=[...codes,...excluded.map(e=>e[0])];
+    if(all.length>30||all.some(c=>typeof c!=='string'||!/^[A-Z][A-Z0-9]{0,7}$/.test(c))||new Set(all).size!==all.length)
+      return 'Use distinct paper answer codes.';
+  }
   if(q.askIf){
     const parent=others.find(p=>p.code===q.askIf!.code);
     if(!parent||parent.askIf||parent.code===q.code||!parent.options.includes(q.askIf.answer)||gateSignature(parent)!==q.askIf.signature)
@@ -37,7 +47,7 @@ export function validateQuestion(q:Question,others:Question[],objectives:string[
   if(q.options.length && (q.options.length<2 || q.options.some(o=>!o.trim()||/[<>]/.test(o)||/^totals?$/i.test(o)) || new Set(q.options.map(clean)).size!==q.options.length))return 'Enter at least two different answer labels, one per line.';
   return '';
 }
-export const optionText=(q:Question)=>(q.askIf?'Only if '+q.askIf.code+' = '+q.askIf.answer+'; otherwise leave blank. ':'')+
+export const optionText=(q:Question)=>q.paper&&validateQuestion(q,[],[q.objective])?'Review the paper answer key.':q.paper?[...q.options.map((o,i)=>q.paper!.codes[i]+' = '+o),...q.paper.excluded.map(([code,label])=>code+' = '+label+' (excluded)')].join(' · '):(q.askIf?'Only if '+q.askIf.code+' = '+q.askIf.answer+'; otherwise leave blank. ':'')+
   (q.options.length?q.options.map((o,i)=>(i+1)+' = '+o).join(' · '):'Numeric response');
 export function csv(rows:(string|number)[][]) {
   return rows.map(row=>row.map(value=>{

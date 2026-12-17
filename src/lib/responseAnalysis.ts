@@ -4,6 +4,7 @@ import { interpretation, questionIndex, validateQuestion, type Question } from '
 
 type Chapters = Record<string,any>;
 export type Finding = {
+  exclusions?:number[];
   code:string; objective:string; number:number; measure:string; summary:string;
   valid:number; missing:number; total:number; skipped?:number;
   rows:{label:string;frequency:number;percentage:number}[];
@@ -17,6 +18,7 @@ export function analysisBasis(c:Chapters) {
   const tool=c._researchInstrument || c._studyContext?._researchInstrument;
   return JSON.stringify([reviewObjectives(c),c._objectiveCount,
     Array.isArray(c._dataQuestions) && c._dataQuestions.map(q=>[q?.code,q?.objective,q?.prompt,q?.options,
+      ...(q?.paper?['paper',q.paper.codes,q.paper.excluded]:[]),
       ...(q?.askIf?['if',q.askIf.code,q.askIf.answer,q.askIf.signature]:[]),
       ...(q?.score?['points',q.score.domain,q.score.points]:[])]),
     typeof tool==='object' && tool ? [tool.kind,tool.objectiveSignature,tool.questions?.map?.((q:any)=>[q?.objective,q?.text,q?.response,q?.options])] : tool,
@@ -50,10 +52,12 @@ export function currentAnalysis(c:Chapters):Finding[] {
       const table=approved(c).find(item=>item.type==='Table' && item.code===f.code);
       if(!table || table.title!==f.measure || table.note!==f.summary || table.total!==f.valid || table.linkedObjective!==f.objective)return [];
       if(q.options.length){
+        if(q.paper && (!Array.isArray(f.exclusions)||f.exclusions.length!==q.paper.excluded.length||
+          f.exclusions.some(n=>!Number.isSafeInteger(n)||n<0)||f.exclusions.reduce((a,b)=>a+b,0)>f.missing))return [];
         const rows=resultData(f.rows);
         if(rows.length!==q.options.length || rows.reduce((n,r)=>n+r.frequency,0)!==f.valid ||
           rows.some((r,i)=>r.label!==q.options[i] || r.percentage!==f.rows[i].percentage || table.rows[i]?.frequency!==r.frequency || table.rows[i]?.label!==r.label) ||
-          f.summary!==interpretation({...f,rows,stats:null,invalid:[]})+skipNote(f.skipped))return [];
+          f.summary!==interpretation({...f,rows,stats:null,invalid:[]})+skipNote(f.skipped)+paperNote(q,f.exclusions,f.missing))return [];
       } else if(f.rows.length)return [];
     }
     return a.findings;
@@ -65,13 +69,18 @@ export function analysisState(c:Chapters) {
   return currentAnalysis(c).length?'current':'stale';
 }
 
+export function paperNote(q:Question,counts:number[]|undefined,missing:number){
+  if(!q.paper||!counts||!missing)return '';
+  return ' Missing breakdown: '+[...q.paper.excluded.map(([code,label],i)=>code+' ('+label+'): '+counts[i]),'unanswered: '+(missing-counts.reduce((a,b)=>a+b,0))].join('; ')+'.';
+}
 export const skipNote=(n?:number)=>n?' Skipped by design: '+n+'.':'';
 export function publishAnalysis(c:Chapters, findings:Finding[], format:Presentation) {
   if(!findings.length)throw Error('Check responses before adding findings.');
   const items=register(c).filter(item=>item?.managedBy!==managed);
   const next=(type:string)=>type+' 4.'+(1+Math.max(0,...items.map(item=>item?.type===type?Number(String(item.number).split('.').pop())||0:0)));
   // Store only approved aggregate fields, never the imported sheet or invalid values.
-  const safe=findings.map(({code,objective,number,measure,summary,valid,missing,total,rows,skipped})=>({
+  const safe=findings.map(({code,objective,number,measure,summary,valid,missing,total,rows,skipped,exclusions})=>({
+    ...(exclusions?{exclusions:[...exclusions]}:{}),
     ...(skipped?{skipped}:{}),
     code,objective,number,measure,summary,valid,missing,total,
     rows:rows.map(({label,frequency,percentage})=>({label,frequency,percentage})),

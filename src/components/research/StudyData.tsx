@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { clean, csv, interpretation, optionText, parseSurvey, questionIndex, summarise, validateQuestion, type Question, type Dataset, type Summary } from '@/lib/studyData';
 import { reviewObjectives } from '@/lib/literatureNotes';
 import InstrumentBridge from './InstrumentBridge';
+import {CollectionPlan} from './CollectionPlan';
 import {gateSignature} from '@/lib/studyData';
 import {bridgeQuestionError} from '@/lib/instrumentBridge';
 import { BatchReview, type Publish } from './ResponseWorkflow';
@@ -77,6 +78,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
   </label>;
   return <fieldset disabled={disabled||busy} className="min-w-0 space-y-3 rounded-xl border p-3 leading-6" onChange={e=>{if((e.target as HTMLInputElement).type!=='checkbox'){approve(false);tell('')}}}>
     {!analysing && <>
+      {!editing&&typeof chapters.appendices?.tools==='string'&&<CollectionPlan key={JSON.stringify([chapters.appendices.tools,objectives,questions])} html={chapters.appendices.tools} objectives={objectives} existing={questions} save={save}/>}
       <InstrumentBridge chapters={chapters} disabled={disabled||!!editing} title={topic} type={type} save={save}/>
       <p>Write one neutral question per measure. Include a time period or unit where needed. Pilot the wording before collection.</p>
       {objectiveField}
@@ -88,7 +90,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
       <label className="block">Ask this question
         <select className={field} value={gate} onChange={e=>{setGate(e.target.value);setAnswer('')}}>
           <option value="">For everyone</option>
-          {questions.slice(0,editing?questions.findIndex(q=>q.code===editing):questions.length).filter(q=>!q.askIf&&q.options.length).map(q=><option key={q.code} value={q.code}>After {q.code}: {q.prompt}</option>)}
+          {questions.slice(0,editing?questions.findIndex(q=>q.code===editing):questions.length).filter(q=>!q.askIf&&!q.paper&&q.options.length).map(q=><option key={q.code} value={q.code}>After {q.code}: {q.prompt}</option>)}
         </select>
       </label>
       {gate&&<label className="block">Only when {gate} equals
@@ -132,11 +134,11 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
         <strong>{q.code} · {questionIndex(q,objectives)<0?'Review link':'Objective '+(questionIndex(q,objectives)+1)}</strong>
         <p>{q.prompt}</p><p>{optionText(q)}</p>
         {q.score&&<p>{q.score.domain} points: {q.score.points.join(', ')}</p>}
-        <button type="button" className={btn} disabled={!!editing} onClick={()=>{
+        {!q.paper&&<button type="button" className={btn} disabled={!!editing} onClick={()=>{
           edit(q.code);pick(questionIndex(q,objectives));setCode(q.code);setPrompt(q.prompt);setOptions(q.options.join('\n'));setKind(q.options.length?'category':'number');
           setGate(q.askIf?.code||'');setAnswer(q.askIf?.answer||'');setDomain(q.score?.domain||'');setPoints(q.score?.points.join(', ')||'');
           tell('Edit the question above.');document.getElementById('study-column-code')?.focus();
-        }}>Edit {q.code}</button>
+        }}>Edit {q.code}</button>}
         <button type="button" className={btn} disabled={!!editing} onClick={()=>{if(questions.some(x=>x.askIf?.code===q.code)){tell('Remove dependent skip rules first.');return}if(window.confirm('Remove this question from the codebook? Existing documents will stay unchanged.'))save(questions.filter((_,n)=>n!==i))}}>Remove {q.code}</button>
       </div>)}
       {component==='tools' && !!questions.length && <button type="button" disabled={stale||!!editing} className={btn} onClick={()=>{append(questions.map(q=>q.code+'. '+q.prompt+' — '+optionText(q)).join('\n'));tell('Appended to the draft. Review before saving.')}}>Append questionnaire to tools</button>}
@@ -173,7 +175,7 @@ function Workspace({chapters,disabled,section,component,save,append,register,pub
           {data.headers.map((h,i)=>clean(h)!=='record_id'&&<option key={i} value={i}>{h}</option>)}
         </select></label>
         {question && <p>{optionText(question)}</p>}
-        {question?.askIf ? <p>Use Analyse all linked questions to account for skipped responses.</p> : <>
+        {question?.askIf||question?.paper ? <p>Use Analyse all linked questions to account for skips and excluded codes.</p> : <>
         {question && idx<0 && <p role="alert">Edit this question in Chapter Three to reconnect it to the correct objective.</p>}
         {objectiveField}
         <label className="block">Analysis<select className={field} value={kind} disabled={!!question} onChange={e=>setKind(e.target.value)}>

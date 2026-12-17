@@ -7,9 +7,11 @@ import type {PlanStep} from '@/lib/studentPlan';
 
 import {depthInstructions,depthResults} from '@/lib/depthReview';
 import {EvidenceReview} from './EvidenceReview';
+import {collectionInstructions} from '@/lib/collectionPlan';
 type Result=(ReturnType<typeof readConflicts>|ReturnType<typeof depthResults>)&{provider:string};
-export function DocumentReview({steps,openStep,disabled,depth=false}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean;depth?:boolean}){
-  const {groups,skipped}=useMemo(()=>reviewGroups(steps,depth?depthInstructions:undefined),[steps,depth]);
+export function DocumentReview({steps,openStep,disabled,depth=false,collection=false}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean;depth?:boolean;collection?:boolean}){
+  const {groups,skipped}=useMemo(()=>reviewGroups(steps,collection?collectionInstructions:depth?depthInstructions:undefined),[steps,depth,collection]);
+  const tools=steps.find(s=>s.section==='appendices'&&s.component==='tools');
   const [results,setResults]=useState<Record<number,{prompt:string;result?:Result;error?:string}>>({});
   const [loading,setLoading]=useState<number>();
   const [wait,setWait]=useState(0);
@@ -27,7 +29,8 @@ export function DocumentReview({steps,openStep,disabled,depth=false}:{steps:Plan
     const {prompt}=group;
     try{
       const response=managedWriting?await studentWriting(prompt):{text:await generateWriting(prompt),provider:'Writing provider'};
-      const result={...(depth?depthResults:readConflicts)(group,response.text||''),provider:response.provider||'Writing provider'};
+      const parsed=depth||collection?depthResults(group,response.text||'',collection):readConflicts(group,response.text||'');
+      const result={...parsed,provider:response.provider||'Writing provider'};
       setResults(prev=>({...prev,[i]:{prompt,result}}));
     }catch(e){
       const error=e instanceof SyntaxError?'Comparison was not readable. No changes made.':e instanceof Error?e.message:'Comparison unavailable.';
@@ -36,7 +39,11 @@ export function DocumentReview({steps,openStep,disabled,depth=false}:{steps:Plan
   }
   if(!groups.length&&!skipped.length)return null;
   return <details className="border-b pb-2 text-sm">
-    <summary className="cursor-pointer py-3 font-semibold">{depth?'Academic depth & evidence':'Compare proposal sections with AI'}</summary>
+    <summary className="cursor-pointer py-3 font-semibold">{collection?'Questionnaire & collection readiness':depth?'Academic depth & evidence':'Compare proposal sections with AI'}</summary>
+    {collection&&<>
+      <p>Confirm the pilot, permissions and consent process with your supervisor before collection. This review does not authorise fieldwork.</p>
+      {tools&&<button type="button" className="min-h-11 text-primary underline" disabled={disabled} onClick={()=>openStep(tools)}>Open Appendix 1 and build questionnaire</button>}
+    </>}
     {depth&&<><EvidenceReview steps={steps} openStep={openStep} disabled={disabled}/>
       <h3 className="mt-4 font-semibold">Academic review with AI</h3>
       <p>Questions about synthesis, research gaps, scope and methods. The provider cannot read the original publications.</p></>}
@@ -48,7 +55,7 @@ export function DocumentReview({steps,openStep,disabled,depth=false}:{steps:Plan
       return <div key={i} className="space-y-2 border-t py-3 [overflow-wrap:anywhere]">
         <details><summary className="cursor-pointer py-2">Group {i+1} · {g.steps.length} sections</summary>
           <p>{g.steps.map(s=>s.label).join(' · ')}</p></details>
-        {!result&&<Button type="button" variant="outline" disabled={disabled||loading!==undefined||wait>0} onClick={()=>run(g,i)}>{loading===i?'Reviewing...':wait?'Ready in '+wait+'s':(depth?'Review depth group ':'Compare group ')+(i+1)}</Button>}
+        {!result&&<Button type="button" variant="outline" disabled={disabled||loading!==undefined||wait>0} onClick={()=>run(g,i)}>{loading===i?'Reviewing...':wait?'Ready in '+wait+'s':(collection?'Check collection group ':depth?'Review depth group ':'Compare group ')+(i+1)}</Button>}
         {entry?.error&&<p role="alert">{entry.error}</p>}
         {result&&<div role="status">
           <p>{result.provider}: {result.findings.length} to review. {result.rejected>0&&('Excluded by evidence checks: '+result.rejected+'. ' )}This is not academic clearance.</p>

@@ -1,4 +1,5 @@
-import { skipNote, type Finding } from './responseAnalysis';
+import {paperMatches} from './collectionPlan';
+import { skipNote, paperNote, type Finding } from './responseAnalysis';
 import { reviewObjectives } from './literatureNotes';
 import {
   answerIndex, clean, dataset, interpretation, questionIndex, summarise, validateQuestion,
@@ -68,6 +69,8 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
     const column = columns.indexOf(clean(q.code));
     if (column < 0) return errors.push(prefix + 'missing response column.');
     const index = questionIndex(q, objectives);
+    if(q.paper&&missing&&[...q.paper.codes,...q.paper.excluded.map(x=>x[0])].some(c=>clean(c)===clean(missing)))
+      errors.push(prefix+'the missing code conflicts with a paper answer.');
     if (q.prompt.length > 240 || unsafe(objectives[index]) ||
         [q.code, q.prompt, ...q.options].some(v => unsafe(v) || restricted(v)) ||
         q.options.some(v => v.length > 100 || v.trim() !== v)) {
@@ -78,6 +81,10 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
     }
   });
   if (errors.length) return { findings: [], errors, warnings };
+
+  if(questions.some(q=>q.paper)&&
+    (typeof chapters.appendices?.tools!=='string'||!paperMatches(chapters.appendices.tools,questions)))
+    return fail('Appendix 1 differs from the linked questions. Check the wording and answer key against the form used for collection.');
 
   const blank = checked.rows.findIndex(row => row.every((value, i) => i === id || !value));
   if (blank >= 0) return fail('No answers in row ' + (blank + 2) + '. Check the original responses.');
@@ -107,6 +114,22 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
       eligible={...checked,rows};
     }
     const skipped=checked.rows.length-eligible.rows.length;
+    const paper=q.paper;
+    const exclusions=paper?.excluded.map(()=>0);
+    if(paper&&exclusions){
+      const rows=eligible.rows.map((row,i)=>{
+        const answer=row[column].toUpperCase();
+        if(!answer||clean(answer)===clean(missing))return row;
+        const index=paper.codes.indexOf(answer);
+        const exclude=paper.excluded.findIndex(([c])=>c===answer);
+        if(exclude>=0)exclusions[exclude]++;
+        else if(index<0&&errors.length<12)errors.push(q.code+': unknown paper code in row '+(i+2)+'.');
+        const copy=row.slice();
+        copy[column]=index<0?'':q.options[index];
+        return copy;
+      });
+      eligible={...eligible,rows};
+    }
     const result = summarise(eligible, column, numeric, missing, q.options);
     if (result.invalid.length) {
       const numbers=result.invalid.slice(0,10).map(n=>checked.rows.indexOf(eligible.rows[n-2])+2);
@@ -123,7 +146,8 @@ export function responseBatch(chapters: Record<string, any>, data: Dataset, miss
     if (excluded) warnings.push(q.code + ': ' + excluded + ' missing response' + (excluded===1?'':'s') + ' excluded.');
     findings.push({
       code: q.code, objective: objectives[index], number: index + 1, measure: q.prompt.trim(),
-      summary:summary+skipNote(skipped), valid, missing: excluded, total, rows,...(skipped?{skipped}:{}),
+      summary:summary+skipNote(skipped)+paperNote(q,exclusions,excluded), valid, missing: excluded, total, rows,...(skipped?{skipped}:{}),
+      ...(exclusions?{exclusions}:{}),
     });
   }
   return { findings: errors.length ? [] : findings, errors, warnings };

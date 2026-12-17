@@ -17,6 +17,11 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export * from "@/lib/sectionCorrection";',
   'export * from "@/lib/documentReview";',
   'export * from "@/lib/depthReview";',
+  'export {collectionPlan} from "@/lib/collectionPlan";',
+  'export {dataset} from "@/lib/studyData";',
+  'export {reviewObjectives} from "@/lib/literatureNotes";',
+  'export {responseBatch} from "@/lib/responseBatch";',
+  'export {publishAnalysis,currentAnalysis} from "@/lib/responseAnalysis";',
   'export {questionFocus} from "@/lib/researchFormulation";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
@@ -77,6 +82,41 @@ const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await 
 const change=(from,to)=>JSON.stringify({from,to});
 const line='In May 2027, the tutor may support the trainee if sessions overlap.';
 const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
+{
+  const {collectionPlan,reviewObjectives,dataset,responseBatch,publishAnalysis,currentAnalysis}=await import(pathToFileURL(output));
+  const table=(key,code,prompt,options)=>'<p>'+key+'</p><table><tr><th>Code</th><th>Question</th><th>Options</th></tr><tr><td>'+code+'</td><td>'+prompt+'</td><td>'+options+'</td></tr></table>';
+  const html=table('N = never; E = every time; X = no opportunity; R = cannot recall.','P1','How often did you practise?','N / E / X / R')+
+    table('N = no; Y = yes; R = cannot recall.','B1','Was there a barrier?','N / Y / R');
+  const chapters={chapter1:{specificObjectives:'<p>1. To describe practice among trainees.</p><p>2. To describe barriers among trainees.</p>'},appendices:{tools:html}};
+  const objectives=reviewObjectives(chapters);
+  const links=objectives.map((objective,i)=>({objective,exclude:i?['R']:['X','R']}));
+  const plan=(tools,existing=[])=>collectionPlan(tools,objectives,links,existing);
+  const {items,issues,uncovered}=plan(html);
+  assert.deepEqual(issues,[]);
+  assert.deepEqual(uncovered,[]);
+  assert.equal(items.length,2);
+  assert.deepEqual(plan(html,items).items,[]);
+  assert.deepEqual(plan(html,items.slice(0,1)).items,[items[1]]);
+  assert.ok(plan(html.replace('never','rarely'),items).issues.length);
+  assert.ok(plan(html.replace('B1','P1')).issues.length);
+  assert.ok(plan(html.replace('N = no;','')).issues.length);
+  chapters._dataQuestions=items;
+  const batch=(p='N',missing='')=>responseBatch(chapters,dataset([['record_id','P1','B1'],['T1',p,'N'],['T2','E','Y'],['T3','X','R'],['T4','R','N'],['T5','','Y']]),missing);
+  assert.ok(batch('Y').errors.length);
+  assert.ok(batch('N','N').errors.length);
+  chapters.appendices.tools=html.replace('never','rarely');
+  assert.match(batch().errors[0],/Appendix 1/);
+  chapters.appendices.tools=html;
+  const result=batch();
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.findings.map(f=>[f.valid,f.rows[0].label,f.exclusions]),[[2,'never',[1,1]],[4,'no',[1]]]);
+  for(const format of ['pie','bar','table']){
+    const saved=structuredClone(publishAnalysis(chapters,result.findings,format));
+    assert.equal(currentAnalysis(saved).length,2);
+    saved._responseAnalysis.findings[0].exclusions[0]=0;
+    assert.equal(currentAnalysis(saved).length,0);
+  }
+}
 const {depthInstructions,depthResults,compareExcerpt,evidenceRows,checkRecord}=await import(pathToFileURL(output));
 const citationStep={section:'chapter2',component:'body',text:'The survey found a rate of 45% (Kato, 2024).'};
 const refStep={section:'references',text:'Kato, P. (2024). A student survey. Journal. https://doi.org/10.1234/example'};

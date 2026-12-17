@@ -71,6 +71,7 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
         </li>)}
       </ul>
     </details>}
+    {plan && projectType==='proposal' && <DocumentReview collection steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
     {plan && projectType==='proposal' && <DocumentReview depth steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
     {plan && projectType==='proposal' && <DocumentReview steps={plan.steps} disabled={busy||!!disabled} openStep={openStep}/>}
     <Dialog open={fontOpen} onOpenChange={changeFontOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 [&_button]:whitespace-normal [&_button]:h-auto"><DialogHeader><DialogTitle>Choose a PDF font</DialogTitle><DialogDescription>

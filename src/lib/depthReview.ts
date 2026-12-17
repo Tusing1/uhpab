@@ -11,14 +11,15 @@ export const depthInstructions=[
 ].join('\n');
 
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
-export function depthResults(group:ReviewGroup,raw:string){
+export function depthResults(group:ReviewGroup,raw:string,collection=false){
   const data=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
   if(!Array.isArray(data)||data.length>4)throw Error('Unexpected review format.');
   const findings:{step:PlanStep;quote:string;focus:string;question:string}[]=[];
   for(const row of data){
     if(!Number.isInteger(row?.section)||typeof row.quote!=='string'||typeof row.question!=='string')continue;
     const step=group.steps[row.section-1],quote=clean(row.quote),question=clean(row.question);
-    if(!step?.section.startsWith('chapter')||!['scope','synthesis','gap','methods'].includes(row.focus))continue;
+    const allowed=collection?['coverage','coding','fieldwork','measurement']:['scope','synthesis','gap','methods'];
+    if(!step||!(step.section.startsWith('chapter')||collection&&step.section==='appendices')||!allowed.includes(row.focus))continue;
     if(quote.length<20||quote.length>180||!clean(step.text).includes(quote)||findings.some(f=>f.quote===quote))continue;
     if(!question.endsWith('?')||question.length>300||/https?:|10\.\d{4,}\//i.test(question))continue;
     findings.push({step,quote,focus:row.focus,question});
