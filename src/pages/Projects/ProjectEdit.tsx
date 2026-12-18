@@ -1,3 +1,7 @@
+import {StudyFinder} from '@/components/research/StudyFinder';
+import {addStudies,checkedAttribution,evidencePrompt,prepareStudies,reviewMessage} from '@/lib/apaEvidence';
+import type {ChapterSource as CitedPaper} from '@/lib/chapterWorkspace';
+import {sectionCitationPolicy as citationRule} from '@/lib/uhpabWritingEngine';
 import {requireOpeningFit,checkManually} from '@/lib/openingLength';
 import { useSectionRecovery } from '@/hooks/useSectionRecovery';
 import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
@@ -660,7 +664,7 @@ const ProjectEdit = () => {
   const [toolsBusy, setToolsBusy] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolsLoaded, setToolsLoaded] = useState(false);
-  const [pendingDraft, setPendingDraft] = useState<{project:string;section:string;component:string;current:string;proposed:string;workspace?:ChapterWorkspace;notices:string[];fingerprint:string} | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<{project:string;section:string;component:string;current:string;proposed:string;workspace?:ChapterWorkspace;cited?:CitedPaper[];notices:string[];fingerprint:string} | null>(null);
   const [showPreparationErrors, setShowPreparationErrors] = useState(false);
   const [roadmapSection, setRoadmapSection] = useState('preliminaryPages');
   const loadedProject = React.useRef('');
@@ -1037,11 +1041,11 @@ const ProjectEdit = () => {
       }
       if (writingWorkspace) {
         const snapshot = { ...writingWorkspace, sections: { ...writingWorkspace.sections, [selectedComponent]: { ...writingWorkspace.sections[selectedComponent], content: isEditing ? temporaryContent : selectedContent } } };
-        const result = await assistedChapterDraft(snapshot, selectedComponent, action as UhpabWritingAction, undefined, study);
+        const result = await assistedChapterDraft(snapshot, selectedComponent, action as UhpabWritingAction, undefined, study,()=>token===generationRequest.current&&JSON.stringify(latestWritingForm.current)===formSignature);
         checkDraftSources(before, sanitizeChapterHtml(result.text), formData.chapters.references?.content || '', [...(formData.chapters._sourcesLibrary || []), ...result.workspace.sources]);
         if (token !== generationRequest.current) return;
         if (JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('Study details changed while generating. Your writing is unchanged; generate again using the updated details.');
-        setPendingDraft({project:projectId!,section:selectedSection,component:selectedComponent,current:before,proposed:sanitizeChapterHtml(result.text),workspace:result.workspace,notices:result.notices,fingerprint:formSignature});
+        setPendingDraft({project:projectId!,section:selectedSection,component:selectedComponent,current:before,proposed:sanitizeChapterHtml(result.text),workspace:result.workspace,cited:result.cited,notices:result.notices,fingerprint:formSignature});
         return;
       }
       const writingContext: UhpabWritingContext = writingWorkspace
@@ -1059,15 +1063,22 @@ const ProjectEdit = () => {
         else toast.info('Add your actual analysed sample size and presentation methods to the preview. The planned sample was not used.');
       }
       const contract = getUhpabSectionContract(writingContext);
+      const discussion=citationRule(selectedSection,selectedComponent)==='evidence';
+      const papers=discussion?await prepareStudies(formData.title,selectedComponent,sourceItems,study.linkedFindings):[];
+      if (token!==generationRequest.current||JSON.stringify(latestWritingForm.current)!==formSignature)return;
+      if(discussion)writingContext.knownSources=papers;
+      const basePrompt=buildUhpabGenerationPrompt(writingContext,action as UhpabWritingAction)+'\n'+study.prompt;
+      const pack=discussion?evidencePrompt(papers,31800-basePrompt.length):null;
       const generated = contract.mode === 'deterministic'
         ? contract.fallback(writingContext)
-        : await generateWriting(buildUhpabGenerationPrompt(writingContext, action as UhpabWritingAction) + '\n' + study.prompt);
+        : await generateWriting(basePrompt+(pack?'\nUse a separate sentence for student results. Compare with relevant Chapter Two evidence.\n'+pack.text:''));
       if (token !== generationRequest.current) return;
       if (!hasUsableGeneratedContent(generated)) throw new Error('No usable draft returned. Add missing evidence or facts; your previous text is safe.');
       const proposed = sanitizeChapterHtml(normalizeUhpabGeneratedDraft(generated, writingContext));
-      checkDraftSources(before, proposed, formData.chapters.references?.content || "", formData.chapters._sourcesLibrary);
+      const cited=pack?checkedAttribution(proposed,pack.included,true):[];
+      checkDraftSources(before, proposed, formData.chapters.references?.content || "", [...sourceItems,...cited]);
       if (JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('Study details changed while generating. Your writing is unchanged; generate again.');
-      setPendingDraft({project:projectId!,section:selectedSection,component:selectedComponent,current:before,proposed,notices:study.review(before, proposed),fingerprint:formSignature});
+      setPendingDraft({project:projectId!,section:selectedSection,component:selectedComponent,current:before,proposed,cited,notices:[...(cited.length?[reviewMessage(cited)]:[]),...study.review(before,proposed,cited)],fingerprint:formSignature});
     } catch (cause) {
       if (token === generationRequest.current) setGenerationError(privateDraftFlow && !isWritingPageUpdateError(cause)
         ? { title: 'Private drafting needs attention', message: cause instanceof Error ? cause.message : 'The protected draft is unavailable. Your writing is unchanged.', detail: '', retryable: false, action }
@@ -2780,9 +2791,9 @@ const ProjectEdit = () => {
           <div className="study-tools-panel flex min-w-0 flex-wrap items-center gap-x-5 border-b [&>details]:my-0 [&>details]:border-none [&>details[open]]:w-full [&_summary]:min-h-11 [&_summary]:py-3">
             {projectData?.type==='proposal' && !privateDraftFlow && <ProposalNotes key={projectId} title={formData.title} plan={plan}
               refs={formData.chapters.references?.content||''} sources={formData.chapters._sourcesLibrary}
-              disabled={planBusy||isEditing} busy={setToolsBusy} apply={(section,items)=>{
+              disabled={planBusy||isEditing} busy={setToolsBusy} apply={(section,items,papers)=>{
                 setFormData(prev=>{
-                  let next=prev;
+                  let next=papers.length?{...prev,chapters:{...prev.chapters,_sourcesLibrary:addStudies(prev.chapters._sourcesLibrary||[],papers)}}:prev;
                   for(const {id,html} of items){
                     if(getComponentContent(next.chapters,section,id)?.trim())continue;
                     next={...next,...mergeActiveWriting(next,'proposal',section,id,html,false,{section:selectedSection,component:selectedComponent})};
@@ -2844,6 +2855,12 @@ const ProjectEdit = () => {
             </details>}
             <section aria-label="Current section" className="min-w-0">
               <div className="relative min-h-[400px]">
+                {!privateDraftFlow&&citationRule(selectedSection,selectedComponent)==='evidence'&&
+                  <StudyFinder key={JSON.stringify([projectId,selectedSection,selectedComponent,formData.title])} title={formData.title} html={isEditing?temporaryContent:selectedContent} saved={sourceItems} disabled={planBusy}
+                    apply={(s,html)=>{
+                      syncSourceItems(addStudies(sourceItems,[s]));
+                      if(html!==undefined){setTemporaryContent(sanitizeChapterHtml(html));setIsEditing(true);setReviewed(false);}
+                    }}/>}
                 {privateDraftFlow && writingWorkspace && !fixedSection && <div className="mb-4 space-y-2 border-l-2 border-primary pl-3 text-sm">
                   <p className="font-medium">Protected AI draft · student-test proposal only</p>
                   <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={privateDraftConsent} onChange={event => setPrivateDraftConsent(event.target.checked)} disabled={isGenerating} />
@@ -2851,17 +2868,17 @@ const ProjectEdit = () => {
                   <p className="text-muted-foreground">Keys stay on the server. Reopening an existing request recovers its status without another paid generation.</p>
                 </div>}
                 {formData.chapters._writingUndo?.[`${selectedSection}.${selectedComponent}`] && <Button variant="outline" size="sm" className="mb-3" disabled={isSaving || isGenerating || toolsBusy || !!pendingDraft} onClick={()=>{if(window.confirm('Restore the previous generated version? Your current version will be kept for another undo.')){const previous=formData.chapters._writingUndo[`${selectedSection}.${selectedComponent}`];setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_writingUndo:{...prev.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:isEditing?temporaryContent:selectedContent}}}));setTemporaryContent(previous);setIsEditing(true);setReviewed(false);}}}>Undo generated replacement</Button>}
-                {pendingDraft && <DraftComparison open notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{
+                {pendingDraft && <DraftComparison open studies={pendingDraft.cited} notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{
                   if(pendingDraft.project!==projectId || pendingDraft.section!==selectedSection || pendingDraft.component!==selectedComponent || (isEditing?temporaryContent:selectedContent)!==pendingDraft.current || JSON.stringify(latestWritingForm.current)!==pendingDraft.fingerprint){setPendingDraft(null);toast.error('The section or study details changed. Generate another draft to compare with your latest text.');return;}
                   const proposal=pendingDraft;
-                  setFormData((prev:typeof formData)=>{const next=proposal.workspace?updateProjectStudyWorkspace(prev,proposal.workspace):prev;return {...next,chapters:{...next.chapters,_writingUndo:{...next.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:proposal.current}}};});
+                  setFormData((prev:typeof formData)=>{const next=proposal.workspace?updateProjectStudyWorkspace(prev,proposal.workspace):prev;return {...next,chapters:{...next.chapters,...(proposal.cited?.length?{_sourcesLibrary:addStudies(next.chapters._sourcesLibrary||[],proposal.cited)}:{}),_writingUndo:{...next.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:proposal.current}}};});
                   setTemporaryContent(proposal.proposed);setDraftNotices(proposal.notices);setReviewed(false);setIsEditing(true);setPendingDraft(null);
                 }} />}
                 {generationError && <Alert variant="destructive" className="my-3"><AlertTitle>{generationError.title}</AlertTitle><AlertDescription>{generationError.message}{isWritingPageUpdateError(new Error(generationError.detail)) && <div className="mt-3 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={handleWorkingCopyBackup}>Back up unsaved writing</Button><Button variant="outline" size="sm" disabled={pendingChanges || pendingEvidence || isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} onClick={() => window.location.reload()}>Reload saved page</Button></div>}{generationError.title === 'Check your research key' && <Button variant="outline" size="sm" onClick={() => navigate('/settings#ai')} className="ml-2">Open Settings</Button>}{generationError.retryable && <Button variant="outline" size="sm" disabled={isGenerating || isSaving || !!currentNeeds.length} onClick={() => handleImproveWithAI(generationError.action)} className="ml-2">Retry generation</Button>}</AlertDescription></Alert>}
                 {isGenerating ? (
                   <div role="status" className="flex flex-col items-center justify-center gap-4 py-16">
                     <Loader2 className="h-8 w-8 animate-spin" />
-                    <p className="text-sm">Preparing this section. Your previous text is kept.</p>
+                    <p className="text-sm">{citationRule(selectedSection,selectedComponent)==='evidence'?'Finding studies and preparing your draft.':'Preparing this section.'} Your previous text is kept.</p>
                     <Button variant="outline" onClick={() => { generationRequest.current++; setIsGenerating(false); }}>Stop waiting</Button>
                   </div>
                 ) : (<>
