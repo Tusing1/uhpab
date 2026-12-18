@@ -1966,6 +1966,8 @@ const ProjectEdit = () => {
     const year = Number(item.year || getReferenceYear(item.reference));
     return year && year < researchYear - 10;
   });
+  const chapterLabel = getSectionLabel(selectedSection);
+  const [chapterName, ...chapterTopic] = chapterLabel.split(':');
   const selectedSectionLabel = selectedComponentMeta?.label || getSectionLabel(selectedSection);
   const evidenceSearchStrings = generateEvidenceSearchStrings(formData.title || projectData?.title || '', selectedSectionLabel);
   const citationAllowed = selectedSection.startsWith('chapter') && !fixedSection && !isCurrentComponentAutoFilled && guide.citationPolicy !== 'none';
@@ -1975,7 +1977,7 @@ const ProjectEdit = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className="writing-page space-y-3">
+      <WorkspacePage width="wide" dockPadding={sourcesView ? 'standard' : 'none'} className={cn("writing-page space-y-3", !sourcesView && "manuscript-workspace")}>
         <ProjectWorkspaceNav project={{ id: projectId!, title: formData.title, type: projectData.type }} active={sourcesView ? 'sources' : 'write'}
           busy={isSaving || isGenerating || toolsBusy || appendixBusy || !!pendingDraft} unsaved={pendingChanges || pendingEvidence}
           onEditorArea={changeEditorArea}/>
@@ -2682,25 +2684,26 @@ const ProjectEdit = () => {
           </div>
         </div>
 
-        <div ref={writingShellRef} className={cn("project-writing-shell writing-controls mx-auto w-full max-w-5xl space-y-3", sourcesView && "hidden")}>
-          <div ref={sectionBarRef} className="sticky z-30 flex items-center gap-1 border-y bg-card py-1.5 sm:gap-3 sm:px-3" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate font-semibold" title={currentStep?.label}>{currentStep?.label || getSectionLabel(selectedSection)}</p>
-              <p className="flex gap-2 text-xs text-muted-foreground">
-                <span className="shrink-0 font-medium tabular-nums text-primary">Step {currentStepIndex + 1} of {workflowSteps.length}</span>
-                <span className="hidden truncate sm:block">{getSectionLabel(selectedSection)} · {plan.drafted + plan.reviewed} filled · {plan.reviewed} reviewed</span>
+        <div ref={writingShellRef} className={cn("project-writing-shell writing-controls mx-auto w-full space-y-3", sourcesView && "hidden")}>
+          <div ref={sectionBarRef} className="chapter-bar sticky z-30" style={{ top: 'var(--workspace-header-height, 4rem)' }}>
+            <BookText className="chapter-book" size={23} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="chapter-name" title={chapterLabel}>
+                {chapterName}{chapterTopic.length > 0 && <span className="hidden sm:inline">:{chapterTopic.join(':')}</span>}
               </p>
+              <div className="chapter-position">
+                <span>Step {currentStepIndex + 1} of {workflowSteps.length}</span>
+                <span className="chapter-track" aria-hidden="true"><span style={{width: ((currentStepIndex + 1) / Math.max(workflowSteps.length, 1)) * 100 + '%'}} /></span>
+                <span className="hidden truncate md:block">{plan.drafted + plan.reviewed} filled · {plan.reviewed} reviewed</span>
+              </div>
             </div>
-            <Button ref={roadmapTriggerRef} variant="outline" aria-haspopup="dialog" aria-expanded={roadmapVisible} className="min-h-11 shrink-0 gap-1 px-2 sm:gap-2 sm:px-4" disabled={isSaving || isGenerating}
+            <Button ref={roadmapTriggerRef} variant="outline" aria-haspopup="dialog" aria-expanded={roadmapVisible} className="chapter-roadmap" disabled={isSaving || isGenerating}
               onClick={() => { setRoadmapSection(selectedSection); setRoadmapOpen(true); setRoadmapVisible(true); }}>
               <ListChecks className="h-4 w-4" aria-hidden="true" />Roadmap
             </Button>
-            <Button type="button" className="min-h-11 min-w-11 shrink-0 gap-2 px-2 sm:px-4" aria-label="Export PDF or Word" title="Export PDF or Word" onClick={focusManuscriptDownloads}>
+            <Button type="button" className="chapter-export" aria-label="Export PDF or Word" title="Export PDF or Word" onClick={focusManuscriptDownloads}>
               <Download size={16} aria-hidden="true" /><span className="hidden sm:inline">Export</span>
             </Button>
-            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-muted">
-              <div className="h-full bg-primary" style={{width: ((currentStepIndex + 1) / Math.max(workflowSteps.length, 1)) * 100 + '%'}} />
-            </div>
           </div>
           <Sheet open={roadmapVisible} onOpenChange={open=>{setRoadmapVisible(open); if(!open)setSectionSearch('');}}>
             <SheetContent className="writing-controls flex h-[100dvh] w-full flex-col gap-3 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6" onCloseAutoFocus={event => {
@@ -2830,7 +2833,7 @@ const ProjectEdit = () => {
               <ul className="ml-5 list-disc space-y-2 pt-2">{planned.map((sentence,i)=><li key={i}>{sentence}</li>)}</ul>
             </details>}
             <section aria-label="Current section" className="min-w-0">
-              <div className="relative min-h-[400px] py-2">
+              <div className="relative min-h-[400px]">
                 {privateDraftFlow && writingWorkspace && !fixedSection && <div className="mb-4 space-y-2 border-l-2 border-primary pl-3 text-sm">
                   <p className="font-medium">Protected AI draft · student-test proposal only</p>
                   <label className="flex items-start gap-2"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={privateDraftConsent} onChange={event => setPrivateDraftConsent(event.target.checked)} disabled={isGenerating} />
@@ -2838,16 +2841,6 @@ const ProjectEdit = () => {
                   <p className="text-muted-foreground">Keys stay on the server. Reopening an existing request recovers its status without another paid generation.</p>
                 </div>}
                 {formData.chapters._writingUndo?.[`${selectedSection}.${selectedComponent}`] && <Button variant="outline" size="sm" className="mb-3" disabled={isSaving || isGenerating || toolsBusy || !!pendingDraft} onClick={()=>{if(window.confirm('Restore the previous generated version? Your current version will be kept for another undo.')){const previous=formData.chapters._writingUndo[`${selectedSection}.${selectedComponent}`];setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_writingUndo:{...prev.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:isEditing?temporaryContent:selectedContent}}}));setTemporaryContent(previous);setIsEditing(true);setReviewed(false);}}}>Undo generated replacement</Button>}
-                {projectData?.type==='proposal' && !privateDraftFlow && !isEditing && !fixedSection && selectedContent.trim() &&
-                  (['chapter1','chapter2','chapter3'].includes(selectedSection) || selectedComponent==='tools') &&
-                  !['specificObjectives','generalObjective','researchQuestions','introduction'].includes(selectedComponent) &&
-                  <SectionCorrection key={projectId+selectedSection+selectedComponent} disabled={planBusy} busy={setToolsBusy}
-                    context={{section:selectedSection,id:selectedComponent,html:selectedContent,refs:formData.chapters.references?.content||'',sources:formData.chapters._sourcesLibrary,notes:study.prompt}}
-                    apply={html=>{
-                      setTemporaryContent(html);setReviewed(false);setIsEditing(true);
-                      setDraftNotices(study.review(selectedContent,html));
-                      toast.success('Correction in editor. Save to keep it or cancel to restore the original.');
-                    }}/>}
                 {pendingDraft && <DraftComparison open notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{
                   if(pendingDraft.project!==projectId || pendingDraft.section!==selectedSection || pendingDraft.component!==selectedComponent || (isEditing?temporaryContent:selectedContent)!==pendingDraft.current || JSON.stringify(latestWritingForm.current)!==pendingDraft.fingerprint){setPendingDraft(null);toast.error('The section or study details changed. Generate another draft to compare with your latest text.');return;}
                   const proposal=pendingDraft;
@@ -2944,7 +2937,7 @@ const ProjectEdit = () => {
                               { id: 'uhpab', label: 'Check UHPAB' }
                             ]
                     }
-                    guidance={<>
+                    sectionTools={<>
                       {!formData.chapters._publishedData && projectData?.type==='report' && ['chapter3','chapter4','chapter5'].includes(selectedSection) && <>
                         <ResultsJourney chapters={formData.chapters} title={formData.title} disabled={planBusy}
                           unsaved={isEditing||pendingChanges}
@@ -3003,6 +2996,34 @@ const ProjectEdit = () => {
                         }}
                         register={(title,objectiveKey,chartType,summary,objective)=>registerResult({title,objectiveKey,chartType},summary.rows,summary.valid,describeResponses(summary),objective)}
                       />}
+                      {projectData?.type === 'report' && ['chapter4','chapter5'].includes(selectedSection) && <ReportTrace
+                        key={projectId}
+                        chapters={isEditing ? {...formData.chapters, [selectedSection]: {...formData.chapters[selectedSection], [selectedComponent]: temporaryContent}} : formData.chapters}
+                        section={selectedSection} component={selectedComponent}
+                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft || pendingEvidence}
+                        onNavigate={(section, component) => void selectComponent(section, component)}
+                      />}
+                      {selectedSection === 'chapter2' && <div className="literature-tools">
+                        <FrameworkEditor key={'framework:' + projectId}
+                          value={formData.chapters._conceptualFramework}
+                          disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
+                          onChange={value => setFormData(previous => ({...previous, chapters: {...previous.chapters, _conceptualFramework: value}}))}
+                        />
+                        <LiteratureNotes
+                          key={'literature:' + projectId}
+                          objectives={reviewObjectives(formData.chapters)}
+                          sources={sourceItems}
+                          groups={Array.isArray(formData.chapters._literatureNotes) ? formData.chapters._literatureNotes : []}
+                          disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
+                          onChange={(groups: ReviewGroup[]) => setFormData(previous => ({
+                            ...previous, chapters: {...previous.chapters, _literatureNotes: groups}
+                          }))}
+                          onSources={() => changeEditorArea('sources')}
+                          onObjectives={() => void selectComponent('chapter1','specificObjectives')}
+                        />
+                      </div>}
+                    </>}
+                    guidance={<>
                       {/^chapter[1-5]$/.test(selectedSection) && <WritingCoach
                         key={projectId + ':' + selectedSection + ':' + selectedComponent}
                         draft={{title:formData.title,type:projectData?.type || 'proposal',
@@ -3012,31 +3033,17 @@ const ProjectEdit = () => {
                         disabled={planBusy} open={s=>void selectComponent(s.section,s.component)}
                       />}
                       <SectionExplanation key={selectedSection + "." + selectedComponent} guide={guide} />
-                      {projectData?.type === 'report' && ['chapter4','chapter5'].includes(selectedSection) && <ReportTrace
-                        key={projectId}
-                        chapters={isEditing ? {...formData.chapters, [selectedSection]: {...formData.chapters[selectedSection], [selectedComponent]: temporaryContent}} : formData.chapters}
-                        section={selectedSection} component={selectedComponent}
-                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft || pendingEvidence}
-                        onNavigate={(section, component) => void selectComponent(section, component)}
-                      />}
-                      {selectedSection === 'chapter2' && <FrameworkEditor key={projectId}
-                        value={formData.chapters._conceptualFramework}
-                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
-                        onChange={value => setFormData(previous => ({...previous, chapters: {...previous.chapters, _conceptualFramework: value}}))}
-                      />}
-                      {selectedSection === 'chapter2' && <LiteratureNotes
-                        key={projectId}
-                        objectives={reviewObjectives(formData.chapters)}
-                        sources={sourceItems}
-                        groups={Array.isArray(formData.chapters._literatureNotes) ? formData.chapters._literatureNotes : []}
-                        disabled={isSaving || isGenerating || toolsBusy || readingSupport || !!pendingDraft}
-                        onChange={(groups: ReviewGroup[]) => setFormData(previous => ({
-                          ...previous, chapters: {...previous.chapters, _literatureNotes: groups}
-                        }))}
-                        onSources={() => changeEditorArea('sources')}
-                        onObjectives={() => void selectComponent('chapter1','specificObjectives')}
-                      />}
                     </>}
+                    correction={projectData?.type==='proposal' && !privateDraftFlow && !isEditing && !fixedSection && selectedContent.trim() &&
+                      (['chapter1','chapter2','chapter3'].includes(selectedSection) || selectedComponent==='tools') &&
+                      !['specificObjectives','generalObjective','researchQuestions','introduction'].includes(selectedComponent) &&
+                      <SectionCorrection key={projectId+selectedSection+selectedComponent} disabled={planBusy} busy={setToolsBusy}
+                        context={{section:selectedSection,id:selectedComponent,html:selectedContent,refs:formData.chapters.references?.content||'',sources:formData.chapters._sourcesLibrary,notes:study.prompt}}
+                        apply={html=>{
+                          setTemporaryContent(html);setReviewed(false);setIsEditing(true);
+                          setDraftNotices(study.review(selectedContent,html));
+                          toast.success('Correction in editor. Save to keep it or cancel to restore the original.');
+                        }}/>}
                     supportingMaterial={writingWorkspace && (!fixedSection || selectedComponent === "researchQuestions" || currentNeeds.length > 0) ? <ChapterSupportingMaterial key={projectId} workspace={writingWorkspace} sectionId={selectedComponent} disabled={isSaving || isGenerating} onChange={updateStudyWorkspace} onReading={setReadingSupport} /> : null}
                     savedReview={!isCurrentComponentAutoFilled && selectedContent?.trim() ? <Button variant="outline" size="sm" className="gap-2" disabled={pendingChanges || pendingEvidence || isEditing || isSaving || isGenerating || toolsBusy || !!pendingDraft || !selectedContent?.trim()} title={pendingChanges || isEditing ? 'Save this section first' : 'Review wording from the saved section'} onClick={() => navigate(`/content-improvement?${new URLSearchParams({ project: projectId!, section: selectedSection, component: selectedComponent })}`)}><Pencil size={16} />Review saved wording</Button> : null}
                     canPrevious={canPreviousStep}

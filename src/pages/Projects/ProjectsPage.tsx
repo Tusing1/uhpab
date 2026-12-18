@@ -3,7 +3,9 @@ import { savedProgress as getAverageProgress, savedSectionCounts } from '@/lib/s
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { WorkspacePage } from '@/components/workspace/WorkspacePage';
+import './project-library.css';
+import { savedWritingSection } from '@/lib/projectSectionNavigation';
+import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import {
   WorkspaceEmptyState,
   WorkspaceInputField,
@@ -66,6 +68,14 @@ const ProjectsPage = () => {
   const averageProgress = projects.length
     ? Math.round(projects.reduce((sum, project) => sum + getAverageProgress(project), 0) / projects.length)
     : 0;
+  const hasFilters = Boolean(searchTerm || filterType !== 'all');
+  const librarySummary = activeView === 'archive'
+    ? 'Reopen a saved document check or writing review.'
+    : isLoading || loadError || !projects.length
+      ? 'Keep your proposals and reports together.'
+      : [proposalCount && (proposalCount + (proposalCount === 1 ? ' proposal' : ' proposals')),
+         reportCount && (reportCount + (reportCount === 1 ? ' report' : ' reports'))]
+          .filter(Boolean).join(' · ') + (projects.length > 1 ? ' · ' + averageProgress + '% self-reviewed on average' : '');
 
   // Filter and sort projects
   const filteredProjects = projects
@@ -99,39 +109,32 @@ const ProjectsPage = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-4 text-foreground">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold leading-8">My research work</h1>
-            {activeView === 'projects' && !isLoading && !loadError && projects.length > 0 && (
-              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <li><strong className="font-semibold text-foreground">{projects.length}</strong> {projects.length === 1 ? 'project' : 'projects'}</li>
-                <li>{proposalCount} {proposalCount === 1 ? 'proposal' : 'proposals'}</li>
-                <li>{reportCount} {reportCount === 1 ? 'report' : 'reports'}</li>
-                <li><strong className="font-semibold text-primary">{averageProgress}%</strong> self-reviewed on average</li>
-              </ul>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm"><Link to="/projects/new"><Plus size={16} />New project</Link></Button>
-            <Button asChild size="sm" variant="outline"><Link to="/document-analysis"><FileSearch size={16} />Check document</Link></Button>
-          </div>
-        </header>
+      <WorkspacePage width="wide" dockPadding="none" className="work-library space-y-5 text-foreground">
+        <WorkspacePageHeader
+          eyebrow="Project library"
+          icon={<FileText size={17} />}
+          title="My research work"
+          description={librarySummary}
+          actions={<>
+            <Button asChild><Link to="/projects/new"><Plus size={16} />New project</Link></Button>
+            <Button asChild variant="outline"><Link to="/document-analysis"><FileSearch size={16} />Check document</Link></Button>
+          </>}
+        />
 
         <Tabs value={activeView} onValueChange={value => setActiveView(value as ResearchWorkView)}>
           <TabsList aria-label="Research work areas" className="grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex sm:w-auto">
             <TabsTrigger value="projects" className="min-h-11 min-w-0 gap-2 whitespace-normal px-2 data-[state=active]:text-primary sm:min-h-10 sm:px-3"><FileText size={16}/>Research projects</TabsTrigger>
             <TabsTrigger value="archive" className="min-h-11 min-w-0 gap-2 whitespace-normal px-2 data-[state=active]:text-primary sm:min-h-10 sm:px-3"><Archive size={16}/>Saved reviews</TabsTrigger>
           </TabsList>
-          <TabsContent value={activeView} className="mt-4 min-w-0">
+          <TabsContent value={activeView} className="work-library-results mt-3 min-w-0">
         {activeView === 'archive' ? (
           <ReviewArchivePanel />
         ) : (
           <>
-            <div className="grid min-w-0 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(140px,180px)]">
-              <div className="min-[420px]:col-span-2 sm:col-span-1">
+            {!isLoading && !loadError && (projects.length > 1 || hasFilters) && <div className="project-filters grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(140px,180px)_minmax(140px,180px)]">
+              <div className="col-span-2 sm:col-span-1">
                 <WorkspaceInputField id="project-search" label="Search projects"
-                  placeholder="Search by title"
+                  type="search" placeholder="Search by title"
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                 />
@@ -167,7 +170,7 @@ const ProjectsPage = () => {
                 </SelectContent>
               </Select>
               </div>
-            </div>
+            </div>}
 
             {isLoading ? (
               <WorkspaceEmptyState
@@ -210,7 +213,7 @@ const ProjectsPage = () => {
                 }
               />
             ) : (
-              <div className="mt-4 min-w-0">
+              <div className="work-library-records min-w-0">
                 <WorkspaceRecords
                   id="project-records"
                   label="Research projects"
@@ -222,7 +225,7 @@ const ProjectsPage = () => {
                       className: 'md:align-middle',
                       render: project => (
                         <>
-                          <Link to={`/projects/${project.id}`} className="font-semibold leading-5 underline-offset-4 hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                          <Link to={`/projects/${project.id}`} className="library-title font-semibold leading-snug underline-offset-4 hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
                             {project.title}
                           </Link>
                           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -242,7 +245,7 @@ const ProjectsPage = () => {
                         const counts = savedSectionCounts(project);
                         const progress = counts ? 100 * counts.filled / counts.total : getAverageProgress(project);
                         return (
-                          <div className="max-w-xs space-y-1.5 tabular-nums">
+                          <div className="space-y-1.5 tabular-nums">
                             {counts ? (
                               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                                 <span className="font-semibold">{counts.filled} of {counts.total} filled</span>
@@ -263,12 +266,16 @@ const ProjectsPage = () => {
                       render: project => {
                         const complete = getAverageProgress(project) === 100;
                         const label = complete ? 'Open' : 'Continue';
+                        const resume = complete ? null : savedWritingSection(project.type, project.chapters?._activeWritingStep);
                         return (
-                          <Button asChild variant="outline" size="sm" className="text-primary">
-                            <Link to={`/projects/${project.id}${complete ? '' : '/edit'}`} aria-label={`${label} ${project.title}`}>
-                              {label}<ArrowRight size={15} />
-                            </Link>
-                          </Button>
+                          <div className="project-resume">
+                            <Button asChild className="min-h-11">
+                              <Link to={`/projects/${project.id}${complete ? '' : '/edit'}`} aria-label={`${label} ${project.title}`}>
+                                {label}<ArrowRight size={15} />
+                              </Link>
+                            </Button>
+                            {resume && <p className="text-xs leading-5 text-muted-foreground">{resume}</p>}
+                          </div>
                         );
                       },
                     },
