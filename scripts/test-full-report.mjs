@@ -68,6 +68,7 @@ const raw=JSON.stringify({aim:'This exercise describes placement experiences.',o
   implication:'Self reports cannot establish actual behaviour or its causes.'
 }))});
 const draft=assembleReport(title,chapters,true,choices,raw,'',project).chapters;
+assert.equal(draft.chapter2?.introduction,chapters.chapter2?.introduction,'Never insert a generic literature introduction');
 assert.match(draft.preliminaryPages.abstract,/A2 .*2 of 2/);
 assert.doesNotMatch(draft.preliminaryPages.abstract,/A1 /);
 assert.match(draft.chapter4.objectiveFindings,/A1:/);

@@ -285,6 +285,24 @@ for(const source of [project,saved]){
    assert.equal(a.renderedGuidance('report',headings,{mainStart:11,pages:39,pageMap:{TWO:15,THREE:19}}).length,2);
    const family=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'];
    const tinos=Object.fromEntries(['normal','bold','italics','bolditalics'].map((k,i)=>[k,new Uint8Array(readFileSync(resolve('node_modules/@expo-google-fonts/tinos',family[i],'Tinos_'+family[i]+'.ttf')))]));
+   // The two fixtures have identical word and character counts. Only the
+   // second should overflow when laid out using the actual manuscript fonts.
+   const sample=(letter)=>({runs:[{text:(letter.repeat(10)+' ').repeat(90)}],alignment:'justify',spaceAfter:6,single:false});
+   for (const familyFonts of [fonts,tinos]) {
+     assert.equal(await a.fitsOpeningPage([sample('i')],familyFonts),true);
+     assert.equal(await a.fitsOpeningPage([sample('W')],familyFonts),false);
+     assert.equal(await a.fitsOpeningPage(Array(15).fill({...sample('i'),runs:[{text:'Line.'}]}),familyFonts),false);
+   }
+   const section=model.blocks.findIndex(b=>b.region==='main' && b.kind==='paragraph' && b.runs.map(r=>r.text).join('').startsWith('2.0 Introduction'));
+   assert.ok(section>=0);
+   const openingModel=structuredClone(model);
+   const prose=openingModel.blocks[section+1];
+   const over=source.type==='report';
+   prose.runs=sample(over?'W':'i').runs;
+   const measured=await a.renderManuscriptPdf(openingModel,fonts);
+   assert.equal(measured.openingFit,over?'over':'fits');
+   assert.equal(a.renderedGuidance(source.type,openingModel,measured).some(s=>s.includes('2.0 exceeds half a page')),over);
+   console.log('PASS',source.type,'half-page text check', measured.openingFit);
    const alternate=await a.renderManuscriptPdf(model,tinos);
    if(source.type==='report'){
      const studio=await a.renderManuscriptPdf(studioModel,tinos);

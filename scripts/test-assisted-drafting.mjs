@@ -137,6 +137,62 @@ await check('Existing sources are reused without extra lookup when no new link i
   const w = create(); w.sources = [{ ...source, id: 'qa', intendedUse: 'background' }];
   await draft.assistedChapterDraft(w, 'background', 'draft', { research: async () => { throw new Error('Must reuse sources'); }, generate: async () => '<p>Guidance (WHO, 2024).</p>' });
 });
+await check('2.0 follows printed page 40, cites a saved finding and stays separate from 2.1', async () => {
+  const w = create('chapter2');
+  w.context.objectives = 'To identify individual factors.\nTo establish facility factors.';
+  w.sources = [{ ...source, id: 'qa', intendedUse: 'body', notes: 'Nurses reported that water shortages limited handwashing during night duty.' }];
+  const good = '<p>This chapter presents literature on handwashing among nurses. Nurses reported that water shortages limited handwashing during night duty (WHO, 2024). The literature is presented according to the specific objectives of the study.</p>';
+  const run = text => draft.assistedChapterDraft(w, 'introduction', 'draft', {
+    research: async () => {throw new Error('Do not repeat a search');},
+    generate: async prompt => {
+      assert.match(prompt,/UHPAB p. 40/);
+      assert.match(prompt,/half a page/i);
+      assert.doesNotMatch(prompt,/34-53|42 words|75 words|650 characters|one (?:HTML )?paragraph|two or three short sentences/i);
+      assert.match(prompt,/water shortages/);
+      assert.doesNotMatch(prompt,/five pages|20 in-text|Synthesize by objective|chapter three/i);
+      return text;
+    }
+  });
+  assert.match((await run(good)).text,/water shortages/);
+  assert.match((await run(good.replace('handwashing among nurses','hand washing among nurses'))).text,/hand washing/);
+  const longer=good.replace('Nurses reported', 'Handwashing during a shift requires water at the point of care. A shortage can affect when a nurse is able to wash before touching a patient and after providing care. The availability of water on each shift is therefore relevant to a review of handwashing among nurses.</p><p>Nurses reported');
+  assert.ok(longer.split(/\s+/).length>75);
+  assert.match((await run(longer)).text,/<\/p>\s*<p>/);
+  const profile = await bundle('src/lib/academicEvidence.ts','evidence');
+  const chapters={_sourcesLibrary:w.sources};
+  const available=profile.academicEvidence(chapters,'chapter2','introduction',title);
+  assert.equal(available.sources,1);
+  assert.deepEqual(profile.checkEvidenceDraft(good,available),[]);
+  const flow=await bundle('src/lib/projectWritingFlow.ts','flow');
+  for (const intendedUse of ['literatureIntroduction','objective1']) {
+    const saved={_sourcesLibrary:[{...w.sources[0],intendedUse}],_objectiveCount:2};
+    assert.equal(profile.academicEvidence(saved,'chapter2','introduction',title).sources,1);
+    const project=flow.projectChapterWorkspace({title,chapters:saved,progress:{}},'proposal','chapter2');
+    assert.equal(model.workspaceSources(project,'introduction').length,1);
+    if (intendedUse==='literatureIntroduction') assert.equal(model.workspaceSources(project,'body').length,0);
+  }
+  assert.equal(profile.academicEvidence(chapters,'chapter2','body',title).sources,0);
+  for(const content of [
+    'This chapter examines previous findings in relation to the study objectives and identifies gaps in the literature.',
+    good.replace('handwashing among nurses','early breastfeeding among mothers'),
+    good.replace('This chapter presents literature on handwashing among nurses','Handwashing refers to washing hands with soap'),
+    good.replace('The literature is presented','Gaps in the literature are presented'),
+    good.replace('water shortages','complex water shortages'),
+    good.replace('water shortages','water shortages typically'),
+    good.replace('water shortages','water shortages in 67% of facilities'),
+    good.replace('water shortages','databases and water shortages'),
+    good.replace(' (WHO, 2024)',''),
+    good.replace('WHO, 2024','Unknown, 2024'),
+    good.replace('Nurses reported that water shortages limited handwashing during night duty','The problem must be addressed'),
+    good.replace('Nurses reported that water shortages limited handwashing during night duty (WHO, 2024)', 'Water shortages limited handwashing. Other researchers reported this finding (WHO, 2024)'),
+    good.replace(' The literature','</p><h3>Literature</h3><p>The literature'),
+  ]) await assert.rejects(run(content));
+  assert.deepEqual(w.sections,{});
+  w.sources=[];
+  await assert.rejects(draft.assistedChapterDraft(w,'introduction','draft',{
+    research: async()=>({text:'[]',citations:[]}),generate:async()=>{throw Error('No generation without evidence');}
+  }), /save a source with its APA reference/);
+});
 await check('Transport preserves only provider citations and search display metadata', () => {
   const data = { steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Example', annotations: [{ type: 'url_citation', url: source.url, title: source.title }] }] }, { type: 'google_search_result', result: [{ search_suggestions: '<div>Search</div>' }] }] };
   assert.equal(transport.groundingCitations(data).length, 1);
@@ -173,7 +229,9 @@ await check('Proxy uses stateless interactions and allowlists retrieval tools', 
       assert.deepEqual(body.tools, [{ type: 'url_context' }]);
       return { ok: true, json: async () => ({ steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Synthetic reply.' }] }] }) };
     };
-    const result = await proxy.onRequestPost({ request: new Request('https://example.org/api/gemini', { method: 'POST', body: JSON.stringify({ prompt: 'Synthetic prompt', tools: ['url_context', 'url_context', 'arbitrary_tool'] }) }), env: { GEMINI_API_KEY: 'synthetic-fixture-not-a-real-key' } });
+    const missing = await proxy.onRequestPost({ request: new Request('https://example.org/api/gemini', {method:'POST',body:JSON.stringify({prompt:'Synthetic prompt'})}),env:{} });
+    assert.equal(missing.status,401);
+    const result = await proxy.onRequestPost({ request: new Request('https://example.org/api/gemini', { method: 'POST', body: JSON.stringify({ apiKey:'AIza'+'X'.repeat(35), prompt: 'Synthetic prompt', tools: ['url_context', 'url_context', 'arbitrary_tool'] }) }), env: {} });
     assert.equal((await result.json()).text, 'Synthetic reply.');
   } finally { globalThis.fetch = previous; }
 });
