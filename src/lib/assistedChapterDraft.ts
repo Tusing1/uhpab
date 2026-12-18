@@ -1,3 +1,6 @@
+import { prepareStudies, addStudies, evidencePrompt, checkedAttribution, reviewMessage, type StudySearch } from './apaEvidence';
+import {extractResearchCitations} from './researchCitations';
+import { searchStudies } from './publicStudies';
 import { checkManually, requireOpeningFit } from './openingLength';
 import { getBrowserGeminiApiKey } from './aiKeys';
 import { isLiteratureOpening, missingFinding, openingEvidence } from './literatureOpening';
@@ -51,8 +54,8 @@ export function sourcesFromGrounding(result: GroundedResponse, sectionId: string
   });
 }
 
-type DraftServices = { generate: typeof generateWriting; research: typeof generateResearchResponse };
-export async function assistedChapterDraft(workspace: ChapterWorkspace, id: string, action: UhpabWritingAction = 'draft', services: DraftServices = { generate: generateWriting, research: generateResearchResponse }, study?: ReturnType<typeof academicProfile>) {
+type DraftServices = { search?:StudySearch; generate: typeof generateWriting; research: typeof generateResearchResponse };
+export async function assistedChapterDraft(workspace: ChapterWorkspace, id: string, action: UhpabWritingAction = 'draft', services: DraftServices = { generate: generateWriting, research: generateResearchResponse }, study?: ReturnType<typeof academicProfile>, isCurrent?:()=>boolean) {
   if (study?.blocked) throw new Error(study.blocked);
   const needs = generationNeeds(workspace, id);
   if (needs.length) throw new Error(`Choose ${needs.join('; ')} first.`);
@@ -75,13 +78,10 @@ export async function assistedChapterDraft(workspace: ChapterWorkspace, id: stri
   if (evidenceSection) {
     const links = publicSourceLinks(next.context.sourceLinks);
     const hasSources = workspaceSources(next,id).length > 0;
-    const canSearch = !managedWriting && !hasPersonalDeepSeek() &&
-      (services.research !== generateResearchResponse || Boolean(getBrowserGeminiApiKey()));
-    if (workspace.chapterKey === 'chapter2' && id === 'introduction' && !canSearch && !hasSources && !study?.sources) {
-      throw new Error(missingFinding);
-    }
-    if ((managedWriting || hasPersonalDeepSeek()) && !hasSources && !study?.sources) notices.push('Project drafting uses supplied evidence only. Add located source notes before relying on factual claims.');
-    if (!managedWriting && !hasPersonalDeepSeek() && !study?.sources && (links.length || !hasSources)) {
+    // Gemini's optional URL lookup is separate from the public PubMed search.
+    if (!managedWriting && !hasPersonalDeepSeek() && !study?.sources &&
+      (services.research !== generateResearchResponse || (links.length && getBrowserGeminiApiKey())) &&
+      !services.search && (links.length || !hasSources)) {
       try {
         // Only the public topic/links enter search. Private notes/uploads are used later with tools disabled.
         const result = await services.research(`Find reliable published evidence relevant to this public research topic: ${JSON.stringify(next.topic)}. ${links.length ? `Read these public URLs: ${JSON.stringify(links)}. Do not substitute unrelated articles if a URL cannot be read.` : 'Search for relevant authoritative sources and open the source pages.'}
@@ -91,32 +91,58 @@ Return a JSON array (no markdown) of up to 6 sources actually read, with string 
         for (const source of sources) {
           if (!next.sources.some(s => canonicalUrl(s.url) === canonicalUrl(source.url) && (!s.intendedUse || s.intendedUse === id))) next.sources.push(source);
         }
-        if (!sources.length) notices.push('No source could be verified from retrieval. Evidence gaps remain marked in the draft; you can add a link or supporting file.');
+        if (!sources.length) notices.push('No study matched the supplied links. Check any alternative sources before using them.');
         else notices.push(`${sources.length} source drafts added. Check the findings, authors, dates and APA details before submission.`);
       } catch (error) {
         const { status, message } = researchErrorInfo(error);
         // A source-tool limit must not block an otherwise permitted text-only draft.
         if (status === 401 || status === 403 || status === 402 || /api.key|unauthoriz|permission|billing|401|403/i.test(message)) throw error;
         notices.push(isResearchQuotaError(error)
-          ? 'Google limited the source lookup. No new sources were verified. We are preparing a text-only draft with evidence gaps marked; saved sources and your supporting files can still be used.'
-          : 'Source retrieval was unavailable. The draft will mark evidence gaps instead of inventing citations.');
+          ? 'Google limited the source lookup. Check the alternative studies.'
+          : 'Link retrieval was unavailable. Check the alternative studies.');
       }
     }
   }
   const base = workspaceWritingContext(next, id);
   const opening = isLiteratureOpening(base);
-  const context = opening ? { ...base, knownSources: [...(base.knownSources || []), ...(study?.linkedFindings || [])] } : base;
-  if (opening && !openingEvidence(context).length) throw new Error(missingFinding);
-  const contract = getUhpabSectionContract(context);
-  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(buildUhpabGenerationPrompt(context, action) + (study && !opening ? '\n' + study.prompt : ''));
+  const contract = getUhpabSectionContract(base);
+  const prepared = evidenceSection ? await prepareStudies(next.topic,id,workspaceSources(next,id),study?.linkedFindings,
+    services.search ?? (services.research===generateResearchResponse?searchStudies:async()=>[]),next.sources) : [];
+  let included=prepared;
+  let context=base;
+  let prompt='';
+  if(evidenceSection){
+    const data=JSON.parse(base.studyContext||'{}');
+    delete data.supportingSources;
+    context={...base,studyContext:JSON.stringify(data),knownSources:prepared};
+    if(opening){
+      if(!openingEvidence(context).length)throw new Error(missingFinding);
+      prompt=buildUhpabGenerationPrompt(context,action);
+    }else{
+      const slim={...context,knownSources:prepared.map(s=>({citationText:s.citationText,title:s.title?.slice(0,90),apaReference:s.pmid?undefined:s.apaReference}))};
+      prompt=buildUhpabGenerationPrompt(slim,action)+'\n'+(study?.prompt||'');
+      const pack=evidencePrompt(prepared,Math.min(17800,31800-prompt.length));
+      included=pack.included;
+      prompt+='\n'+pack.text;
+    }
+  }else if(contract.mode!=='deterministic')prompt=buildUhpabGenerationPrompt(context,action)+(study?'\n'+study.prompt:'');
+  if (isCurrent && !isCurrent())throw Error('The study changed. No draft requested.');
+  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(prompt);
   if (!raw.trim()) throw new Error('No draft returned. Your existing writing is unchanged.');
   const text = normalizeUhpabGeneratedDraft(raw, context);
+  const cited=evidenceSection?checkedAttribution(text,included):[];
+  if(cited.length){
+    next={...next,sources:addStudies(workspace.sources,cited)};
+    notices.push(reviewMessage(cited));
+  }
+  if(id==='body'&&cited.length>0&&text.split(/(?<=[.!?])\s+|<\/p>/i).reduce((n,sentence)=>n+extractResearchCitations(sentence).length,0)<20)
+    notices.push('Section 2.1 still needs more evidence. Check the UHPAB minimum of 20 in-text citations. Do not repeat a paper just to reach the count.');
   if (opening && await requireOpeningFit(text)==='unknown') notices.push(checkManually);
   if (/\[(?:citation needed|verify|insert|add|provide)\b/i.test(text)) notices.push('This is an editable draft. Fill the marked gaps before marking it reviewed.');
   if (study?.objectives.length) {
     const { _searchSuggestions } = next.context;
     next.context = _searchSuggestions === undefined ? originalContext : { ...originalContext, _searchSuggestions };
   }
-  if (study) notices.push(...study.review(workspace.sections[id]?.content || '', text));
-  return { text, workspace: next, notices };
+  if (study) notices.push(...study.review(workspace.sections[id]?.content || '', text,cited));
+  return { text, workspace: next, notices,cited };
 }

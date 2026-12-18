@@ -33,7 +33,7 @@ export function extractResearchCitations(text: string): ResearchCitation[] {
   };
   for (const group of text.matchAll(/\(([^()]+)\)/g)) {
     for (const part of group[1].split(';')) {
-      const match = part.trim().match(new RegExp(`^([A-Za-z][^;]*?),\\s*(${yearPattern})(?=\\b|,|$)`, 'i'));
+      const match = part.trim().match(new RegExp(`^([\\p{L}][^;]*?),\\s*(${yearPattern})(?=\\b|,|$)`, 'iu'));
       if (!match) continue;
       add(match[1], match[2], group[0]);
       const rest = part.slice(part.indexOf(match[2]) + match[2].length);
@@ -55,14 +55,14 @@ export function parseResearchReferences(text: string): ResearchReference[] {
     let current = '';
     for (const line of paragraph.split('\n').map(line => line.trim()).filter(Boolean)) {
       if (/^(?:references|bibliography)$/i.test(line)) continue;
-      const startsEntry = new RegExp(`^[^()]{2,300}\\((${yearPattern})\\)\\s*\\.`, 'i').test(line);
+      const startsEntry = new RegExp(`^[^()]{2,800}\\((${yearPattern})\\)\\s*\\.`, 'i').test(line);
       if (startsEntry && current) { entries.push(current); current = ''; }
       current += `${current ? ' ' : ''}${line}`;
     }
     if (current) entries.push(current);
   }
   return entries.map(entry => {
-    const match = entry.match(new RegExp(`^([^()]{2,300})\\((${yearPattern})\\)\\s*\\.`, 'i'));
+    const match = entry.match(new RegExp(`^([^()]{2,800})\\((${yearPattern})\\)\\s*\\.`, 'i'));
     return { text: entry, ...(match ? { key: researchCitationKey(match[1].trim().replace(/\.$/, ''), match[2]) } : {}) };
   });
 }

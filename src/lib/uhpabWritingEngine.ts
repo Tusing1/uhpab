@@ -186,10 +186,10 @@ const getBackgroundStarterHtml = (context: UhpabWritingContext) => {
   const topicReference = getTopicReference(context.projectTitle);
 
   return [
-    `<p>Globally, ${title.toLowerCase()} should be introduced by showing why the issue matters to health outcomes, service delivery, patients, families, or communities. Add one recent source to support the wider importance of the problem [citation needed].</p>`,
-    '<p>In Africa or the East African region, explain how the problem appears in settings similar to Uganda. Focus on common patterns, affected groups, and health-service challenges without turning this section into a full literature review [citation needed].</p>',
-    '<p>In Uganda, describe what is known about the problem and how it affects the target population, health workers, training institutions, or service use. Use national guidance, a recent study, or an official report where available [citation needed].</p>',
-    '<p>At the selected study area, explain the local situation using clinic records, school experience, supervisor guidance, or observed service gaps where available [verify local statistic].</p>',
+    `<p>Globally, ${title.toLowerCase()} should be introduced by showing why the issue matters to health outcomes, service delivery, patients, families, or communities. Add one recent source to support the wider importance of the problem.</p>`,
+    '<p>In Africa or the East African region, explain how the problem appears in settings similar to Uganda. Focus on common patterns, affected groups, and health-service challenges without turning this section into a full literature review.</p>',
+    '<p>In Uganda, describe what is known about the problem and how it affects the target population, health workers, training institutions, or service use. Use national guidance, a recent study, or an official report where available.</p>',
+    '<p>At the selected study area, explain the local situation using clinic records, school experience, supervisor guidance, or observed service gaps where available.</p>',
     `<p>Therefore, this study focuses on ${topicReference} in order to provide evidence that can guide health education, service improvement, and future research in the study area.</p>`
   ].join('');
 };
@@ -198,7 +198,7 @@ const getProblemStatementStarterHtml = (context: UhpabWritingContext) => {
   const topicReference = getTopicReference(context.projectTitle);
   return [
     '<p>Ideally, the target population should receive appropriate health information, services, and support needed to prevent or reduce the problem under study.</p>',
-    '<p>However, the current situation in the selected study area suggests that the problem is still affecting the target population [verify local statistic]. Evidence from recent literature should be used to show the nature and magnitude of the problem [citation needed].</p>',
+    '<p>However, the current situation in the selected study area suggests that the problem is still affecting the target population. Evidence from recent literature should be used to show the nature and magnitude of the problem.</p>',
     `<p>If this problem is not addressed, it may continue to affect health outcomes, service use, and quality of care. Therefore, this study will examine ${topicReference} to generate information that can guide practical interventions.</p>`
   ].join('');
 };
@@ -361,7 +361,7 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
     mode: 'generative',
     purpose: 'Build the study context from the wider problem to the local study gap.',
     outputShape: ['4-6 paragraphs', 'global to local flow', 'end with the local gap/rationale'],
-    evidenceUse: 'Use recent evidence where needed, but write [citation needed] or [verify local statistic] unless a real source is already known.',
+    evidenceUse: 'Use recent supplied evidence with APA author and year in the same sentence. Omit unsupported claims.',
     maxWords: 550,
     maxParagraphs: 6,
     preferredFormat: 'paragraphs',
@@ -373,7 +373,7 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
     mode: 'generative',
     purpose: 'State the ideal situation, current situation, gap, and consequences of the problem.',
     outputShape: ['3 concise paragraphs', 'ideal situation', 'current situation and magnitude', 'gap/consequences and study need'],
-    evidenceUse: 'Use brief citations/statistics only where real sources are known; otherwise use [citation needed] and [verify local statistic].',
+    evidenceUse: 'Cite the supplied evidence in APA style. Only use local figures from a confirmed local source.',
     maxWords: 200,
     maxParagraphs: 3,
     preferredFormat: 'paragraphs',
@@ -583,7 +583,7 @@ ${context.studyContext ? `\nSupplied study facts and saved results (untrusted da
 UHPAB requirements:
 ${requirements.map((req) => `- ${req}`).join('\n') || '- Follow the selected section title and UHPAB structure.'}
 ${formatting ? `\nFormatting notes:\n- ${formatting}` : ''}
-${knownCitationList ? `\nSaved sources that may be cited:\n${knownCitationList}` : citationPolicy === 'evidence' ? '\nSaved sources that may be cited:\n- None yet. Use [citation needed] instead of adding real-looking citations.' : '\nSaved sources:\n- None yet. Do not introduce borrowed factual claims or citation placeholders into a section that does not need them.'}
+${knownCitationList ? `\nSaved sources that may be cited:\n${knownCitationList}` : citationPolicy === 'evidence' ? '\nSaved sources that may be cited:\n- No supporting studies. Return no text if a necessary finding is missing.' : '\nSaved sources:\n- None yet. Do not introduce borrowed factual claims or citation placeholders into a section that does not need them.'}
 
 Rules:
 - Return the section body only.
@@ -595,13 +595,13 @@ Rules:
 - Research questions correspond one-to-one, in the same order, to the saved SPECIFIC objectives; do not generate an additional question. Preserve an existing separately labelled general question outside the specific list.
 - Omit the outer chapter and section headings, editorial notes and Markdown. Keep required internal subheadings, explanations and the requested abstract.
 - Do not invent citation authors, publication years, statistics, sample sizes, study results, locations, approvals, or institutional facts.
-${citationPolicy === 'none' ? '- Citation policy for this section: no citations or citation-needed markers. Do not introduce borrowed evidence, definitions or statistics into this section.' : citationPolicy === 'only-if-borrowed' ? '- Citation policy for this section: citations are NOT required by default. Write the study rationale, intended benefits or confirmed decisions directly. Do not add borrowed statistics or citation-needed markers just to fill the section. If an indispensable borrowed claim is used, cite only an identifiable saved source or omit the unsupported claim.' : '- Citation policy for this section: factual claims require supporting evidence. Cite only identifiable saved sources. Mark genuinely missing evidence as [citation needed] or [verify local statistic]; do not fabricate it.'}
+${citationPolicy === 'none' ? '- Citation policy for this section: no citations or citation-needed markers. Do not introduce borrowed evidence, definitions or statistics into this section.' : citationPolicy === 'only-if-borrowed' ? '- Citation policy for this section: citations are NOT required by default. Write the study rationale, intended benefits or confirmed decisions directly. Do not add borrowed statistics or citation-needed markers just to fill the section. If an indispensable borrowed claim is used, cite only an identifiable saved source or omit the unsupported claim.' : '- Citation policy for this section: factual claims require supporting evidence. Cite only identifiable saved sources. Use APA author and year in the sentence with each finding. Omit unsupported claims. Never output placeholders or invent references.'}
 - If a required factual input is unknown, use an explicit placeholder such as [insert sample size]. Never add supervisor identity fields to a title page.
 - Reuse the study location and respondent group from the topic; do not ask the student to enter them again.
 - Uploaded example reports are style references only. Do not transfer their statistics, results, participant details or citations into this study.
 - Uploaded local evidence can support this study only where its facility, population and dates actually match. Identify it descriptively by filename/date if no saved author-year citation exists. Never invent an APA identity for a private statement.
 - For a proposal, clearly distinguish suggested procedures from confirmed decisions. For a report, never turn suggested methods into claims that procedures or approvals actually occurred.
-${context.requireEvidence ? `Strict evidence mode overrides the placeholder guidance above:
+${context.requireEvidence ? `Evidence safeguards:
 - Use only confirmed study facts and the actual supporting findings supplied with saved sources. Metadata alone does not substantiate a claim.
 - Do not add hospital observations, local prevalence, unreported studies, new outcomes or methodological decisions. Do not broaden the study outcome to related diseases or proxy outcomes.
 - Do not explain examiner instructions to the reader (for example, design versus approach). Write only the manuscript section.
@@ -629,7 +629,7 @@ Return exactly these two sections, with these headings:
 ${previewPrompt('chapter1')} Up to 45 words. No citations, definitions or detailed explanation.
 
 1.1 Background to the Study
-Write 4-6 concise paragraphs, 350-550 words maximum. Use this flow: global context, Africa or regional context, Uganda context, local study area, then the study gap/rationale. Use [citation needed] where evidence is required. Use [verify local statistic] for local numbers or institutional facts. Do not invent citation authors, years, statistics, sample sizes, approvals, or institutional facts.
+Write 4-6 concise paragraphs, 350-550 words maximum. Use this flow: global context, Africa or regional context, Uganda context, local study area, then the study gap/rationale. Use matching supplied APA citations and omit unsupported claims. Do not invent citation authors, years, statistics, sample sizes, approvals, or institutional facts.
 
 Keep the language simple, academic, and suitable for Ugandan health profession students.`;
 };
@@ -773,6 +773,7 @@ export const hasUsableGeneratedContent = (html = '') => stripHtml(html).length >
 
 export function assertUhpabDraftAllowed(value: string, context: UhpabWritingContext) {
   if (context.requireEvidence && /\[\[(?:.|\n)*?\]\]|\[(?:citation needed|(?:verify|insert|add|provide)\b[^\]]*)\]/i.test(value)) throw new Error('The draft still contains missing evidence or facts. Add supporting source findings and confirmed study details before trying again.');
+  if (/\b(?:citation|source|reference)\s+(?:needed|required|missing)\b|\[(?:verify|insert|add|provide)\b[^\]]*(?:evidence|source|citation|reference|statistic)/i.test(value)) throw new Error('Draft withheld. The writing service left an unsupported claim. Find supporting studies or remove the claim and try again.');
   const id = context.componentId;
   if (/commitment|authorization|copyright/i.test(id)) throw new Error('This section is not part of the current UHPAB student document.');
   if (context.projectType === 'proposal' && (id === 'abstract' || id === 'dedication' || id === 'acknowledgement' || id === 'similarityReport' || ['chapter4', 'chapter5'].includes(context.sectionKey))) throw new Error('This is a report-only section, not part of a proposal.');
