@@ -28,27 +28,43 @@ export function citationAudit(text: string, bibliography: string) {
   return { citations, incomplete, unused, repeated: [...repeated], missing: citations.filter(c => !keys.has(c.key)), keys };
 }
 
-// Full projects use the same review fingerprints as the editor. List summaries
-// without chapter data can only show weighted, previously saved progress.
-const progressCache = new WeakMap<object, number>();
-export function savedProgress(project: { type: Kind; progress?: Record<string, number>; chapters?: Form['chapters']; title?: string }) {
-  if (project.chapters && Object.keys(project.chapters).some(k => studentSections(project.type).includes(k))) {
-    const cached = progressCache.get(project);
-    if (cached !== undefined) return cached;
-    const data = {title: project.title || '', chapters: project.chapters, progress: project.progress || {}};
-    let total = 0, checked = 0;
-    for (const section of studentSections(project.type)) {
-      for (const [key] of writingSections(project.type, section)) {
-        total++;
-        const id = String(key);
-        if (data.chapters._sectionReviews?.[section + '.' + id] &&
-          sectionReviewed(data, section, id, getComponentContent(data.chapters, section, id))) checked++;
-      }
+type SavedProject = { type: Kind; progress?: Record<string, number>; chapters?: Form['chapters']; title?: string };
+type SectionCounts = Readonly<{ total: number; filled: number; reviewed: number }>;
+const progressCache = new WeakMap<object, SectionCounts>();
+
+// Keep list counts aligned with the roadmap, without running a citation audit on every manuscript.
+function sectionState(data: WritingForm, section: string, component: string) {
+  const value = getComponentContent(data.chapters, section, component);
+  const text = value ? stripHtmlWithBreaks(value).replace(/&nbsp;|\u00a0/g, ' ').trim() : '';
+  const pending = section === 'appendices' && /pending supervisor review:/i.test(text);
+  const checked = Boolean(!pending && text && sectionReviewed(data, section, component, value));
+  return { text, pending, checked };
+}
+
+export function savedSectionCounts(project: SavedProject): SectionCounts | null {
+  const cached = progressCache.get(project);
+  if (cached) return cached;
+  const sections = studentSections(project.type);
+  if (!project.chapters || !Object.keys(project.chapters).some(key => sections.includes(key))) return null;
+  const data = {title: project.title || '', chapters: project.chapters, progress: project.progress || {}};
+  let total = 0, filled = 0, reviewed = 0;
+  for (const section of sections) {
+    for (const [key] of writingSections(project.type, section)) {
+      total++;
+      const {text, checked} = sectionState(data, section, String(key));
+      if (text) filled++;
+      if (checked) reviewed++;
     }
-    const percent = total ? Math.round(checked / total * 100) : 0;
-    progressCache.set(project, percent);
-    return percent;
   }
+  const counts = {total, filled, reviewed};
+  progressCache.set(project, counts);
+  return counts;
+}
+
+export function savedProgress(project: SavedProject) {
+  const counts = savedSectionCounts(project);
+  if (counts) return counts.total ? Math.round(counts.reviewed / counts.total * 100) : 0;
+  // List summaries without chapter data only have weighted, previously saved review progress.
   let count = 0, sum = 0;
   for (const section of studentSections(project.type)) {
     const value = project.progress?.[section];
@@ -65,10 +81,7 @@ export function studentPlan(form: Form, type: Kind) {
   const sections = studentSections(type);
   const steps = sections.flatMap(section => writingSections(type, section).map(([id, meta]) => {
     const component = String(id);
-    const value = getComponentContent(data.chapters, section, component);
-    const text = stripHtmlWithBreaks(value).replace(/&nbsp;|\u00a0/g, ' ').trim();
-    const pending = section==='appendices' && /pending supervisor review:/i.test(text);
-    const checked = Boolean(!pending && text && sectionReviewed(data, section, component, value));
+    const {text, pending, checked} = sectionState(data, section, component);
     const label = typeof meta === 'object' && meta && 'title' in meta ? String(meta.title) : component;
     const status = !text ? 'Empty' : pending ? 'Pending supervisor review' : /\[\[/.test(text) ? 'Check placeholder' : checked ? 'Reviewed' :
       data.chapters._sectionReviews?.[section + '.' + component] ? 'Review again' : 'Draft';

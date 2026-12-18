@@ -398,9 +398,11 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
   if ((!scope||scope.chapterKey==='chapter4'||scope.chapterKey==='chapter5') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
     throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
-  if (!scope && projectType === 'report' && projectData.reviewCopy === false) {
-    const {reason} = reportReview(studentPlan(projectData, 'report'), projectData.chapters || {});
-    if (reason) throw Error(reason + ' Choose a review copy instead.');
+  if (!scope && projectType === 'report' && projectData.reviewCopy !== true) {
+    const {reason} = reportReview(studentPlan(projectData, 'report'), projectData.chapters || {}, projectData.title);
+    if (reason && projectData.reviewCopy === false) throw Error(reason + ' Choose a review copy instead.');
+    // Legacy callers that omit the copy type must never receive a restricted award copy.
+    if (reason) projectData = {...projectData, reviewCopy:true};
   }
   if (import.meta.env?.DEV && projectType === 'report' && !scope && projectData?.chapters?._objectiveFindings) {
     const { inspectFindingsPublication } = await import('@/lib/researchWorkspace/objectiveFindings');

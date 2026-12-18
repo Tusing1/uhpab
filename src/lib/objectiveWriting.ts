@@ -7,7 +7,7 @@ const instructions={
   discussionOfFindings:'Compare the response pattern with the attached Chapter Two statement. Explain a specific similarity or difference and why context or measurement limits the comparison. Do not repeat the statement or attribute reasons to participants.',
   conclusions:'Answer the objective within this sample. Give a cautious interpretation of the selected measure without interventions or new claims.',
   recommendations:'Name a responsible local actor, a feasible action, timing and how to check it. Use should or could. Do not promise improvement.',
-  implicationsToNursingPractice:'Explain a feasible application for nursing practice and a limitation. Do not claim improved patient outcomes.'
+  implicationsToNursingPractice:'Explain a feasible application in the student’s professional setting and a limitation. Do not claim improved patient outcomes.'
 };
 export function comparisonChoices(chapters:Record<string,any>){
   const references=parseResearchReferences(paragraphs(chapters.references?.content).join('\n'));

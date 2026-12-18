@@ -6,7 +6,7 @@ import { currentAnalysis, isSimulatedResponseData, type Finding } from './respon
 
 type Chapters = Record<string, any>;
 const prompts = {
-  implicationsToNursingPractice: 'How could local nursing practice use this finding? Distinguish a possible application from a demonstrated benefit.',
+  implicationsToNursingPractice: 'How could your professional team use this finding? Distinguish a possible application from a demonstrated benefit.',
   objectiveFindings: '',
   discussionOfFindings: 'How does this result compare with a study you checked in Chapter Two? Cite it and explain the limits of the comparison.',
   conclusions: 'What does this finding establish for the objective? Stay within the sample and avoid new figures or causal claims.',
@@ -90,9 +90,10 @@ export function synthesisPreviews(chapters: Chapters, section: string, component
   const blocks = paragraphs(line(four?.objectiveFindings) ? four.objectiveFindings : four?.results);
   const existing = stage === 'objectiveFindings' ? blocks : paragraphs(chapters[section]?.[component]);
   const literature = stage === 'discussionOfFindings' ? paragraphs(chapters.chapter2?.body).join(' ') : '';
+  const simulated=isSimulatedResponseData(chapters);
   return currentAnalysis(chapters).filter(f => plain(f.measure) && plain(f.summary) &&
     plain(f.objective) && f.valid > 0 && f.valid + f.missing === f.total).map(f => {
-    const reported=assembledPassage(blocks,f,isSimulatedResponseData(chapters));
+    const reported=assembledPassage(blocks,f,simulated);
     const supported = !!reported||hasSupport(blocks, f);
     const conflict = blocks.some((b,i) => b === heading(f) && blocks[i+1] !== line(f.summary) && blocks[i+1] !== resultSentence(f));
     const blocked = conflict ? 'A different passage already uses this heading in Chapter Four. Reconcile it with the current table before drafting.' : stage === 'objectiveFindings'
@@ -163,7 +164,7 @@ export function guidedDraft(p: SynthesisPreview, fields: DraftInputs = {}) {
     body = value('actor') + ' should ' + value('action') + ' by ' + value('method') + ' ' + sentence(value('timing'));
   } else if (p.stage === 'implicationsToNursingPractice') {
     if (!ready('application','limit')) return '';
-    body = 'In this setting, the nursing team could ' + sentence(value('application')) + ' ' + sentence(value('limit'));
+    body = 'In this setting, the local team could ' + sentence(value('application')) + ' ' + sentence(value('limit'));
   } else if (fields.interpretation?.trim()) {
     if (!ready('interpretation')) return '';
     body = sentence(value('interpretation'));
