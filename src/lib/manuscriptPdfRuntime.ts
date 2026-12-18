@@ -140,7 +140,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
         // have short numeric columns and a single wrapping question column.
         const shortGrid = caption && /responses by measure$/i.test(paragraphText(caption)) &&
           block.rows.length<=7 && columns<=6 && block.rows.every(row=>row.every((cell,i)=>
-            cell.length===1 && !paragraphText(cell[0]).includes('\n') && paragraphText(cell[0]).length<=(i===0?94:18)));
+            cell.length===1 && !paragraphText(cell[0]).includes('\n') && paragraphText(cell[0]).length<=(i===0?(columns<=4?135:94):18)));
         value = { id: block.id, unbreakable: shortGrid || block.rows.length<=12 && estimatedHeight<480 || undefined, table: { widths, headerRows, dontBreakRows: true, keepWithHeaderRows: headerRows ? 1 : 0,
           body: [
             ...(caption ? [[{ stack: [{ ...p(caption), id: undefined, alignment: 'left' as const }], colSpan: columns, border: [false, false, false, false] as [boolean, boolean, boolean, boolean] }, ...Array.from({ length: columns - 1 }, () => ({ text: '', border: [false, false, false, false] as [boolean, boolean, boolean, boolean] }))]] : []),

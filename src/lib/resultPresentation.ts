@@ -18,7 +18,7 @@ export function parseCounts(text:string){
 
 export function plannedPhrases(text:string) {
   return text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').split(/(?<=[.!?])\s+/)
-    .filter(s=>/\b(?:will|shall|plans? to|is expected to|is going to|proposes? to)\b/i.test(s));
+    .filter(s=>!/\b(?:future research|future stud\w+|further research|future survey)\b/i.test(s)&&/\b(?:will|shall|plans? to|is expected to|is going to|proposes? to)\b/i.test(s));
 }
 
 const width = 900, height = 540, margin = 16;

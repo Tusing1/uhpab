@@ -6,12 +6,15 @@ import {pathToFileURL} from 'node:url';
 const outfile=resolve('tmp/full-report-tests.mjs');
 await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/lib/fullReport';
+  export * from './src/lib/reportTransition';
+  export * from './src/lib/reportAlignment';
   export {reviewObjectives} from './src/lib/literatureNotes';
   export {dataset} from './src/lib/studyData';
   export {responseBatch} from './src/lib/responseBatch';
   export {publishAnalysis} from './src/lib/responseAnalysis';
 `},bundle:true,platform:'node',format:'esm',alias:{'@':resolve('src')},outfile});
 const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,
+  reportRevisions,applyRevisions,plannedMethods,reportNumbers,
   dataset,responseBatch,publishAnalysis,reviewObjectives}=await import(pathToFileURL(outfile));
 const statements=[
   'Kado (2025) reported varied attendance at practical sessions among trainees.',
@@ -77,4 +80,41 @@ assert.equal(draft.appendices.similarityReport,book.appendices.similarityReport)
 const collected=assembleReport(title,chapters,false,choices,raw,'An anonymous placement survey was used.',project);
 assert.equal(collected.chapters.responseDataOrigin,'collected');
 assert.ok(!collected.changes.some(change=>change.key==='similarityReport'));
+const table='<table><tr><td><p>Students will return booklets.</p></td></tr></table>';
+const cite='<a href="https://example.org/will">Kado (2025)</a>';
+const original={
+  ...draft,chapter1:{...draft.chapter1,scope:'<p><strong>Time scope:</strong> The study will run from March to June.</p>',
+    background:'<p>The survey will describe attendance. '+cite+'</p>'},
+  chapter2:{...draft.chapter2,body:'<p>Future research will compare trainees.</p><p>This survey will ask about barriers.</p>'},
+  chapter3:{...draft.chapter3,studyDesign:'<p>The team will collect forms.</p>',dataPresentation:table+'<p>Each table will show exclusions.</p>',
+    ethicalConsiderations:'<p>Written consent will be obtained.</p>'},
+  _sectionReviews:{'chapter3.studyDesign':true,'chapter1.specificObjectives':true}
+};
+const before=JSON.stringify(original);
+const measures={1:'No',2:'Yes'};
+const revisions=reportRevisions(original,title,measures);
+const after=applyRevisions(original,revisions).chapters;
+assert.equal(JSON.stringify(original),before);
+assert.equal(after._writingUndo['chapter3.studyDesign'],original.chapter3.studyDesign);
+assert.deepEqual(after._sectionReviews,{'chapter1.specificObjectives':true});
+assert.ok(after.chapter3.dataPresentation.startsWith(table));
+assert.ok(after.chapter1.background.includes(cite));
+assert.ok(after.chapter1.scope.includes('<strong>Time scope:</strong>'));
+assert.match(after.chapter2.body,/Future research will compare/);
+assert.match(after.chapter3.ethicalConsiderations,/consent would be obtained/);
+assert.equal(after._tableFigureRegister,original._tableFigureRegister);
+assert.equal(after.references,original.references);
+assert.equal(after.appendices,original.appendices);
+assert.deepEqual(plannedMethods(after).map(g=>g.key),['dataPresentation']);
+for(const section of [after.chapter4.objectiveFindings,after.chapter5.discussionOfFindings,after.preliminaryPages.abstract]){
+  assert.match(section,/“No” accounted for 0 of 2 valid simulated responses \(0%\)/);
+  assert.match(section,/“Yes” accounted for 1 of 2 valid simulated responses \(50%\)/);
+  assert.deepEqual(reportNumbers(section),[]);
+}
+assert.equal(reportNumbers('6 of 29 valid simulated responses (31%)').length,1);
+assert.deepEqual(reportRevisions(after,title,measures),[]);
+assert.equal(reportRevisions({...original,_dataQuestions:[]},title,measures).some(r=>r.section==='chapter4'),false);
+assert.equal(reportRevisions({...original,chapter5:{discussionOfFindings:'My original wording.'}},title,measures).some(r=>r.section==='chapter5'),false);
+assert.equal(reportRevisions(collected.chapters,title,measures).some(r=>r.body.includes('simulated')),false);
+console.log('PASS Phase 34: preserved plans, fieldwork boundary, evidence, undo, stale results and selected denominators');
 console.log('PASS full report: objective comparisons, main measures, course, origin, evidence and draft readiness');

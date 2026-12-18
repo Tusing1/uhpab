@@ -89,23 +89,34 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
         add('analysis-count','This section reports '+stated[1]+' records, but the reviewed dataset has '+total+'. Confirm the analysis population or explain the subset.',true,step,find('chapter4','objectiveFindings'));
     }
     for(const step of plan.steps.filter(s=>/^chapter[123]$/.test(s.section))){
-      const planned=plannedPhrases(step.text).find(s=>!/\b(future research|future stud\w+|further research|future survey)\b/i.test(s));
+      const planned=plannedPhrases(step.text)[0];
       if(planned) add('proposal-language',step.label+' still contains planned wording: "'+planned.slice(0,110)+'". Describe only what actually happened. Keep genuinely future plans separate.',true,step);
     }
     const findings=find('chapter4','objectiveFindings');
     const profile=find('chapter4','demographicCharacteristics');
-    if(profile && /no demographic profile has been inferred/i.test(profile.text))
+    if(profile && /no demographic profile has been inferred|no participant profile is available/i.test(profile.text))
       add('profile-evidence','Item response totals are not a demographic profile. Report only characteristics actually collected, or explain why none were collected.',true,profile);
+    const recommendations=find('chapter5','recommendations');
+    if(recommendations?.text){
+      const actions=recommendations.text.split(/\n+/).filter(line=>line.trim().split(/\s+/).length>4);
+      const incomplete=actions.find(line=>!/\b(?:before|after|within|during|every|prior to|next|weekly|monthly|quarterly|annually|each|by\s+\w+\s+\d{4})\b/i.test(line)||
+        !/\b(?:using|through|by|with|via|review\w*|train\w*|monitor\w*|audit\w*|checklist|check\w*|provid\w*)\b/i.test(line));
+      if(incomplete)add('recommendation-plan','Check who will act, what they will do, how and when for each objective. Verify the link to findings: “'+incomplete.slice(0,100)+'”.',true,recommendations,findings);
+    }
+    const conclusions=find('chapter5','conclusions');
+    if(conclusions?.text&&conclusions.text.trim().split(/\s+/).length<55)
+      add('conclusion-depth','Check that the conclusions answer every objective and explain the limits of the findings. Aim for about half a page without adding new evidence.',true,conclusions,findings);
     const similarity=find('appendices','similarityReport')?.text;
     if(findings?.text && (!similarity||/no external similarity report|no similarity percentage is verified/i.test(similarity)))
       add('similarity-evidence','Attach the genuine similarity report for this version before submission.',true,find('appendices','similarityReport'));
     if(Array.isArray(chapters._tableFigureRegister)){
-      const {groups,combined}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '),compactResults);
+      const {groups,combined,hidden}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '),compactResults);
       for(const [key,items] of groups) if(items.length>2) {
-        const merged=items.some(i=>combined.has(i));
+        const visible=items.filter(i=>!hidden.has(i)).length;
+        const merged=visible<=2&&items.some(i=>combined.has(i));
         add('objective-displays','Objective '+key.slice(9)+(merged
           ? ': matching response tables are combined for export. Check the caption and the valid denominator in each row.'
-          : ' has '+items.length+' tables and figures. Keep at most two; combine related rows or describe the remaining findings in text.'),merged,findings);
+          : ' has '+visible+' tables and figures. Keep at most two; combine related rows or describe the remaining findings in text.'),merged,findings);
       }
     }
   }

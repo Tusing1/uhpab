@@ -270,7 +270,28 @@ const listOfTablesPicturesFigures = (projectData: any) => {
   return items.map((item: any) => paragraph(`${item.number}: ${item.title} .......... [[page]]`));
 };
 
-const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').Table>, projectData: any) => {
+// Interleave only generated, ordered objective blocks. Never guess the destination
+// of a custom paragraph or move a table across an author's cross-reference.
+function objectiveLayout(projectData:any,raw:string){
+  const c=projectData.chapters;
+  const items=tableFigureItems(projectData);
+  if(!projectData.compactResults||c._annualSeries||!items.length||items.some((t:any)=>t.managedBy!==managed))return;
+  const blocks=raw.trim().split(/(?=<p>\s*Objective \d+:)/i);
+  const manuscript=Object.entries(c).filter(([k])=>/^chapter[1-5]$/.test(k)).map(([,v])=>stripHtml(JSON.stringify(v))).join(' ');
+  const {combined,hidden}=objectiveDisplays(items,manuscript,true);
+  const visible=items.filter((t:any)=>!hidden.has(t));
+  if(blocks.length!==visible.length)return;
+  const layout=new Map<string,{title:string;html:string}>();
+  for(const [i,block] of blocks.entries()){
+    const match=block.match(/^<p>\s*Objective (\d+):\s*([^<>]+)<\/p>\s*([\s\S]+)$/i);
+    const item=visible[i];
+    if(!match||Number(match[1])!==i+1||item.objectiveKey!=='objective'+(i+1)||!combined.has(item)||
+      stripHtml(match[2])!==item.linkedObjective||/<(?:table|img|h\d)\b/i.test(match[3]))return;
+    layout.set(item.objectiveKey,{title:'4.'+(i+2)+' '+stripHtml(match[2]),html:match[3]});
+  }
+  return layout;
+}
+const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').Table>, projectData: any,layout?:ReturnType<typeof objectiveLayout>) => {
   const items = tableFigureItems(projectData).filter((item: any) => item.managedBy !== 'objective-findings-v1');
   const escape = (s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const series=projectData.chapters?._annualSeries;
@@ -297,13 +318,21 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
     previous=group;
     const comparison=combined.get(item);
     if(comparison){
+      const narrative=layout?.get(item.objectiveKey);
+      if(narrative)children.push(heading(narrative.title,HeadingLevel.HEADING_2));
       const number=allCombined?'Table 4.'+(++combinedNumber):item.number;
       const title=number+': '+group+' responses by measure';
       children.push(new Paragraph({style:'ResearchCaption',keepNext:true,children:[textRun(title,{bold:true})]}));
       const row=(cells:string[],tag:string)=>'<tr>'+cells.map(cell=>'<'+tag+'>'+escape(cell)+'</'+tag+'>').join('')+'</tr>';
       children.push(...chapterManuscriptBlocks('<table>'+row(comparison.headers,'th')+comparison.rows.map(r=>row(r,'td')).join('')+'</table>','',{preserveTableHeaders:true}));
-      children.push(paragraph('Each percentage uses the valid responses for that row. The denominators are not added across measures.'));
-      for(const note of comparison.notes) children.push(paragraph(note));
+      if(narrative)children.push(...chapterManuscriptBlocks(narrative.html,'',{references:manuscriptReferenceLinks(projectData.chapters.references?.content||'')}));
+      else children.push(paragraph('Each percentage uses the valid responses for that row. The denominators are not added across measures.'));
+      for(const note of comparison.notes){
+        const missing=note.match(/^(\w+): (\d+) missing out of \d+\.$/);
+        if(narrative&&missing&&stripHtml(narrative.html).split('\n').some(line=>
+          line.startsWith(missing[1]+': ')&&line.includes('Exclusions: '+missing[2]+' missing.')))continue;
+        children.push(paragraph(note));
+      }
       continue;
     }
     const caption = item.number+': '+item.title;
@@ -338,14 +367,18 @@ const cleanTitle = (title?: string) => (title || 'RESEARCH TITLE').trim().toUppe
 const addSection = (children: Array<Paragraph | import('docx').Table>, projectData: any, title: string, path: string[], placeholderText: string, structuredSections: readonly string[] = []) => {
   const displayTitle = path[0]==='chapter4' && path[1]==='objectiveFindings' && /4\.x/i.test(title)
     ? '4.2 Findings by research objective' : sectionBodyTitle(title, path[0], path[1]);
-  children.push(heading(displayTitle, HeadingLevel.HEADING_2));
   const cleaned = cleanManuscriptSection(getTemplateContent(projectData, path), title, path[0], path[1]);
   if (cleaned.problems.length) throw new Error(`${title}: ${cleaned.problems[0].message}`);
   const rawContent = cleaned.html;
+  const findings=path[0]==='chapter4' && path[1]==='objectiveFindings';
+  const layout=findings?objectiveLayout(projectData,rawContent):undefined;
+  if(layout)return addRegisteredChapter4Assets(children,projectData,layout);
+  children.push(heading(displayTitle, HeadingLevel.HEADING_2));
   const references = manuscriptReferenceLinks(getNestedValue(projectData?.chapters, ['references', 'content']));
   if (path[1]==='scope' || references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references }));
   else if (path[0] === 'chapter4' && path[1] === 'objectiveFindings' && projectData?.chapters?._objectiveFindings?.publication) children.push(...chapterManuscriptBlocks(rawContent, placeholderText));
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
+  if(findings)addRegisteredChapter4Assets(children,projectData);
 };
 
 export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4' | 'chapter5'; sectionIds: string[] };
@@ -375,7 +408,6 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       if (id === 'generalObjective' && !scope.sectionIds.includes('researchObjectives')) children.push(heading('1.3 Research Objectives', HeadingLevel.HEADING_2));
       addSection(children, projectData, section.title, [scope.chapterKey, id], section.description, options.structuredSections);
       if (scope.chapterKey === 'chapter2' && id === 'body') children.push(...frameworkBlocks(projectData));
-      if (scope.chapterKey === 'chapter4' && id === 'objectiveFindings') addRegisteredChapter4Assets(children,projectData);
     }
     const references = getNestedValue(projectData?.chapters, ['references', 'content']);
     const citations = manuscriptCitations(projectData, projectType, scope);
@@ -453,7 +485,6 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       else addSection(main, projectData, field==='demographicCharacteristics' && projectData.chapters?._publishedData ? '4.1 Characteristics of the records' : section.title, [key, field], section.description, options.structuredSections);
     }
     if (key === 'chapter2') main.push(...frameworkBlocks(projectData));
-    if (key === 'chapter4') addRegisteredChapter4Assets(main, projectData);
   }
   const savedReferences = getNestedValue(projectData?.chapters, ['references', 'content']);
   const citations = manuscriptCitations(projectData,projectType);

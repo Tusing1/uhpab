@@ -43,4 +43,6 @@ assert.ok(!run(planned,'proposal').includes('proposal-language'));
 assert.ok(run(planned,'report').includes('local-gap'));
 assert.ok(run(planned,'report').includes('literature-comparison'));
 assert.ok(!run({chapter2:{body:'Future research will compare these results.'}},'report').includes('proposal-language'));
+assert.ok(run({chapter5:{recommendations:'The results should be used to improve practice.'}},'report').includes('recommendation-plan'));
+assert.ok(!run({chapter5:{recommendations:'The clinical tutor should review attendance using the register before each session.'}},'report').includes('recommendation-plan'));
 console.log('Academic consistency checks passed');

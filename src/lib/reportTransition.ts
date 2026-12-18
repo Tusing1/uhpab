@@ -13,52 +13,91 @@ const labels:Record<string,string>={
 };
 const escapeText=(text:string)=>text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
+
+const introductions:Record<string,string>={
+  introduction:'Study introduction',background:'Background',statementOfProblem:'Problem statement',
+  generalObjective:'Purpose',specificObjectives:'Specific objectives',researchQuestions:'Research questions',
+  justification:'Justification',significance:'Significance'
+};
+const sections:Record<string,Record<string,string>>={
+  chapter1:{...introductions,scope:labels.scope},chapter2:{introduction:'Literature introduction',body:'Literature review'},
+  chapter3:Object.fromEntries(Object.entries(labels).filter(([key])=>key!=='scope'))
+};
+
+function proposedText(part:string,section:string){
+  // Preserve markup byte for byte. Never convert a plan to an assertion of fieldwork.
+  if(/["“”]|&quot;|https?:|\[\[/.test(part.replace(/<[^>]+>/g,''))||
+    /<(?!(?:\/?(?:p|span|strong|em|b|i|u|br|a)\b))/i.test(part))return part;
+  return part.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<[^>]+>)/gi).map(chunk=>{
+    if(chunk.startsWith('<'))return chunk;
+    return chunk.split(/(?<=[.!?])(?=\s)/).map(sentence=>{
+      if(!plannedPhrases(sentence).length)return sentence;
+      if(section!=='chapter3'&&!/\b(?:this|the|an anonymous|our)\s+(?:proposed |anonymous )?(?:survey|study|research|project|investigation)\b|^\s*It will (?:distinguish|estimate|describe|examine|assess)\b/i.test(sentence))return sentence;
+      if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
+      return sentence
+        .replace(/\b(The|This) (survey|study) will (cover|describe|run|ask|examine|estimate)\b/g,'$1 $2 was designed to $3')
+        .replace(/\bThe study was designed to run from/g,'The proposed study period was from')
+        .replace(/\bAn anonymous survey will describe\b/g,'The proposed anonymous survey was designed to describe')
+        .replace(/\b(?:will|shall)\b(?=\s+[a-z])/g,'would')
+        .replace(/\bis expected to\b/g,'was expected to').replace(/\bplans to\b/g,'planned to')
+        .replace(/\bis going to\b/g,'was going to').replace(/\bproposes to\b/g,'proposed to');
+    }).join('');
+  }).join('');
+}
+
 export function plannedMethods(chapters:Chapters){
-  return Object.entries(labels).flatMap(([key,label])=>{
-    const section=key==='scope'?'chapter1':'chapter3';
+  return Object.entries(sections).flatMap(([section,fields])=>Object.entries(fields).flatMap(([key,label])=>{
     const html=chapters[section]?.[key];
     if(typeof html!=='string'||!plannedPhrases(html).length)return [];
-    // Only replace plain paragraphs. Rich text, citations and tables stay in the full editor.
-    const parts=html.split(/(<p>[^<>]*<\/p>)/i);
+    const markup=/<[a-z][^>]*>/i.test(html);
+    const parts=markup?html.split(/(<(?:table|blockquote|pre|code|script|style)\b[^>]*>[\s\S]*?<\/(?:table|blockquote|pre|code|script|style)>|<p\b[^>]*>[\s\S]*?<\/p>)/i):html.split(/(\r?\n)/);
     const items=parts.flatMap((part,index)=>{
-      if(!/^<p>[^<>]*<\/p>$/i.test(part)||!plannedPhrases(part).length)return [];
+      if((markup&&!/^<p\b[^>]*>[\s\S]*<\/p>$/i.test(part))||!plannedPhrases(part).length)return [];
+      const proposed=proposedText(part,section);
       const text=paragraphs(part).join(' ');
-      const prefix=text.match(/^(?:Content|Geographical|Time) scope:\s*/i)?.[0]||'';
-      const body=text.slice(prefix.length);
-      const suggestion=body.replace(/\b(?:will|shall)\b/gi,'would')
-        .replace(/\bis expected to\b/gi,'was expected to').replace(/\bplans to\b/gi,'planned to')
-        .replace(/\bis going to\b/gi,'was going to').replace(/\bproposes to\b/gi,'proposed to');
-      const wording=suggestion.replace(/^(The|A|An|This|Data|Participants|Students|Respondents)\b/,w=>w.toLowerCase());
-      return [{index,text,suggestion:prefix+'Under the original protocol, '+wording}];
+      const suggestion=paragraphs(proposed).join(' ');
+      const editable=!markup||/^<p>[^<>]*<\/p>$/i.test(part);
+      if(text===suggestion&&!editable)return [];
+      return [{index,text,suggestion,proposed,editable}];
     });
     return [{section,key,label,html,parts,items}];
-  });
+  }));
+}
+
+type Change={section:string;key:string;body:string};
+export function applyRevisions(chapters:Chapters,changes:Change[]){
+  const next:Chapters={...chapters,_writingUndo:{...chapters._writingUndo},_sectionReviews:{...chapters._sectionReviews}};
+  for(const {section,key,body} of changes){
+    const id=section+'.'+key;
+    next._writingUndo[id]=chapters[section][key];
+    delete next._sectionReviews[id];
+    next[section]={...next[section],[key]:body};
+  }
+  return {chapters:next,changes};
 }
 
 export function reviseMethod(chapters:Chapters,original:ReturnType<typeof plannedMethods>[number],index:number,text:string,actual=''){
-  const current=plannedMethods(chapters).find(x=>x.key===original.key);
-  if(!current||current.html!==original.html||!current.items.some(item=>item.index===index))
+  const current=plannedMethods(chapters).find(x=>x.section===original.section&&x.key===original.key);
+  if(!current||current.html!==original.html||!current.items.some(item=>item.index===index&&item.editable))
     throw Error('The original paragraph changed. Reopen it before continuing.');
   if(text.trim().length<15||text.length>8000||plannedPhrases(text).length||/\[\[/.test(text))
     throw Error('Enter the verified procedure or describe the original plan separately, without future-tense promises.');
   const {section,key,parts}=current;
   if(actual&&(actual.trim().length<15||actual.length>2000||plannedPhrases(actual).length||/\[\[/.test(actual)))
     throw Error('Describe the verified activity in the past tense, without placeholders.');
-  parts[index]='<p>'+escapeText(text.trim())+(actual?' '+escapeText(actual.trim()):'')+'</p>';
-  const body=parts.join('');
-  const reviews={...chapters._sectionReviews};
-  delete reviews[section+'.'+key];
-  return {chapters:{...chapters,[section]:{...chapters[section],[key]:body},_sectionReviews:reviews},changes:[{section,key,body}]};
+  const content=escapeText(text.trim())+(actual?' '+escapeText(actual.trim()):'');
+  parts[index]=/^<p>/i.test(parts[index])?'<p>'+content+'</p>':content;
+  return applyRevisions(chapters,[{section,key,body:parts.join('')}]);
 }
 
 export function reviewedRecordCount(c:Chapters){
-  const totals=new Set(currentAnalysis(c).map(row=>row.total));
+  const totals=new Set(currentAnalysis(c).map(row=>row.total+(row.skipped??0)));
   return totals.size===1?[...totals][0]:undefined;
 }
 
 export function reportNumbers(text:string){
   const issues:string[]=[];
-  for(const match of text.matchAll(/\b(\d+)\s*(?:of|\/)\s*(\d+)(?: respondents with valid answers)?\s*\(\s*(\d+(?:\.\d+)?)\s*%\)/gi)){
+  for(const match of text.matchAll(/\b(\d+)\s*(?:of|\/)\s*(\d+)(?: respondents with valid answers| valid (?:simulated )?responses)?\s*\(\s*(\d+(?:\.\d+)?)\s*%\)/gi)){
     const [,n,d,p]=match;
     if(!+d||+n>+d||Math.abs(+p-100*+n/+d)>0.5*10**-(p.split('.')[1]?.length||0)+1e-8)
       issues.push(match[0]);

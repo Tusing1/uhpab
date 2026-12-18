@@ -19,7 +19,7 @@ const required={
   references:['content'],appendices:['tools']
 };
 
-function abstractResult(lead:ReturnType<typeof currentAnalysis>[number]){
+export function abstractResult(lead:ReturnType<typeof currentAnalysis>[number]){
   const question=lead.measure.replace(/[?.]+$/,'');
   if(!lead.rows.length)return question+': '+resultSentence(lead);
   const maximum=Math.max(...lead.rows.map(r=>r.frequency));
@@ -63,6 +63,11 @@ export function reportReadiness(title:string,chapters:Chapters){
 }
 
 export type ReportContext={responseDataOrigin?:string|null;course?:string|null};
+export function findingsIntroduction(c:Chapters,simulation:boolean){
+  const n=reviewedRecordCount(c);
+  const prefix=simulation?'SIMULATED DATA ONLY. No fieldwork took place. ':'';
+  return prefix+'This chapter presents the analysis of '+n+(simulation?' simulated':'')+' records in the order of the study objectives. Tables and accompanying summaries show the results for each measure. Percentages use valid responses to each item, not the planned sample size.';
+}
 export type Comparison={code:string;sentence:string;population:string;measure:string;rationale:string};
 type Sources=string[]|Comparison[];
 export const simulationRequired=(title:string,chapters:Chapters,project:ReportContext={})=>
@@ -121,7 +126,8 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
     'Anchor each discussion and conclusion to mainMeasure. Check the comparison rationale against the cited statement. Do not invent source details.',
     simulation?'Only artificial records. Never suggest fieldwork occurred. Refer to this simulation, not actual participants.':'Use only the reviewed aggregate results. Do not assume a response rate, demographic information, permissions or unreported procedures.',
     'Return only JSON: {"aim":"...","objectives":[{"discussion":"...","conclusion":"...","recommendation":"...","implication":"..."}]}. One object per objective in order.',
-    'Aim: one sentence, up to 28 words. Discussion: 100 to 140 words per objective. Interpret the pattern across items and any ties or missing responses. Explain a specific similarity or difference with the supplied statement, how population, scale or setting limits comparison, and what remains unknown locally. Do not repeat the supplied sentence or invent explanations. Conclusion: one bounded sentence, up to 18 words. Recommendation: name a local actor, action, timing and evaluation in up to 22 words. Implication: feasible course-specific use and limitation in up to 22 words.',
+    'Aim: one sentence, up to 28 words. Discussion: two or three concise paragraphs per objective, usually 160 to 260 words when supported. Interpret the pattern across items and any ties or missing responses. Explain a specific similarity or difference with the supplied statement, how population, scale or setting limits comparison, your considered interpretation and what remains unknown locally. Do not repeat the supplied sentence, pad thin evidence or invent explanations.',
+    'Conclusions: around half a page across all objectives, about 90 to 120 words in total. For each, start with one standalone answer of at most 16 words for the abstract, then explain its limits. Recommendation: link a local actor and action to a finding, stating how and when to implement and evaluate it in up to 28 words. Implication: feasible course-specific use and limitation in up to 22 words.',
     'No numbers, digits, citations, author names, headings or formatting: exact results and the cited statement are inserted separately. Never rank studies or scales, use majority language, infer reasons or causation, promise outcomes or generalise. Avoid higher, lower, more than, less than, greater than and causal terms even in caveats. Focus on what each measure captures.',
     JSON.stringify({title,course:project?.course?.trim()||'Health profession practice',evidence})
   ].join('\n');
@@ -146,7 +152,7 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   function check(value:unknown,field:string){
     if(typeof value!=='string')throw Error('Missing '+field);
     const checked=field==='Aim'?value.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):value;
-    if(value.trim().length<15||value.length>1300||/[\d%<>{}#*_\[\]]|https?:|et al\b|\b(?:guarantees?|proves?|will improve|will reduce|significantly)\b/i.test(checked)||extractResearchCitations(value).length)
+    if(value.trim().length<15||value.length>(field.startsWith('Discussion')?3000:1300)||/[\d%<>{}#*_\[\]]|https?:|et al\b|\b(?:guarantees?|proves?|will improve|will reduce|significantly)\b/i.test(checked)||extractResearchCitations(value).length)
       throw Error('Check the AI response for '+field+': missing or unsupported wording.');
     const issue=reasoningIssue(value,undefined,field.startsWith('Discussion'));
     if(issue)throw Error(field+': '+issue);
@@ -167,7 +173,7 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     return {heading:paragraph('Objective '+(i+1)+': '+objective),detail,
       keyResult:lead.measure+' '+resultSentence(lead),
       summary:abstractResult(lead),
-      discussion:paragraph(typeof source==='string'?source:source.sentence) + paragraph(check(item?.discussion,'Discussion '+(i+1))),
+      discussion:paragraph(typeof source==='string'?source:source.sentence) + check(item?.discussion,'Discussion '+(i+1)).split(/\n\s*\n/).map(paragraph).join(''),
       conclusions:check(item?.conclusion,'Conclusion '+(i+1)),
       recommendations:check(item?.recommendation,'Recommendation '+(i+1)),
       implicationsToNursingPractice:check(item?.implication,'Implication '+(i+1))};
@@ -184,7 +190,7 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     const description=simulation?'The analysis used '+(count?count+' ':'')+'simulated questionnaire records.':methods.trim();
     const abstract=paragraph(notice+check(data.aim,'Aim'))+
       paragraph(description+' Each of the '+results.length+' items was summarised using its own valid responses.')+
-      grouped.map(g=>paragraph(g.summary+' '+g.conclusions)).join('')+
+      grouped.map(g=>paragraph(g.summary+' '+g.conclusions.split(/(?<=[.!?])\s+/)[0])).join('')+
       paragraph(grouped.map(g=>g.recommendations).join(' ')+' '+grouped[0].implicationsToNursingPractice);
     const words=plain(abstract).split(/\s+/).length;
     if(words>300)throw Error('Abstract: '+words+' words. Shorten the aim, conclusions, recommendations or first implication to fit 300 words.');
@@ -193,11 +199,11 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   fill('chapter1','introduction',paragraph(notice+'This chapter describes the background, problem, objectives, research questions, justification, significance and scope of the study.'));
   fill('chapter2','introduction',paragraph('This chapter examines previous findings in relation to the study objectives and identifies gaps in the literature.'));
   fill('chapter3','introduction',paragraph(notice+'This chapter describes the design, setting, sampling, instruments, analysis and ethical considerations.'));
-  fill('chapter4','introduction',paragraph(notice+'This chapter presents the questionnaire results in the order of the study objectives.'));
+  fill('chapter4','introduction',paragraph(findingsIntroduction(c,simulation)));
   const counts=results.map(f=>f.valid);
   fill('chapter4','demographicCharacteristics',paragraph('Valid answers per item: '+Math.min(...counts)+' to '+Math.max(...counts)+'. Each item uses its own denominator. No demographic profile has been inferred from the response totals.'));
   fill('chapter4','objectiveFindings',grouped.map(g=>g.heading+g.detail).join(''));
-  fill('chapter5','introduction',paragraph(notice+'This chapter relates the findings to earlier research and presents conclusions, recommendations and implications for professional practice.'));
+  fill('chapter5','introduction',paragraph(notice+'This chapter discusses the findings in relation to earlier research, then presents recommendations, conclusions and implications for professional practice.'));
   fill('chapter5','discussionOfFindings',grouped.map(g=>g.heading+paragraph(g.keyResult)+g.discussion).join(''));
   for(const key of ['recommendations','conclusions','implicationsToNursingPractice'] as const)
     fill('chapter5',key,grouped.map(g=>paragraph(g[key])).join(''));
