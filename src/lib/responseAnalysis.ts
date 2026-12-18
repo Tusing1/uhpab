@@ -9,10 +9,24 @@ export type ResponseDataOrigin = NonNullable<Project['chapters']['responseDataOr
 // Legacy projects may have only a title or a generated disclosure. Never let a
 // renamed title or a conflicting project flag override the saved batch.
 export function isSimulatedResponseData(c:Chapters, title='') {
-  return c.responseDataOrigin==='simulated' || c._responseAnalysis?.origin==='simulated' ||
-    /\bsimulated[\s_-]+data\b/i.test(title) ||
-    [c.preliminaryPages?.abstract,c.chapter4?.introduction,c.chapter4?.objectiveFindings]
-      .some(text=>typeof text==='string' && /SIMULATED DATA ONLY|These are simulated data, not field findings/i.test(text));
+  if (c.responseDataOrigin==='simulated' || ['simulated','simulation'].includes(c._responseAnalysis?.origin) ||
+      /\bsimulated[\s_-]+data\b/i.test(title)) return true;
+  // Legacy copies and drafts written one measure at a time can carry their only
+  // disclosure in a Chapter Five paragraph, saved cover or table caption.
+  const disclosure = (value:unknown) => typeof value==='string' &&
+    /\bSIMULATED DATA ONLY\b|These are simulated data, not field findings|The analysis used simulated data, not field observations/i.test(
+      value.replace(/<\/?(?:p|br|div|li|h[1-6]|tr|td|th|section|blockquote|hr)\b[^>]*>/gi,' ').replace(/<[^>]*>/g,'').replace(/&nbsp;|&#160;|&#xa0;/gi,' ').replace(/\s+/g,' '));
+  return ['preliminaryPages','chapter1','chapter2','chapter3','chapter4','chapter5']
+    .some(section=>Object.values(c[section]||{}).some(disclosure)) ||
+    (Array.isArray(c._tableFigureRegister) && c._tableFigureRegister.some((row:any)=>disclosure(row?.title)));
+}
+
+// Keep the project restriction through later edits without changing the source
+// batch, the manuscript text or a student's own review marks.
+export function retainSimulation<T extends Chapters>(chapters:T, title:string, previous?:Chapters):T {
+  if (chapters.responseDataOrigin==='simulated') return chapters;
+  return previous?.responseDataOrigin==='simulated' || isSimulatedResponseData(chapters,title)
+    ? {...chapters,responseDataOrigin:'simulated'} : chapters;
 }
 export type Finding = {
   exclusions?:number[];

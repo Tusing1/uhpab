@@ -24,7 +24,42 @@ export function authDestination(from: unknown, search: string): string | undefin
   return value == null ? undefined : loginReturnPath(value);
 }
 
-export function authLink(page: '/login' | '/register', destination?: string) {
+export function authLink(page: '/login' | '/register' | '/forgot-password', destination?: string) {
   if (!destination) return page;
   return page + '?' + new URLSearchParams({ returnTo: loginReturnPath(destination) });
+}
+
+// Keep arbitrary query strings, project identifiers and titles out of emails.
+// Ordinary sign-in still uses the original local route, including deep links.
+const destinations = new Map([
+  ['/dashboard', 'your dashboard'],
+  ['/getting-started', 'the research guide'],
+  ['/projects', 'your research projects'],
+  ['/projects/new', 'your new project'],
+  ['/projects/new?type=proposal', 'your proposal'],
+  ['/projects/new?type=proposal&from=signup', 'your proposal'],
+  ['/projects/new?type=report', 'your report'],
+  ['/research-topic-generator', 'the topic builder'],
+  ['/research-topic-generator?from=signup&type=proposal', 'the topic builder'],
+  ['/document-analysis', 'the document checker'],
+  ['/guidelines', 'the UHPAB guidelines'],
+  ['/content-improvement', 'your writing tools'],
+  ['/humanizer', 'your wording review'],
+  ['/plagiarism-checker', 'your source review'],
+  ['/defence-slides', 'your defence slides'],
+  ['/chapter-work', 'your chapter'],
+  ['/marking-guide', 'the marking guide'],
+  ['/premium', 'the Premium plan'],
+  ['/premium?billing=annual', 'the annual Premium plan'],
+  ['/premium?billing=monthly', 'the monthly Premium plan'],
+  ['/settings', 'your settings'],
+  ['/feedback', 'feedback and support'],
+]);
+
+export function describeDestination(path: string) {
+  return destinations.get(path) ?? 'your research workspace';
+}
+
+export function emailDestination(path?: string) {
+  return path && destinations.has(path) ? path : fallback;
 }

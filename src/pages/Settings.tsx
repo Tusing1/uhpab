@@ -53,7 +53,7 @@ import {
   getPreferredProjectType,
   getPrivacyModePreference,
   getReduceMotionPreference,
-  getSidebarDefaultPreference,
+  useSidebarPreference,
   setFontSizePreference,
   setPreferredProjectType as savePreferredProjectType,
   setPrivacyModePreference,
@@ -124,8 +124,7 @@ const Settings = () => {
   const [fontSize, setFontSize] = useState<FontSize>(() => getFontSizePreference());
   const [preferredProjectType, setPreferredProjectTypeState] =
     useState<PreferredProjectType>(() => getPreferredProjectType());
-  const [sidebarDefault, setSidebarDefaultState] =
-    useState<SidebarDefault>(() => getSidebarDefaultPreference());
+  const sidebarDefault = useSidebarPreference();
   const [privacyMode, setPrivacyModeState] = useState(() => getPrivacyModePreference());
   const [reduceMotion, setReduceMotionState] = useState(() => getReduceMotionPreference());
   const [storageSummary, setStorageSummary] = useState<WorkspaceStorageSummary | null>(null);
@@ -191,7 +190,6 @@ const Settings = () => {
 
   const handleSidebarDefaultChange = (value: string) => {
     const nextValue = value as SidebarDefault;
-    setSidebarDefaultState(nextValue);
     setPreferenceNotice(setSidebarDefaultPreference(nextValue));
   };
 
@@ -283,7 +281,7 @@ const Settings = () => {
                     {privacyMode ? "Private workspace" : user?.name || "Research user"}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
-                    {privacyMode ? "Identity hidden on this screen" : user?.email || "No email shown"}
+                    {privacyMode ? "Account details hidden" : user?.email || "No email shown"}
                   </p>
                 </div>
               </div>
@@ -327,23 +325,33 @@ const Settings = () => {
           description="These details are used when the app prepares title pages, declarations, approvals, and school forms."
         >
           <div className="grid gap-4 md:grid-cols-2">
-            <WorkspaceInputField id="name" label="Name" value={user?.name || ""} readOnly />
-            <WorkspaceInputField id="email" label="Email" type="email" value={user?.email || ""} readOnly />
-            <WorkspaceInputField id="htin" label="HTIN number" value={htin} readOnly placeholder="Added during registration" />
-            <WorkspaceInputField id="className" label="Class / course" value={user?.className || ""} readOnly placeholder="Added during registration" />
-            <div className="grid gap-2 md:col-span-2">
-              <WorkspaceInputField
-                id="schoolName"
-                label="School"
-                value={schoolName}
-                readOnly
-                placeholder="Choose a school during registration"
-              />
-            </div>
-            {schoolLocation && (
-              <div className="grid gap-2 md:col-span-2">
-                <WorkspaceInputField id="schoolLocation" label="School location" value={schoolLocation} readOnly />
+            {privacyMode ? (
+              <div className="rounded-lg border bg-muted/30 p-4 text-sm md:col-span-2">
+                <p className="font-medium">Privacy screen is on</p>
+                <p className="mt-1 text-muted-foreground">Your name, email, HTIN, course and school are hidden here. Documents and exports still include their original details.</p>
+                <a href="#privacyMode" className="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Go to privacy settings</a>
               </div>
+            ) : (
+              <>
+                <WorkspaceInputField id="name" label="Name" value={user?.name || ""} readOnly />
+                <WorkspaceInputField id="email" label="Email" type="email" value={user?.email || ""} readOnly />
+                <WorkspaceInputField id="htin" label="HTIN number" value={htin} readOnly placeholder="Added during registration" />
+                <WorkspaceInputField id="className" label="Class / course" value={user?.className || ""} readOnly placeholder="Added during registration" />
+                <div className="grid gap-2 md:col-span-2">
+                  <WorkspaceInputField
+                    id="schoolName"
+                    label="School"
+                    value={schoolName}
+                    readOnly
+                    placeholder="Choose a school during registration"
+                  />
+                </div>
+                {schoolLocation && (
+                  <div className="grid gap-2 md:col-span-2">
+                    <WorkspaceInputField id="schoolLocation" label="School location" value={schoolLocation} readOnly />
+                  </div>
+                )}
+              </>
             )}
             <div className="flex flex-col items-start gap-4 border-t pt-5 md:col-span-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -357,7 +365,7 @@ const Settings = () => {
               </div>
               {!hasPremiumAccess && !user?.role?.startsWith('school-') && (
                 <Button asChild>
-                  <Link to="/premium">View premium plans</Link>
+                  <Link to="/premium">View plan details</Link>
                 </Button>
               )}
             </div>
@@ -368,7 +376,7 @@ const Settings = () => {
           id="display"
           icon={<Accessibility className="h-5 w-5" />}
           title="Display and accessibility"
-          description="Choose how the app looks and feels on this computer or tablet."
+          description="Choose how the app looks and feels on this device."
         >
           <div className="space-y-5">
             <PreferenceRow controlId="theme" label="Screen theme" description="Use a light screen, dark screen, or follow the device setting.">
@@ -406,7 +414,7 @@ const Settings = () => {
                 />
               </div>
             </PreferenceRow>
-            <PreferenceRow controlId="privacyMode" label="Privacy screen" description="Hide your name and email in the sidebar when presenting or sharing a device.">
+            <PreferenceRow controlId="privacyMode" label="Privacy screen" description="Hide your account details in Settings and your identity in the sidebar. Your documents and exports keep their original details.">
               <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
                 <span className="flex items-center gap-2 text-sm font-medium">
                   <EyeOff className="h-4 w-4 text-muted-foreground" />
@@ -431,7 +439,12 @@ const Settings = () => {
             ? "Manage your Google AI Studio keys for Advanced Researcher."
             : "You can use your own Google AI Studio key with Advanced Researcher."}
         >
-          <ResearchKeySettings userId={userId} onStatus={setHasSavedGeminiApiKey}/>
+          <details className="rounded-lg border">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-primary">Manage optional research keys</summary>
+            <div className="border-t p-4">
+              <ResearchKeySettings userId={userId} onStatus={setHasSavedGeminiApiKey}/>
+            </div>
+          </details>
         </SettingsSection>
 
         <SettingsSection

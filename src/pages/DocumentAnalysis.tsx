@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { documentDeletionEnabled, documentDeletionNotice } from '@/lib/researchRetention';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { documentDeletionEnabled } from '@/lib/researchRetention';
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { readPrivateResearchFile, usesPrivateCloud, isPrivateResearchEnabled } from "@/lib/privateResearchStorage";
-import { getBrowserGeminiApiKey } from "@/lib/aiKeys";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { readPrivateResearchFile } from "@/lib/privateResearchStorage";
 import { getDocumentMarkingGuide, markingGuideAdaptation } from "@/data/markingGuide";
 import { Progress } from "@/components/ui/progress";
 import { OperationProgress } from "@/components/ui/operation-progress";
@@ -18,12 +17,11 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import { ProjectWorkspaceNav } from "@/components/projects/ProjectWorkspaceNav";
 import { runtimeConfig, isSupabaseConfigured } from '@/lib/runtimeConfig';
 import { projectReviewRouteId } from "@/lib/projectWorkspaceNavigation";
-import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/WorkspacePage";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import {
   DocumentUploadField,
   SavedWorkCard,
   WorkspaceActionDock,
-  WorkspaceCountBadge,
   WorkspaceEmptyState,
   WorkspaceSectionHeader,
   WorkspaceStatusNote,
@@ -36,7 +34,7 @@ import { useProjects } from "@/contexts/ProjectContext";
 import { isMatchingProposalSource, projectReviewText } from "@/lib/projectReviewText";
 import { captureProjectSection, sectionContainsQuotedEvidence, type ProjectReviewSource } from '@/lib/projectCorrection';
 import { writingSections } from '@/lib/projectWritingFlow';
-import { DocumentChecklist, reviewPassage } from '@/components/DocumentChecklist';
+import { DocumentChecklist, reviewPassage, savedCheckTitle } from '@/components/DocumentChecklist';
 import { markingAllocation, gradingExportAllowed } from '@/lib/markingPresentation';
 import { extractDocumentText } from "@/lib/documentTextExtraction";
 import {
@@ -55,14 +53,13 @@ import {
   getToolHandoffLabel,
   getToolHandoffRoute,
   isReviewToolHandoff,
-  loadToolHandoff,
   saveToolHandoff,
   type ReviewToolHandoff,
 } from "@/lib/toolHandoff";
 import { toast } from "sonner";
 import {
   ArrowRight,
-  BookOpenCheck,
+  ClipboardPaste,
   ClipboardCheck,
   Info,
   ListChecks,
@@ -102,8 +99,6 @@ const analysisSteps = [
   "Save result",
 ];
 
-const hasReusedResult = (notes: string[]) => notes.some((note) => note.toLowerCase().includes("same file"));
-
 type MarkingCriterion = NonNullable<AnalysisResult["rubricScore"]>["sections"][number]["criteria"][number];
 
 const getRouteAnalysisRecordId = (state: unknown) => {
@@ -137,12 +132,11 @@ const DocumentAnalysisLegacy = () => {
   const { user } = useAuth();
   const { projects, isLoading: projectsLoading, readSavedProject, loadError: projectsLoadError } = useProjects();
   const userId = user?.id || 'guest';
-  // The release candidate exposes offline structure checks, not the private academic service.
-  const localStructureOnly = true;
-  const privateMarkingDisabled = false;
   const navigate = useNavigate();
   const location = useLocation();
   const [file, setFile] = useState<File | null>(null);
+  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [fileText, setFileText] = useState('');
   const [manualText, setManualText] = useState("");
   const [manualFileName, setManualFileName] = useState("pasted-marking-guide-text.txt");
   const [handoff, setHandoff] = useState<ReviewToolHandoff | null>(null);
@@ -158,15 +152,14 @@ const DocumentAnalysisLegacy = () => {
   const [activeRecord, setActiveRecord] = useState<StoredAnalysisRecord | null>(null);
   const [preparingSlides, setPreparingSlides] = useState(false);
   const [recentRecords, setRecentRecords] = useState<StoredAnalysisRecord[]>([]);
-  const [cacheNotes, setCacheNotes] = useState<string[]>([]);
+  const [resultReused, setResultReused] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisStage, setAnalysisStage] = useState("Preparing document");
   const [analysisError, setAnalysisError] = useState("");
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const uploadSequence = useRef(0);
-  const busy = isReadingFile || analysisStatus === 'analyzing';
-  const [processingConfirmed, setProcessingConfirmed] = useState(false);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [keepDocument, setKeepDocument] = useState(false);
   const [retentionBusy, setRetentionBusy] = useState(false);
   const [projectReviewNotice, setProjectReviewNotice] = useState("");
@@ -182,6 +175,15 @@ const DocumentAnalysisLegacy = () => {
     return () => { sequence.current++; };
   }, [user?.id, location.key]);
 
+  useEffect(() => {
+    if (!result || analysisStatus !== 'complete') return;
+    const frame = requestAnimationFrame(() => {
+      resultsHeading.current?.focus({ preventScroll: true });
+      resultsHeading.current?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [analysisStatus, result]);
+
   const sectionOptions = documentType === "report" ? reportSections : proposalSections;
   const currentGuide = useMemo(() => getDocumentMarkingGuide(documentType), [documentType]);
   const currentGuideTotal = currentGuide.reduce((total, section) => total + section.marks, 0);
@@ -194,13 +196,29 @@ const DocumentAnalysisLegacy = () => {
   const structural = result?.rubricScore?.assessmentMode === 'structural';
   const allocation = result?.rubricScore ? markingAllocation(result.rubricScore) : null;
   const incomplete = structural || Boolean(result?.rubricScore?.provisional || allocation?.pending);
-  const resultReused = hasReusedResult(cacheNotes);
   const routeAnalysisRecordId = useMemo(() => getRouteAnalysisRecordId(location.state), [location.state]);
-  const routeProjectReviewId = projectReviewRouteId(location.search, location.state);
-  const reviewProject = projects.find(project => project.id === routeProjectReviewId && project.userId === user?.id);
+  const routeProjectReviewId = routeAnalysisRecordId ? null : projectReviewRouteId(location.search, location.state);
+  const busy = isReadingFile || analysisStatus === 'analyzing' || preparingSlides
+    || Boolean(routeProjectReviewId && projectsLoading && !processedProjectReview.current);
+  const isPaste = inputMode === 'paste';
+  const activeProjectSource = isPaste ? projectSource : undefined;
+  const reviewProject = projects.find(project => project.id === activeProjectSource?.projectId && project.userId === user?.id);
   const handoffSourceLabel = handoff ? getToolHandoffLabel(handoff.sourceTool) : null;
   const hasManualText = manualText.trim().length > 0;
   const earlierEngineResult = Boolean(activeRecord && (activeRecord.engineVersion ?? 0) < ANALYSIS_ENGINE_VERSION);
+
+  const resetCheck = () => {
+    uploadSequence.current++;
+    setUploadError('');
+    setAnalysisError('');
+    setResult(null);
+    setActiveRecord(null);
+    setResultReused(false);
+    setAnalysisStatus('idle');
+    setAnalysisProgress(0);
+    setAnalysisStage('Preparing document');
+    setKeepDocument(false);
+  };
 
   const exportMarkingGuideReport = () => {
     if (!result) return;
@@ -208,7 +226,7 @@ const DocumentAnalysisLegacy = () => {
       result,
       documentType,
       component,
-      activeRecord?.fileName || file?.name || "document",
+      activeRecord?.fileName || (isPaste ? manualFileName : file?.name) || "document",
       user?.name || user?.email,
       earlierEngineResult,
       { reviewId: activeRecord?.id, savedAt: activeRecord?.createdAt, projectRevision: activeRecord?.projectSource?.updatedAt }
@@ -220,6 +238,7 @@ const DocumentAnalysisLegacy = () => {
     criterion: MarkingCriterion,
     sourceRecord?: StoredAnalysisRecord | null
   ) => {
+    const request = uploadSequence.current;
     const baseRecord = sourceRecord ?? activeRecord;
     const passage = reviewPassage(criterion, baseRecord?.result.rubricScore?.assessmentMode === 'structural');
     if (!passage) {
@@ -230,6 +249,7 @@ const DocumentAnalysisLegacy = () => {
     if (savedSource) {
       try {
         const project = await readSavedProject(savedSource.projectId);
+        if (request !== uploadSequence.current) return;
         if (!project || project.userId !== savedSource.ownerId || project.updatedAt !== savedSource.updatedAt) throw new Error('This review describes an earlier saved version. Open the manuscript and review the latest section instead.');
         const guideSection = baseRecord.result.rubricScore?.sections.find(section => section.title === sectionTitle)?.id;
         const section = ({ preliminary: 'preliminaryPages', introduction: 'chapter1', literature: 'chapter2', methodology: 'chapter3', results: 'chapter4', discussion: 'chapter5', references: 'references', appendices: 'appendices' } as Record<string, string>)[guideSection || ''];
@@ -240,6 +260,7 @@ const DocumentAnalysisLegacy = () => {
             if (sectionContainsQuotedEvidence(candidate.text, passage)) candidates.push(candidate);
           } catch { /* Rich sections must be edited without flattening them. */ }
         }
+        if (request !== uploadSequence.current) return;
         if (candidates.length !== 1) throw new Error('This excerpt cannot be linked to one plain-text saved section. Open it in the manuscript to preserve its structure.');
         const captured = candidates[0];
         const payload: ReviewToolHandoff = { sourceTool: 'document-analysis', ownerId: userId, projectSection: captured.source, selectedText: captured.text, section: `${section} / ${captured.source.component}`, fileName: project.title, documentType: project.type, issueLabel: criterion.label };
@@ -249,7 +270,7 @@ const DocumentAnalysisLegacy = () => {
     const handoffPayload: ReviewToolHandoff = {
       ownerId: userId,
       sourceTool: "document-analysis",
-      fileName: baseRecord?.fileName || file?.name,
+      fileName: baseRecord?.fileName || (isPaste ? manualFileName : file?.name),
       documentType: baseRecord?.documentType || documentType,
       section: sectionTitle,
       selectedText: passage,
@@ -264,26 +285,51 @@ const DocumentAnalysisLegacy = () => {
     sendCriterionToImprovement(sectionTitle, criterion);
   };
 
-  const restoreStoredAnalysisRecord = async (record: StoredAnalysisRecord) => {
-    if (busy) return;
+  // One restore path for dashboard links, the review archive and in-page Resume.
+  // Commit a complete input/result pair only after the requested copy is ready.
+  const restoreStoredAnalysisRecord = useCallback(async (id: string) => {
+    const request = ++uploadSequence.current;
+    setIsReadingFile(true);
+    setUploadError('');
     try {
-    const blob = await readPrivateResearchFile(record);
-    const restoredFile = new File([blob], record.fileName, {
-      type: record.fileType,
-      lastModified: record.fileLastModified,
-    });
-
-    setFile(restoredFile);
-    setDocumentType(record.documentType);
-    setComponent(record.component);
-    setResult(record.result);
-    setActiveRecord(record);
-    setKeepDocument(Boolean(record.keepDocument));
-    setCacheNotes(record.cacheNotes?.length ? record.cacheNotes : ["Saved marking-guide result restored."]);
-    setAnalysisStatus("complete");
-    toast.success("Saved marking-guide report opened");
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to open this document.'); }
-  };
+      const record = await getAnalysisRecord(id, userId);
+      if (request !== uploadSequence.current) return;
+      if (!record || record.userId !== userId || (record.projectSource && record.projectSource.ownerId !== userId)) {
+        throw new Error('This saved check is unavailable for your account in this browser.');
+      }
+      const blob = await readPrivateResearchFile(record);
+      if (request !== uploadSequence.current) return;
+      const asText = record.fileType.startsWith('text/plain') &&
+        (record.fileName === 'pasted-marking-guide-text.txt' || Boolean(record.projectSource));
+      const text = asText ? await blob.text() : '';
+      if (request !== uploadSequence.current) return;
+      setInputMode(asText ? 'paste' : 'upload');
+      setFile(asText ? null : new File([blob], record.fileName, {
+        type: record.fileType, lastModified: record.fileLastModified,
+      }));
+      setFileText('');
+      setManualText(text);
+      setManualFileName(asText ? textFileNameFrom(record.fileName) : textFileNameFrom());
+      setHandoff(null);
+      setProjectSource(asText ? record.projectSource : undefined);
+      setProjectReviewNotice(asText && record.projectSource ? 'Saved project snapshot. Open the project to check its latest version.' : '');
+      setDocumentType(record.documentType);
+      setComponent(record.component);
+      setResult(record.result);
+      setActiveRecord(record);
+      setKeepDocument(Boolean(record.keepDocument));
+      setResultReused(true);
+      setAnalysisError('');
+      setAnalysisStatus('complete');
+    } catch (error) {
+      if (request !== uploadSequence.current) return;
+      const message = error instanceof Error ? error.message : 'This saved check could not be opened.';
+      setUploadError(message);
+      toast.error(message);
+    } finally {
+      if (request === uploadSequence.current) setIsReadingFile(false);
+    }
+  }, [userId]);
 
   const updateRetention = async (record: StoredAnalysisRecord) => {
     setRetentionBusy(true);
@@ -336,54 +382,29 @@ const DocumentAnalysisLegacy = () => {
   };
 
   useEffect(() => {
-    const userId = user?.id || "guest";
+    let cancelled = false;
     listAnalysisRecords(userId)
-      .then(setRecentRecords)
+      .then(records => {
+        if (!cancelled) setRecentRecords(current =>
+          [...current, ...records.filter(record => !current.some(item => item.id === record.id))].slice(0, 6));
+      })
       .catch((error) => console.error("Failed to load stored document checks:", error));
-  }, [user?.id]);
+    return () => { cancelled = true; };
+  }, [userId]);
 
   useEffect(() => {
-    if (!routeAnalysisRecordId) return;
-
-    let cancelled = false;
-    const userId = user?.id || "guest";
-
-    getAnalysisRecord(routeAnalysisRecordId, userId)
-      .then(async (record) => {
-        if (cancelled || !record || record.userId !== userId) return;
-        const blob = await readPrivateResearchFile(record);
-        if (cancelled) return;
-        const restoredFile = new File([blob], record.fileName, {
-          type: record.fileType,
-          lastModified: record.fileLastModified,
-        });
-
-        setFile(restoredFile);
-        setDocumentType(record.documentType);
-        setComponent(record.component);
-        setResult(record.result);
-        setActiveRecord(record);
-        setKeepDocument(Boolean(record.keepDocument));
-        setCacheNotes(record.cacheNotes?.length ? record.cacheNotes : ["Saved marking-guide result restored from dashboard."]);
-        setAnalysisStatus("complete");
-      })
-      .catch((error) => console.error("Failed to restore saved marking-guide result:", error));
-
-    return () => {
-      cancelled = true;
-    };
-  }, [routeAnalysisRecordId, user?.id]);
+    if (routeAnalysisRecordId) void restoreStoredAnalysisRecord(routeAnalysisRecordId);
+  }, [routeAnalysisRecordId, restoreStoredAnalysisRecord]);
 
   useEffect(() => {
     if (routeAnalysisRecordId) return;
     if (routeProjectReviewId) return;
 
-    const routeState = isReviewToolHandoff(location.state) && location.state.ownerId === userId ? location.state : null;
-    const incoming = routeState ?? loadToolHandoff(userId);
+    // A normal visit must not paste the last passage shared between other tools.
+    const incoming = isReviewToolHandoff(location.state) && location.state.ownerId === userId ? location.state : null;
     if (!incoming?.selectedText?.trim()) return;
-
-    if (routeState) saveToolHandoff(routeState, userId);
-
+    saveToolHandoff(incoming, userId);
+    setInputMode('paste');
     setHandoff(incoming);
     setFile(null);
     setManualText(incoming.selectedText);
@@ -391,10 +412,11 @@ const DocumentAnalysisLegacy = () => {
     if (incoming.documentType === "proposal" || incoming.documentType === "report") {
       setDocumentType(incoming.documentType);
     }
-    setComponent(inferSectionFromHandoff(incoming));
+    const part = inferSectionFromHandoff(incoming);
+    setComponent(incoming.documentType === 'proposal' && !proposalSections.some(option => option.value === part) ? 'full' : part);
     setResult(null);
     setActiveRecord(null);
-    setCacheNotes([]);
+    setResultReused(false);
     setAnalysisStatus("idle");
     setAnalysisProgress(0);
     setAnalysisStage("Preparing document");
@@ -407,15 +429,17 @@ const DocumentAnalysisLegacy = () => {
     const project = projects.find(item => item.id === routeProjectReviewId && item.userId === user.id);
     processedProjectReview.current = requestKey;
     if (!project) {
-      setFile(null); setHandoff(null); setManualText(''); setResult(null); setActiveRecord(null); setProcessingConfirmed(false);
+      setInputMode('paste');
+      setFile(null); setHandoff(null); setManualText(''); setResult(null); setActiveRecord(null); setProjectSource(undefined);
       setProjectReviewNotice('This saved project could not be found for your account. Open My research work and try again.');
       return;
     }
+    setInputMode('paste');
     setFile(null); setHandoff(null); setManualText(projectReviewText(project));
     setProjectSource({ ownerId: user.id, projectId: project.id, updatedAt: project.updatedAt });
     setManualFileName(textFileNameFrom(project.title)); setDocumentType(project.type); setComponent('full');
-    setResult(null); setActiveRecord(null); setCacheNotes([]); setAnalysisStatus('idle'); setProcessingConfirmed(false);
-    setProjectReviewNotice('Loaded from your saved project. Changes here do not change the project. Unsaved edits, unsaved prefilled pages, images, layout and page numbers are not included. Check the exported document separately for formatting.');
+    setResult(null); setActiveRecord(null); setResultReused(false); setAnalysisStatus('idle');
+    setProjectReviewNotice('Saved project text only. Edits here leave your manuscript unchanged. Check images and formatting in the export.');
   }, [projects, projectsLoading, routeProjectReviewId, user?.id]);
 
   const returnToSourceTool = () => {
@@ -426,7 +450,7 @@ const DocumentAnalysisLegacy = () => {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
     const candidate = input.files?.[0];
-    if (!candidate || busy || privateMarkingDisabled) return;
+    if (!candidate || busy) return;
     const request = ++uploadSequence.current;
     setIsReadingFile(true);
     setUploadError("");
@@ -434,20 +458,15 @@ const DocumentAnalysisLegacy = () => {
       const extracted = await extractDocumentText(candidate);
       if (request !== uploadSequence.current) return;
       setFile(candidate);
-      setProjectSource(undefined);
-      setManualText(extracted.text);
-      setManualFileName(textFileNameFrom(candidate.name));
-      setProjectReviewNotice("");
-      setHandoff(null);
-      setProcessingConfirmed(false);
+      setFileText(extracted.text);
       setResult(null);
       setActiveRecord(null);
-      setCacheNotes([]);
+      setResultReused(false);
       setAnalysisStatus("idle");
       setAnalysisError("");
       setAnalysisProgress(0);
       setAnalysisStage("Preparing document");
-      toast.success(`Opened ${candidate.name}`, { description: `${extracted.wordCount.toLocaleString()} readable words. Nothing has been sent for marking.` });
+      toast.success(`Opened ${candidate.name}`, { description: `${extracted.wordCount.toLocaleString()} readable words.` });
     } catch (error) {
       if (request !== uploadSequence.current) return;
       const message = error instanceof Error ? error.message : 'The document could not be opened.';
@@ -460,19 +479,13 @@ const DocumentAnalysisLegacy = () => {
   };
 
   const handleManualTextChange = (value: string) => {
-    if (busy || privateMarkingDisabled) return;
+    if (busy) return;
+    resetCheck();
     setManualText(value);
+    if (projectSource || handoff) setManualFileName(textFileNameFrom());
     setProjectSource(undefined);
-    setUploadError("");
-    setProcessingConfirmed(false);
-    if (file) setFile(null);
-    setResult(null);
-    setActiveRecord(null);
-    setCacheNotes([]);
-    setAnalysisStatus("idle");
-    setAnalysisError("");
-    setAnalysisProgress(0);
-    setAnalysisStage("Preparing document");
+    setProjectReviewNotice('');
+    setHandoff(null);
   };
 
   const buildManualTextFile = () =>
@@ -483,26 +496,29 @@ const DocumentAnalysisLegacy = () => {
 
   const handleAnalyze = async () => {
     if (busy) return;
-    const request = uploadSequence.current;
+    const request = ++uploadSequence.current;
     setAnalysisError("");
-    const sourceFile = file ?? (hasManualText ? buildManualTextFile() : null);
+    setUploadError("");
+    const sourceFile = isPaste ? (hasManualText ? buildManualTextFile() : null) : file;
     if (!sourceFile) return;
     const userId = user?.id || "guest";
     setAnalysisStatus("analyzing");
     setResult(null);
     setActiveRecord(null);
-    setCacheNotes([]);
+    setResultReused(false);
     setAnalysisProgress(8);
     setAnalysisStage("Reading the selected file and document details");
 
     try {
-      if (projectSource) {
-        const saved = await readSavedProject(projectSource.projectId);
-        if (!saved || saved.updatedAt !== projectSource.updatedAt || projectReviewText(saved) !== manualText) throw new Error('The saved manuscript changed. Reopen its review to check the latest text.');
+      if (activeProjectSource) {
+        const saved = await readSavedProject(activeProjectSource.projectId);
+        if (request !== uploadSequence.current) return;
+        if (!saved || saved.userId !== userId || saved.updatedAt !== activeProjectSource.updatedAt || projectReviewText(saved).trim() !== manualText.trim()) throw new Error('The saved manuscript changed. Reopen its review to check the latest text.');
       }
       setAnalysisProgress(18);
       setAnalysisStage("Creating a secure fingerprint for duplicate checks");
       const fingerprint = await createDocumentFingerprint(sourceFile);
+      if (request !== uploadSequence.current) return;
       setAnalysisProgress(36);
       setAnalysisStage("Checking for this exact saved structure review");
       const reusable = await findReusableAnalysis({
@@ -511,28 +527,23 @@ const DocumentAnalysisLegacy = () => {
         component,
         fileName: sourceFile.name,
         fingerprint,
-        assessmentMode: 'structural', projectSource,
+        assessmentMode: 'structural', projectSource: activeProjectSource,
       });
+      if (request !== uploadSequence.current) return;
 
       if (reusable.record?.result.rubricScore?.rubricVersion === STRUCTURAL_ENGINE_VERSION) {
         setAnalysisProgress(76);
         setAnalysisStage("Opening the original saved result");
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        if (request !== uploadSequence.current) return;
-        const notes = reusable.notes;
         const record = reusable.record;
 
         setResult(record.result);
         setActiveRecord(record);
-        setCacheNotes(notes);
+        setResultReused(true);
         setRecentRecords(current => [record, ...current.filter(item => item.id !== record.id)].slice(0, 6));
         setAnalysisProgress(100);
         setAnalysisStage("Marking-guide result ready");
         setAnalysisStatus("complete");
-        const rubric = record.result.rubricScore;
-        toast.success("Saved marking-guide result restored", {
-          description: 'The original saved result is unchanged. No academic marking was run.',
-        });
+        toast.success("Saved checklist reopened");
         return;
       }
 
@@ -541,7 +552,11 @@ const DocumentAnalysisLegacy = () => {
       const analysis = await analyzeDocument(sourceFile, documentType, component, {
         mode: 'structural', externalProcessingConfirmed: false,
         identities: [user?.name || '', user?.email || ''],
-        onProgress: (done, total, section) => { setAnalysisProgress(54 + Math.round(done / total * 30)); setAnalysisStage(`Examining ${section}: ${done}/${total} criteria`); },
+        onProgress: (done, total, section) => {
+          if (request !== uploadSequence.current) return;
+          setAnalysisProgress(54 + Math.round(done / total * 30));
+          setAnalysisStage(`Examining ${section}: ${done}/${total} criteria`);
+        },
       });
       if (request !== uploadSequence.current) return;
       setAnalysisProgress(88);
@@ -555,22 +570,18 @@ const DocumentAnalysisLegacy = () => {
         keepDocument,
         fingerprint,
         result: analysis,
-        projectSource,
+        projectSource: activeProjectSource,
         cacheNotes: reusable.notes,
       });
       if (request !== uploadSequence.current) return;
 
       setResult(analysis);
       setActiveRecord(record);
-      setCacheNotes(record.cacheNotes);
       setRecentRecords(current => [record, ...current.filter(item => item.id !== record.id)].slice(0, 6));
       setAnalysisProgress(100);
       setAnalysisStage("Marking-guide result ready");
       setAnalysisStatus("complete");
-      const rubric = analysis.rubricScore;
-      toast.success("Marking-guide check complete", {
-        description: 'Your chapter checklist is ready.',
-      });
+      toast.success('Your chapter checklist is ready.');
     } catch (error) {
       if (request !== uploadSequence.current) return;
       console.error("Document analysis failed:", error);
@@ -585,241 +596,152 @@ const DocumentAnalysisLegacy = () => {
   return (
     <DashboardLayout>
       <WorkspacePage dockPadding={result ? "standard" : "none"}>
-        {reviewProject && !file && documentType === reviewProject.type && manualText === projectReviewText(reviewProject) && <ProjectWorkspaceNav project={reviewProject} active="review" showTitle className="mb-6" busy={busy}/>}
-        <WorkspacePageHeader
-          eyebrow="Document analysis"
-          tone="info"
-          icon={<ClipboardCheck size={14} />}
-          title="Check your document structure"
-          description="Compare your draft with the marking guide, chapter by chapter."
-          actions={
-            <>
-              <Button asChild className="gap-2">
-                <Link to="/marking-guide">
-                  Open marking guide
-                  <ArrowRight size={16} />
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="gap-2 bg-card">
-                <Link to="/guidelines">
-                  UHPAB structure
-                  <BookOpenCheck size={16} />
-                </Link>
-              </Button>
-            </>
-          }
-          aside={
-            <>
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning-muted text-warning shadow-sm">
-                  <ClipboardCheck size={22} />
-                </div>
-                <div>
-                  <h2 className="font-semibold">Marking guide focus</h2>
-                  <p className="text-sm text-muted-foreground">The adapted {documentType} practice guide totals {currentGuideTotal} marks.</p>
-                </div>
+        {reviewProject && documentType === reviewProject.type && manualText === projectReviewText(reviewProject) && (
+          <ProjectWorkspaceNav project={reviewProject} active="review" showTitle className="mb-4" busy={busy} />
+        )}
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-6 border-b sm:pb-3">
+          <div>
+            <h1 className="text-2xl font-semibold leading-8 sm:text-3xl">Check document structure</h1>
+            <p className="mt-1 text-sm leading-5 text-muted-foreground">Find gaps in your proposal or report. This check gives no grade.</p>
+          </div>
+          <details className="w-full max-w-xl text-sm sm:mt-1">
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold text-primary">How the check works</summary>
+            <div className="space-y-2 pb-3 leading-5 text-muted-foreground">
+              <p>Keep chapter headings in a full document. For a short passage, select its section below. Check scans, tables and formatting in the original.</p>
+              <p>The adapted {documentType} guide totals {currentGuideTotal} marks, including {methodologyMarks} for methodology. {documentType === 'report'
+                ? 'Discussion, conclusions, recommendations and practice implications carry 19 marks.'
+                : 'Include a work plan and budget. Results and discussion belong in the report.'}</p>
+              <p>{markingGuideAdaptation}</p>
+              <div className="flex flex-wrap gap-x-5 font-medium text-primary">
+                <Link to="/marking-guide" className="inline-flex min-h-11 items-center underline underline-offset-4">Marking guide</Link>
+                <Link to="/guidelines" className="inline-flex min-h-11 items-center underline underline-offset-4">UHPAB guidelines</Link>
               </div>
-              <div className="mt-4 grid gap-2 text-sm text-foreground/80">
-                <div className="rounded-lg border bg-muted/45 p-3">Methodology carries {methodologyMarks} marks.</div>
-                {documentType === 'report' ? <div className="rounded-lg border bg-muted/45 p-3">Discussion, conclusion, recommendations, and practice implications carry 19 marks.</div> : <div className="rounded-lg border bg-muted/45 p-3">The proposal guide excludes report results and discussion, and includes a work plan and budget.</div>}
-              </div>
-            </>
-          }
-        />
-
-        {projectReviewNotice && <Alert className="mt-6"><AlertTitle>Saved project text</AlertTitle><AlertDescription>{projectReviewNotice}</AlertDescription></Alert>}
-        <Alert className="mt-6"><AlertTitle>Local structure check</AlertTitle><AlertDescription>{!result && 'This checks readable text, not academic quality, and gives no grade. '}Files and results stay in this browser; nothing is sent to an AI provider. Deletion is disabled.</AlertDescription></Alert>
-        {projectsLoadError && routeProjectReviewId && <Alert className="mt-4"><AlertTitle>Saved project unavailable</AlertTitle><AlertDescription>{projectsLoadError}</AlertDescription></Alert>}
-        <section className="mt-6 grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <Card className="study-card animate-fade-up min-w-0 rounded-lg p-3 [overflow-wrap:anywhere] sm:p-5 [animation-delay:120ms]">
-            <WorkspaceSectionHeader
-              title="1. Add the document"
-              description="Upload a file, or paste text sent from another review tool."
-              icon={<Upload size={18} />}
-            />
-
-            <DocumentUploadField
-              id="file-upload"
-              label="Research document"
-              prompt="Choose your document"
-              description="Select the proposal or report you want to check against the marking guide."
-              accept=".pdf,.docx,.txt"
-              fileName={file?.name}
-              errorId={uploadError ? 'marking-file-error' : undefined}
-              disabled={privateMarkingDisabled || busy}
-              onChange={handleFileChange}
-            />
-
-            {isReadingFile && <WorkspaceStatusNote className="mt-3" tone="info" icon={<Loader2 className="h-4 w-4 animate-spin" />} title="Reading document" description="Your current text and result stay in place until the file is ready. Nothing is sent for marking yet." />}
-            {uploadError && <WorkspaceStatusNote id="marking-file-error" className="mt-3" tone="danger" title="Document not opened" description={<>{uploadError} Your current document, text and result have been kept.</>} />}
-
-            <div className="mt-5 space-y-3">
-              <div className="flex items-center justify-end gap-3">
-                {hasManualText && (
-                  <Badge variant="outline" className="bg-muted/60">
-                    {manualText.trim().split(/\s+/).filter(Boolean).length} words
-                  </Badge>
-                )}
-              </div>
-              <WorkspaceTextField
-                id="marking-text"
-                label="Or paste document text"
-                value={manualText}
-                onChange={(event) => handleManualTextChange(event.target.value)}
-                placeholder="Paste a proposal section, full report text, or text sent from Human Review, Originality Check, or Improve Writing..."
-                disabled={privateMarkingDisabled || busy}
-                className="min-h-72"
-              />
-              <p className="text-xs leading-5 text-muted-foreground">
-                Use clear chapter headings for a full document. For an unheaded excerpt, choose its section under Part to check. Uploaded files are best when page evidence is required.
-              </p>
             </div>
+          </details>
+        </header>
 
-            {handoff && (
-              <WorkspaceStatusNote
-                tone="info"
-                icon={<ArrowRight size={16} />}
-                title={`Text received from ${handoffSourceLabel}`}
-                description={
-                  <>
-                    {handoff.issueLabel || "Selected text"}
-                    {handoff.section ? ` - ${handoff.section}` : ""}
-                  </>
-                }
-                actions={
-                  handoff.sourceTool !== "document-analysis" ? (
-                    <Button type="button" variant="outline" size="sm" className="gap-2 bg-card" onClick={returnToSourceTool}>
-                      Return to {handoffSourceLabel}
-                      <ArrowRight size={14} />
-                    </Button>
-                  ) : undefined
-                }
-                className="mt-5"
-              />
-            )}
-
-            <div className="mt-5 space-y-5">
-              <div className="space-y-3">
-                <Label id="marking-type-label">Document type</Label>
-                <RadioGroup
-                  aria-labelledby="marking-type-label"
+        {projectsLoadError && routeProjectReviewId && <Alert className="mb-4"><AlertTitle>Saved project unavailable</AlertTitle><AlertDescription>{projectsLoadError}</AlertDescription></Alert>}
+        <section className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <Card className="study-card min-w-0 space-y-3 rounded-lg p-3 [overflow-wrap:anywhere] sm:space-y-4 sm:p-5">
+            <h2 className="sr-only">1. Add the document</h2>
+            <Tabs value={inputMode} onValueChange={mode => {
+              if (busy) return;
+              resetCheck();
+              setInputMode(mode === 'paste' ? 'paste' : 'upload');
+            }}>
+              <TabsList aria-label="Document source" className="grid w-full grid-cols-2">
+                <TabsTrigger value="upload" disabled={busy} className="min-h-11"><Upload size={16} aria-hidden />Upload file</TabsTrigger>
+                <TabsTrigger value="paste" disabled={busy} className="min-h-11"><ClipboardPaste size={16} aria-hidden />Paste text</TabsTrigger>
+              </TabsList>
+              <TabsContent value="upload" className="mt-3">
+                <DocumentUploadField
+                  id="file-upload"
+                  label="Research document"
+                  prompt="Choose a document"
+                  description="PDF, Word (.docx) or TXT"
+                  accept=".pdf,.docx,.txt"
+                  fileName={file?.name}
+                  errorId={uploadError ? 'marking-file-error' : undefined}
                   disabled={busy}
-                  value={documentType}
-                  onValueChange={(value) => {
-                    setDocumentType(value as "proposal" | "report");
-                    setComponent("full");
-                    setResult(null);
-                    setActiveRecord(null);
-                    setCacheNotes([]);
-                    setAnalysisStatus("idle");
-                  }}
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  <Label htmlFor="proposal" className="flex cursor-pointer items-center gap-3 rounded-md border bg-card p-3 hover:border-primary/40">
-                    <RadioGroupItem value="proposal" id="proposal" />
-                    Proposal
-                  </Label>
-                  <Label htmlFor="report" className="flex cursor-pointer items-center gap-3 rounded-md border bg-card p-3 hover:border-primary/40">
-                    <RadioGroupItem value="report" id="report" />
-                    Report
-                  </Label>
-                </RadioGroup>
-              </div>
-
-              <div className="space-y-3">
-                <Label htmlFor="marking-part">Part to check</Label>
-                <Select
-                  disabled={busy}
-                  value={component}
-                  onValueChange={(value) => {
-                    setComponent(value);
-                    setResult(null);
-                    setActiveRecord(null);
-                    setCacheNotes([]);
-                    setAnalysisStatus("idle");
-                  }}
-                >
-                  <SelectTrigger id="marking-part" className="bg-card">
-                    <SelectValue placeholder="Select a section" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sectionOptions.map((section) => (
-                      <SelectItem key={section.value} value={section.value}>
-                        {section.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <p className="text-xs leading-5 text-muted-foreground">{markingGuideAdaptation}</p>
-              {!localStructureOnly && <div className="space-y-3 border-t pt-4 text-sm">
-                <p>Uploads are private, not public links. {documentDeletionEnabled ? 'Files and marking results follow your selected retention period.' : 'Saved documents are retained. Deletion and automatic expiry are disabled.'}</p>
-                {documentDeletionEnabled && <label className="flex items-start gap-3">
-                  <Checkbox checked={keepDocument} onCheckedChange={value => setKeepDocument(value === true)} disabled={busy} />
-                  <span>Keep this document until I delete it</span>
-                </label>}
-                <p className="text-xs text-muted-foreground">Gemini receives extracted text using your key. Basic identity redaction is not anonymisation. Free-tier processing may be used by Google to improve its services. Remove patient details, confidential information and identifying data before proceeding.</p>
-                <label className="flex items-start gap-3">
-                  <Checkbox checked={processingConfirmed} onCheckedChange={value => setProcessingConfirmed(value === true)} disabled={busy} />
-                  <span>I have removed confidential/personal information and agree to send this research text to Gemini.</span>
-                </label>
-                <Link to="/settings" className="text-primary underline">Manage my Gemini key</Link>
-              </div>}
-              <Button
-                size="lg"
-                onClick={handleAnalyze}
-                disabled={(!file && !hasManualText) || busy}
-                className="w-full gap-2"
-              >
-                {analysisStatus === "analyzing" ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Checking against guide
-                  </>
-                ) : (
-                  <>
-                    Check document structure
-                    <ArrowRight size={16} />
-                  </>
-                )}
-              </Button>
-
-              {analysisError && <WorkspaceStatusNote tone="danger" title="Document not checked" description={<>{analysisError} Your document and pasted text are still available.</>} />}
-
-              {analysisStatus === "analyzing" && (
-                <OperationProgress
-                  title="Checking against the marking guide"
-                  stage={analysisStage}
-                  value={analysisProgress}
-                  steps={analysisSteps}
+                  onChange={handleFileChange}
+                  className="[&>label:first-child]:sr-only [&>label:last-child]:min-h-20 [&>label:last-child]:gap-2 [&>label:last-child]:p-3"
                 />
-              )}
+                {file && fileText && !hasManualText && <Button type="button" size="sm" variant="link" disabled={busy} onClick={() => {
+                  resetCheck();
+                  setManualText(fileText);
+                  setManualFileName(textFileNameFrom(file.name));
+                  setProjectReviewNotice('');
+                  setProjectSource(undefined);
+                  setHandoff(null);
+                  setInputMode('paste');
+                }}>Edit extracted text</Button>}
+              </TabsContent>
+              <TabsContent value="paste" className="mt-3 space-y-2">
+                {projectReviewNotice && <p className="border-l-2 border-primary pl-3 text-sm leading-5 text-muted-foreground">{projectReviewNotice}</p>}
+                {handoff && <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
+                  <span>From {handoffSourceLabel}</span>
+                  {handoff.sourceTool !== 'document-analysis' && (
+                    <Button type="button" variant="link" size="sm" disabled={busy} onClick={returnToSourceTool}>Return to {handoffSourceLabel}</Button>
+                  )}
+                </div>}
+                <WorkspaceTextField
+                  id="marking-text"
+                  label={projectSource ? 'Saved project text' : 'Document text'}
+                  value={manualText}
+                  onChange={event => handleManualTextChange(event.target.value)}
+                  placeholder="Paste a full draft with headings or one section…"
+                  rows={3}
+                  disabled={busy}
+                  className="min-h-24 leading-6 sm:min-h-36"
+                />
+                {hasManualText && <p className="text-right text-xs text-muted-foreground">{manualText.trim().split(/\s+/).length.toLocaleString()} words</p>}
+              </TabsContent>
+            </Tabs>
+            {isReadingFile && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />Opening document…</p>}
+            {uploadError && <WorkspaceStatusNote id="marking-file-error" tone="danger" title="Document not opened" description={uploadError} />}
+
+            <div className="space-y-1.5">
+              <Label id="marking-type-label">Document type</Label>
+              <RadioGroup
+                aria-labelledby="marking-type-label"
+                disabled={busy}
+                value={documentType}
+                onValueChange={value => {
+                  resetCheck();
+                  setDocumentType(value as 'proposal' | 'report');
+                  setComponent('full');
+                }}
+                className="grid grid-cols-2 gap-2"
+              >
+                {(['proposal', 'report'] as const).map(type => (
+                  <Label key={type} htmlFor={type} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-secondary has-[[data-state=checked]]:text-primary">
+                    <RadioGroupItem value={type} id={type} />
+                    {type === 'proposal' ? 'Proposal' : 'Report'}
+                  </Label>
+                ))}
+              </RadioGroup>
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="marking-part">Part to check</Label>
+              <Select disabled={busy} value={component} onValueChange={value => { resetCheck(); setComponent(value); }}>
+                <SelectTrigger id="marking-part"><SelectValue placeholder="Select a section" /></SelectTrigger>
+                <SelectContent>
+                  {sectionOptions.map(section => <SelectItem key={section.value} value={section.value}>{section.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-sm leading-5 text-muted-foreground">
+              Remove names and patient details. Checks save a copy in this browser without AI. {!documentDeletionEnabled && 'In-app deletion is disabled. '}
+              <Link to="/privacy" className="font-medium text-primary underline underline-offset-2">Privacy</Link>
+            </p>
+            <Button
+              size="lg"
+              onClick={handleAnalyze}
+              disabled={(isPaste ? !hasManualText : !file) || busy}
+              className="w-full px-3"
+            >
+              {analysisStatus === 'analyzing'
+                ? <><Loader2 size={16} className="animate-spin" />Checking structure…</>
+                : <>Check document structure<ArrowRight size={16} /></>}
+            </Button>
+            {analysisError && <WorkspaceStatusNote tone="danger" title="Document not checked" description={analysisError} />}
+            {analysisStatus === 'analyzing' && (
+              <OperationProgress title="Checking against the marking guide" stage={analysisStage} value={analysisProgress} steps={analysisSteps} />
+            )}
           </Card>
 
-          <Card className="study-card animate-fade-up min-w-0 rounded-lg p-3 [overflow-wrap:anywhere] sm:p-5 [animation-delay:180ms]">
-            <WorkspaceSectionHeader
-              title="2. Review results"
-              description="Findings by chapter and section."
-              icon={<ListChecks size={18} />}
-            />
-
+          <Card className="study-card min-w-0 rounded-lg p-3 [overflow-wrap:anywhere] sm:p-5">
+            <h2 ref={resultsHeading} tabIndex={-1} className="mb-3 flex scroll-mt-24 items-center gap-2 text-lg font-semibold leading-6 focus:outline-none">
+              <ListChecks size={19} className="shrink-0 text-primary" aria-hidden />Review results
+            </h2>
+            {activeRecord && <p className="mb-3 text-sm font-medium text-muted-foreground">{savedCheckTitle(activeRecord)}</p>}
             {!result && (
               <WorkspaceEmptyState
                 tone="info"
                 icon={<Info size={22} />}
                 title="Your checklist will appear here"
-                description="Add a saved project, upload a supported file or paste text."
+                description="Start with up to three priority fixes, then review the checklist by chapter."
               />
-            )}
-
-            {analysisStatus === "error" && (
-              <Alert className="border-rose-200 bg-rose-50">
-                <Info className="h-4 w-4 text-rose-700" />
-                <AlertTitle className="text-rose-950">Analysis failed</AlertTitle>
-                <AlertDescription className="text-rose-900">Please try again with a supported document file.</AlertDescription>
-              </Alert>
             )}
 
             {result && (
@@ -839,7 +761,7 @@ const DocumentAnalysisLegacy = () => {
                   {!incomplete && <Progress aria-label="Practice score" value={scorePercent} />}
                 </div>}
                 {result.rubricScore ? (
-                  <DocumentChecklist rubric={result.rubricScore} guide={currentGuide} improve={improveCriterion} />
+                  <DocumentChecklist key={activeRecord?.id} rubric={result.rubricScore} guide={currentGuide} improve={improveCriterion} />
                 ) : (
                   <ul className="list-disc pl-5 text-sm">{result.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>
                 )}
@@ -895,11 +817,11 @@ const DocumentAnalysisLegacy = () => {
         </section>
 
         <section className="mt-8">
-          <Card className="study-card animate-fade-up rounded-lg p-6">
+          <Card className="study-card rounded-lg p-3 sm:p-5">
             <WorkspaceSectionHeader
-              title="Stored document checks"
-              description="Saved results are retained unchanged. Local structure checks stay in this browser. Deletion and automatic expiry are disabled."
-              actions={<WorkspaceCountBadge count={recentRecords.length} />}
+              title="Saved document checks"
+              description="Open a saved result without running another check."
+              actions={<Button variant="outline" size="sm" asChild><Link to="/projects?view=archive">All saved reviews<ArrowRight size={16} /></Link></Button>}
             />
 
             {recentRecords.length === 0 ? (
@@ -913,8 +835,8 @@ const DocumentAnalysisLegacy = () => {
                 {recentRecords.map((record) => (
                   <SavedWorkCard
                     key={record.id}
-                    title={record.fileName}
-                    meta={`${record.documentType} - ${record.component} - ${record.analysisRuns} check${record.analysisRuns === 1 ? "" : "s"}`}
+                    title={savedCheckTitle(record)}
+                    meta={record.fileName === 'pasted-marking-guide-text.txt' ? 'Pasted text' : `${record.documentType} · ${record.component} · ${new Date(record.createdAt).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' })}`}
                     status={
                       <Badge variant="outline" className="bg-success-muted text-success-foreground">
                         {record.result.rubricScore?.assessmentMode === 'structural' ? 'Structure only' : gradingExportAllowed(record.result.rubricScore) ? `${record.result.matchedGuidelines}/${record.result.totalGuidelines}` : 'Pending assessment'}
@@ -922,21 +844,22 @@ const DocumentAnalysisLegacy = () => {
                     }
                     summary={
                       <div className="flex flex-wrap gap-2 text-xs">
-                        <span className="rounded-md bg-muted px-2 py-1">{Math.round(record.fileSize / 1024)} KB</span>
-                        <span className="rounded-md bg-muted px-2 py-1">{record.pageCount ? `${record.pageCount} pages` : "pages unknown"}</span>
-                        <span>{!documentDeletionEnabled ? 'Retained; deletion disabled' : record.keepDocument ? 'Kept until you delete it' : `Expires ${new Date(record.expiresAt || new Date(record.createdAt).getTime() + 7 * 86400000).toLocaleDateString()}`}</span>
+                        <span className="rounded-md bg-muted px-2 py-1">{Math.max(1, Math.round(record.fileSize / 1024))} KB</span>
+                        {record.pageCount != null && <span className="rounded-md bg-muted px-2 py-1">{record.pageCount} pages</span>}
+                        {documentDeletionEnabled && <span>{record.keepDocument ? 'Kept until you delete it' : `Expires ${new Date(record.expiresAt || new Date(record.createdAt).getTime() + 7 * 86400000).toLocaleDateString()}`}</span>}
                       </div>
                     }
                     actions={
                       <>
                       {documentDeletionEnabled && <Button variant="outline" size="sm" disabled={retentionBusy} onClick={() => updateRetention(record)}>{record.keepDocument ? 'Use seven-day deletion' : 'Keep this document'}</Button>}
-                      <Button variant="outline" size="sm" disabled={!documentDeletionEnabled || retentionBusy} title={documentDeletionNotice} onClick={() => deleteStoredDocument(record)}>{documentDeletionEnabled ? 'Delete now' : 'Deletion disabled'}</Button>
+                      {documentDeletionEnabled && <Button variant="outline" size="sm" disabled={busy || retentionBusy} onClick={() => deleteStoredDocument(record)}>Delete now</Button>}
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="default"
                         size="sm"
-                        className="gap-2 bg-card"
-                        onClick={() => restoreStoredAnalysisRecord(record)}
+                        disabled={busy || retentionBusy}
+                        aria-label={`Resume ${savedCheckTitle(record)}`}
+                        onClick={() => void restoreStoredAnalysisRecord(record.id)}
                       >
                         <RotateCcw size={14} />
                         Resume
@@ -954,6 +877,8 @@ const DocumentAnalysisLegacy = () => {
                       <Button
                         type="button"
                         size="sm"
+                        variant="outline"
+                        disabled={busy}
                         className="gap-2"
                         onClick={() => improveStoredAnalysisRecord(record)}
                       >
@@ -981,20 +906,21 @@ const DocumentAnalysisLegacy = () => {
             secondaryActions={documentType === 'proposal' && component === 'full' ? [{
               label: preparingSlides ? 'Reading proposal...' : 'Create defence slides',
               icon: preparingSlides ? <Loader2 size={16} className="animate-spin" /> : <Presentation size={16} />,
-              disabled: preparingSlides,
+                disabled: busy,
               onClick: async () => {
+                  const request = uploadSequence.current;
                 setPreparingSlides(true);
                 try {
-                  const { extractDocumentText } = await import('@/lib/documentTextExtraction');
-                  const text = file ? (await extractDocumentText(file)).text : manualText;
+                    const text = !isPaste && file ? (await extractDocumentText(file)).text : manualText;
+                    if (request !== uploadSequence.current) return;
                   if (!text.trim()) throw new Error('Open or upload the original proposal before creating slides.');
-                  const sourceProject = routeProjectReviewId
-                    ? projects.find(project => project.id === routeProjectReviewId && isMatchingProposalSource(project, user?.id, text))
+                    const sourceProject = activeProjectSource
+                      ? projects.find(project => project.id === activeProjectSource.projectId && isMatchingProposalSource(project, user?.id, text))
                     : undefined;
                   if (sourceProject) {
                     navigate(`/defence-slides?project=${encodeURIComponent(sourceProject.id)}`);
                   } else {
-                    navigate('/defence-slides', { state: { defenceSource: { text, name: activeRecord?.fileName || file?.name || manualFileName } } });
+                      navigate('/defence-slides', { state: { defenceSource: { text, name: activeRecord?.fileName || (isPaste ? manualFileName : file?.name) } } });
                   }
                 } catch (e) { toast.error(e instanceof Error ? e.message : 'The proposal could not be opened.'); }
                 finally { setPreparingSlides(false); }
@@ -1016,6 +942,6 @@ const DocumentAnalysis = () => {
   const enabled = import.meta.env.DEV && runtimeConfig.projectStudyJourney && !isSupabaseConfigured;
   if (enabled && (pinnedLink || params.has('project')) && WholeProjectReviewDevelopment) return <React.Suspense fallback={<p role="status">Opening saved-version review...</p>}><WholeProjectReviewDevelopment key={`${user?.id || 'none'}:${params.get('project') || 'invalid'}`}/></React.Suspense>;
   if (pinnedLink) return <DashboardLayout><WorkspacePage><WorkspaceEmptyState title="Saved-version review unavailable" description="This link belongs to the private local preview. Its archived input has not been replaced with another document." actions={<Button asChild><Link to="/projects">Back to my research work</Link></Button>}/></WorkspacePage></DashboardLayout>;
-  return <DocumentAnalysisLegacy key={user?.id || 'none'}/>;
+  return <DocumentAnalysisLegacy key={`${user?.id || 'none'}:${location.key}`}/>;
 };
 export default DocumentAnalysis;

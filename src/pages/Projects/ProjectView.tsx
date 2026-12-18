@@ -406,7 +406,7 @@ const ProjectView = () => {
           </Card>
         </section>
 
-        <ManuscriptDownload plan={plan} chapters={projectData.chapters || {}} openStep={openStep} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
+        <ManuscriptDownload title={projectData.title} plan={plan} chapters={projectData.chapters || {}} openStep={openStep} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
       </WorkspacePage>
     </DashboardLayout>
   );

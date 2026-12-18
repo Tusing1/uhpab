@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 export const USER_PREFERENCE_EVENT = "uhpab:user-preferences-changed";
 
 export const FONT_SIZE_KEY = "uhpab-font-size";
@@ -93,13 +95,42 @@ export const setPrivacyModePreference = (enabled: boolean) => {
   return saved;
 };
 
+const wideWorkspace = "(min-width: 1280px)";
+let temporarySidebar: SidebarDefault | undefined;
+
 export const getSidebarDefaultPreference = (): SidebarDefault => {
-  const stored = readStoredValue(SIDEBAR_DEFAULT_KEY);
-  return stored === "expanded" ? "expanded" : "compact";
+  const stored = temporarySidebar ?? readStoredValue(SIDEBAR_DEFAULT_KEY);
+  if (stored === "expanded" || stored === "compact") return stored;
+  return typeof window !== "undefined" && window.matchMedia?.(wideWorkspace).matches
+    ? "expanded" : "compact";
 };
+
+// Settings and the header toggle represent the same preference. Follow the
+// viewport until a student picks a layout, including after a storage reset.
+function subscribeSidebar(change: () => void) {
+  const wide = window.matchMedia(wideWorkspace);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== SIDEBAR_DEFAULT_KEY) return;
+    temporarySidebar = undefined;
+    change();
+  };
+  wide.addEventListener("change", change);
+  window.addEventListener(USER_PREFERENCE_EVENT, change);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    wide.removeEventListener("change", change);
+    window.removeEventListener(USER_PREFERENCE_EVENT, change);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function useSidebarPreference(): SidebarDefault {
+  return useSyncExternalStore(subscribeSidebar, getSidebarDefaultPreference, getSidebarDefaultPreference);
+}
 
 export const setSidebarDefaultPreference = (value: SidebarDefault) => {
   const saved = writeStoredValue(SIDEBAR_DEFAULT_KEY, value);
+  temporarySidebar = saved ? undefined : value;
   emitUserPreferenceChange(SIDEBAR_DEFAULT_KEY);
   return saved;
 };

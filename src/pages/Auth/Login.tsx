@@ -9,7 +9,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { AlertCircle, LogIn } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { isDemoAuthEnabled } from '@/lib/runtimeConfig';
-import { authDestination, authLink } from '@/lib/loginReturnPath';
+import { authDestination, authLink, describeDestination } from '@/lib/loginReturnPath';
+import { PasswordField } from './PasswordField';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -42,7 +43,7 @@ const Login = () => {
     <AuthShell
       eyebrow="Account access"
       title="Sign in"
-      description="Use your account email to return to your research workspace."
+      description={destination ? `Sign in to continue to ${describeDestination(destination)}.` : 'Use your account email to return to your research workspace.'}
       icon={<LogIn className="h-6 w-6" />}
       footer={
         <div className="space-y-4 text-center">
@@ -93,14 +94,13 @@ const Login = () => {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="password">Password</Label>
-              <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+              <Link to={authLink('/forgot-password', destination)} className="text-sm font-medium text-primary hover:underline">
                 Forgot password?
               </Link>
             </div>
-            <Input
+            <PasswordField
               id="password"
               name="password"
-              type="password"
               autoComplete="current-password"
               defaultValue={password}
               onChange={(e) => setPassword(e.target.value)}

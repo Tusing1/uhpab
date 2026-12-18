@@ -4,12 +4,15 @@ import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { academicConsistency } from '@/lib/academicConsistency';
 import { reportReview } from '@/lib/resultReview';
+import { reportReadiness } from '@/lib/fullReport';
+import { PriorFigures } from '@/components/research/ResultChanges';
 import type { StudentPlan, PlanStep } from '@/lib/studentPlan';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { configureInstalledManuscriptFonts, configureManuscriptFonts, installedFontAccessAvailable, manuscriptFontsReady } from '@/lib/manuscriptPdfFonts';
 
 type ManuscriptDownloadProps = {
+  title: string;
   plan: StudentPlan | null;
   chapters: Record<string, unknown>;
   openStep: (step:PlanStep)=>void;
@@ -32,10 +35,13 @@ export function focusManuscriptDownloads() {
   panel?.scrollIntoView({block:'start'});
 }
 
-export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
+export function ManuscriptDownload({ title, plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
   const [compactResults,setCompactResults] = useState(true);
   const review = useMemo(()=>plan && academicConsistency(plan,chapters,projectType,compactResults),[plan,chapters,projectType,compactResults]);
-  const gate = useMemo(()=>plan && projectType==='report' ? reportReview(plan,chapters) : null,[plan,chapters,projectType]);
+  const gate = useMemo(()=>plan && projectType==='report' ? reportReview(plan,chapters,title) : null,[plan,chapters,projectType,title]);
+  const missingEvidence = useMemo(()=>projectType==='report'
+    ? reportReadiness(title,chapters).evidence.filter(e=>!e.attached).map(e=>e.key==='similarityReport'?'similarity report':'ethics evidence')
+    : [],[title,chapters,projectType]);
   useEffect(()=>{ if(gate?.reason && !reviewCopy) setReviewCopy(true); },[gate,reviewCopy,setReviewCopy]);
   const [fontOpen, setFontOpen] = useState(false), [fontBusy, setFontBusy] = useState(false), [fontError, setFontError] = useState('');
   const fontRequest = useRef<AbortController | null>(null);
@@ -78,7 +84,7 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
         <label className="mt-2 block text-sm">Cover and declaration
           <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
             <option value="review">Review copy (not submitted)</option>
-            <option value="award" disabled={!!gate?.reason}>Academic award submission</option>
+            <option value="award" disabled={!!gate?.reason}>Award submission copy</option>
           </select>
         </label>
         {projectType==='report' && Array.isArray(chapters._tableFigureRegister) && chapters._tableFigureRegister.length>2 &&
@@ -93,7 +99,14 @@ export function ManuscriptDownload({ plan, chapters, openStep, projectType, busy
             {gate.pending.map(s=><button type="button" key={s.section+s.component} disabled={disabled||busy} onClick={()=>openStep(s)} className="block min-h-11 text-left text-primary underline">{s.label}</button>)}
           </details>}
         </div>}
-        <p className="mt-1 text-sm text-muted-foreground">Review copies replace the cover, declaration and approval text only. Other sections may still identify you. Unfinished sections retain placeholders.</p>
+        {gate && <PriorFigures items={gate.discrepancies} open={openStep} disabled={disabled||busy}/>}
+        {!!missingEvidence.length && <p className="mt-2 text-sm text-muted-foreground">
+          No {missingEvidence.join(' or ')} attached. Include required files separately if needed.
+        </p>}
+        {!reviewCopy && <p className="mt-2 text-sm font-medium" role="status">
+          {review?.empty ? review.empty+(review.empty===1?' section has no text. ':' sections have no text. ') : ''}Check the declaration and signed approvals. Downloading does not submit your work.
+        </p>}
+        {reviewCopy && <p className="mt-1 text-sm text-muted-foreground">The review copy replaces the cover, declaration and approval text. Other sections may still identify you. Unfinished sections retain placeholders.</p>}
       </div>
       <div className="grid w-full min-w-0 gap-2 sm:w-auto">
       <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>

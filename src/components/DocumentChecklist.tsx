@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ArrowDown, PenLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { MarkingGuideSection } from '@/data/markingGuide';
+import type { StoredAnalysisRecord } from '@/lib/documentAnalysisStore';
 import { markingPassage } from '@/lib/markingImprovement';
 import { criterionMarkLabel, markingAllocation } from '@/lib/markingPresentation';
 import type { RubricCriterionScore, RubricScore } from '@/utils/documentAnalysis/types';
@@ -11,6 +12,22 @@ const chapters: Record<string, number> = {
 };
 
 const manual = new Set(['apa-format', 'similarity-report', 'maps-pictures']);
+
+const savedTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Kampala', day: 'numeric', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+// Pasted checks share one storage filename. Distinguish them without exposing
+// any words from the document or changing its fingerprint or saved metadata.
+export function savedCheckTitle(record: Pick<StoredAnalysisRecord, 'fileName' | 'documentType' | 'component' | 'createdAt'>) {
+  if (record.fileName !== 'pasted-marking-guide-text.txt') return record.fileName;
+  const type = record.documentType === 'proposal' ? 'Proposal' : 'Report';
+  const part = record.component === 'full' ? 'Full document' : record.component === 'preliminary'
+    ? 'Preliminary pages' : record.component.charAt(0).toUpperCase() + record.component.slice(1);
+  const date = new Date(record.createdAt);
+  return [type, part, Number.isNaN(date.getTime()) ? 'Pasted text' : savedTime.format(date)].join(' · ');
+}
 
 export function reviewPassage(item: RubricCriterionScore, structural: boolean) {
   // These snippets are computed diagnostics, not the student's own words.
@@ -56,6 +73,7 @@ type Props = {
 export function DocumentChecklist({ rubric, guide, improve }: Props) {
   const prefix = useId();
   const structural = rubric.assessmentMode === 'structural';
+  const [pendingOnly, setPendingOnly] = useState(false);
   const groups = rubric.sections.map(section => {
     const chapter = chapters[section.id];
     const title = chapter ? `Chapter ${chapter}: ${section.title}` : section.title;
@@ -102,8 +120,15 @@ export function DocumentChecklist({ rubric, guide, improve }: Props) {
         ))}
       </ol>
     </section>}
+    {structural && priority.length > 0 && priority.length < groups.reduce((count, group) => count + group.rows.length, 0) && (
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md bg-muted px-3 py-2 font-medium">
+        <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={pendingOnly} onChange={event => setPendingOnly(event.target.checked)} />
+        Only show items to check ({priority.length})
+      </label>
+    )}
     <div className="divide-y">
       {groups.map(({ section, rows, title, pending }) => {
+        if (pendingOnly && pending.length === 0) return null;
         const marks = markingAllocation(section, structural);
         return <details key={section.id} className="min-w-0" open={groups.length === 1 || undefined}>
           <summary className="min-h-11 cursor-pointer py-3 font-semibold marker:text-primary">
@@ -114,7 +139,7 @@ export function DocumentChecklist({ rubric, guide, improve }: Props) {
             </span>
           </summary>
           <ul className="divide-y border-t">
-            {rows.map(({ id, item, needsCheck, action }) => (
+            {(pendingOnly ? pending : rows).map(({ id, item, needsCheck, action }) => (
               <li key={id} id={id} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-2 py-3 focus:outline focus:outline-2 focus:outline-ring">
                 <h4 className="font-medium leading-5">{item.label}</h4>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
