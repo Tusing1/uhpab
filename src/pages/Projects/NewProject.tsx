@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import './project-library.css';
 import { useNavigate, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
@@ -22,6 +23,8 @@ import {
   BookOpen,
   FileCheck,
   ArrowLeft,
+  ArrowRight,
+  Check,
   Lightbulb,
 
   Sparkles,
@@ -188,7 +191,7 @@ const NewProject = () => {
     setStep(2);
   };
 
-  const stepLabels = ["Project type", "Confirm details", "Assess topic", "Review assessment"];
+  const stepLabels = ["Project type and title", "Confirm details", "Assess topic", "Review assessment"];
   const currentStepLabel = stepLabels[step - 1] || "Project setup";
 
   const titleWordCount = getTitleWordCount();
@@ -196,7 +199,7 @@ const NewProject = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage className="space-y-6">
+      <WorkspacePage className="project-setup space-y-4" dockPadding="none">
         <WorkspacePageHeader
           eyebrow="Project setup"
           title={documentTitle}
@@ -216,16 +219,18 @@ const NewProject = () => {
             </Button>
           }
         >
-          <p ref={stepRef} tabIndex={-1} role="status" className="scroll-mt-24 mt-2 text-sm text-muted-foreground">{step <= 2 ? `Step ${step} of 2` : 'Optional topic assessment'} · {currentStepLabel}</p>
+          <p ref={stepRef} tabIndex={-1} role="status" className="setup-step scroll-mt-24">{step <= 2 ? `Step ${step} of 2` : 'Optional topic assessment'} · {currentStepLabel}</p>
+          {step <= 2 && <div aria-hidden="true" className="setup-meter"><span/><span data-reached={step === 2}/></div>}
         </WorkspacePageHeader>
 
-        <section className="min-w-0">
+        <section className={cn("min-w-0", step <= 2 && "project-setup-form")}>
             {step === 1 && (
-              <div className="space-y-6">
+              <div className="space-y-5">
+                <h2 id="setup-type" className="font-semibold">What are you writing?</h2>
                 <RadioGroup 
                   value={type} 
                   onValueChange={handleTypeChange}
-                  aria-label="Document type" className="grid gap-2 sm:grid-cols-2"
+                  aria-label="Document type" className="setup-types grid gap-3 sm:grid-cols-2"
                 >
                   <div>
                     <RadioGroupItem
@@ -244,6 +249,7 @@ const NewProject = () => {
                           Plan a study · Chapters 1–3
                         </div>
                       </div>
+                      <Check className="setup-check ml-auto shrink-0" size={18} aria-hidden="true" />
                     </Label>
                   </div>
                   
@@ -264,6 +270,7 @@ const NewProject = () => {
                           Present findings · Chapters 1–5
                         </div>
                       </div>
+                      <Check className="setup-check ml-auto shrink-0" size={18} aria-hidden="true" />
                     </Label>
                   </div>
                 </RadioGroup>
@@ -293,7 +300,7 @@ const NewProject = () => {
                   className="w-full min-h-11"
                   disabled={!title.trim()}
                 >
-                  Continue
+                  Continue <ArrowRight size={16} aria-hidden="true" />
                 </Button>
               </div>
             )}
@@ -302,19 +309,15 @@ const NewProject = () => {
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="space-y-4">
                   <div className="min-w-0 space-y-4 border-b pb-5">
-                    <div className="flex justify-between">
-                      <span className="text-sm text-muted-foreground">Document type:</span>
-                      <span className="text-sm font-medium capitalize">{documentLabel}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-semibold">Confirm your {documentLabel}</h2>
+                      <span id="confirm-title-word-count" className={cn(
+                        "text-sm tabular-nums", titleWordCount > 20 ? 'text-destructive' : 'text-muted-foreground'
+                      )}>
+                        {titleWordCount}/20 words
+                      </span>
                     </div>
                     <div className="grid gap-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <span id="confirm-title-word-count" className={cn(
-                          "shrink-0 rounded-md border bg-card px-2 py-1 text-xs font-medium",
-                          titleWordCount > 20 ? 'border-destructive/30 text-destructive' : 'text-muted-foreground'
-                        )}>
-                          {titleWordCount}/20 words
-                        </span>
-                      </div>
                       <WorkspaceTextField
                         id="confirm-title"
                         label="Project title"
@@ -384,7 +387,7 @@ const NewProject = () => {
                   </Alert>
                 )}
                 
-                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <div className="confirm-actions flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                   <Button 
                     type="button" 
                     variant="outline" 
@@ -448,7 +451,7 @@ const NewProject = () => {
             )}
         </section>
         
-        {step === 1 && <details className="border-t">
+        {step === 1 && <details className="project-examples">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">Explore UHPAB topic examples</summary>
           <div className="grid gap-3 md:grid-cols-2 text-sm">
             {topicGuidelines.thematicAreas.slice(0, 6).map((area) => (

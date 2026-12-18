@@ -9,7 +9,7 @@ type Props = {context:CorrectionContext; disabled:boolean; busy:(b:boolean)=>voi
 export function SectionCorrection(props:Props){
   const [open,setOpen]=useState(false);
   return <details className="my-2 min-w-0 border-y text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer py-3 font-medium text-primary">Review and correct this section</summary>
+    <summary className="cursor-pointer py-3 font-medium text-primary">{props.preview ? 'Review and correct this section' : 'Review a passage'}</summary>
     {open && <CorrectionReview key={JSON.stringify(props.context)} {...props}/>}
   </details>;
 }

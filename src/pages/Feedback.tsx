@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Image, Loader2, MessageSquareWarning, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { WorkspacePage } from '@/components/workspace/WorkspacePage';
+import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
@@ -111,7 +111,10 @@ function FeedbackWorkspace() {
   }, [load]);
   const selected = reports.find(report => report.id === selectedId);
   return <DashboardLayout><WorkspacePage className="space-y-6">
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5"><div><h1 className="text-2xl font-semibold">Feedback and support</h1><p className="mt-2 text-sm text-muted-foreground">Your reports, support replies and progress.</p></div><div className="flex gap-2"><Button size="icon" variant="outline" disabled={busy || !available} onClick={() => load()} aria-label="Refresh reports" title="Refresh reports"><RefreshCw size={16} className={cn(busy && 'animate-spin')} /></Button><Button className="gap-2" onClick={() => reportProblem()}><MessageSquareWarning size={16} />Report a problem</Button></div></header>
+    <WorkspacePageHeader eyebrow="Student support" icon={<MessageSquareWarning size={16} />}
+      title="Feedback and support" description="Report an issue, see its status or read a reply."
+      actions={<div className="flex gap-2"><Button size="icon" variant="outline" disabled={busy || !available} onClick={() => load()} aria-label="Refresh reports" title="Refresh reports"><RefreshCw size={16} className={cn(busy && 'animate-spin')} /></Button><Button className="gap-2" onClick={() => reportProblem()}><MessageSquareWarning size={16} />Report a problem</Button></div>}
+    />
     {!available && <Alert><AlertDescription>Feedback delivery is available to signed-in online accounts. Reports are not sent from demonstration accounts.</AlertDescription></Alert>}
     {error && <Alert variant="destructive"><AlertDescription role="alert">{error}<Button size="sm" variant="outline" className="ml-3" onClick={() => load()}>Retry</Button></AlertDescription></Alert>}
     {reviewer && <div className="flex gap-1 border-b" role="tablist" aria-label="Feedback view">{(['mine','support'] as const).map(value => <button key={value} role="tab" aria-selected={scope === value} onClick={() => { if (!busy) setScope(value); }} className={cn('border-b-2 px-4 py-3 text-sm', scope === value ? 'border-primary font-semibold text-primary' : 'border-transparent text-muted-foreground')}>{value === 'mine' ? 'My reports' : 'Support inbox'}</button>)}</div>}

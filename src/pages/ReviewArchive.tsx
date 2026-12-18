@@ -422,28 +422,26 @@ export const ReviewArchivePanel = ({ className }: ReviewArchivePanelProps) => {
     </div>;
   };
 
-  const count = (value: number) => countsReady ? value : loading ? 'Loading' : 'Unavailable';
+  const reviewTypes = [
+    ['all', 'All', archiveItems.length],
+    ['analysis', 'Marking guide', analysisRecords.length],
+    ['improvement', 'Writing', improvementRecords.length],
+    ['humanizer', 'Wording', humanReviewRecords.length],
+    ['originality', 'Source use', originalityRecords.length],
+  ] as const;
   return (
     <div className={className}>
-        <dl aria-label="Loaded review totals" className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-4 border-y py-4 sm:grid-cols-3 lg:grid-cols-5">
-          {[
-            ['Loaded reviews', archiveItems.length], ['Marking guide', analysisRecords.length],
-            ['Writing', improvementRecords.length], ['Wording', humanReviewRecords.length],
-            ['Source use', originalityRecords.length],
-          ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-lg font-semibold">{count(Number(value))}</dd></div>)}
-        </dl>
-        <p className="mt-2 text-xs text-muted-foreground">Up to 250 recent saved results per tool.</p>
-
-        <section className="py-6">
+        <section className="min-w-0">
           <Tabs value={filter} onValueChange={(value) => { setFilter(value as ArchiveFilter); setPage(1); }}>
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          {countsReady && archiveItems.length > 0 && <div className="review-filters flex min-w-0 flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+            <div className="min-w-0">
               <TabsList aria-label="Review type" className="flex h-auto max-w-full flex-wrap justify-start gap-1 self-start">
-                <TabsTrigger value="all" className="min-h-11">All</TabsTrigger>
-                <TabsTrigger value="analysis" className="min-h-11">Marking guide</TabsTrigger>
-                <TabsTrigger value="improvement" className="min-h-11">Writing</TabsTrigger>
-                <TabsTrigger value="humanizer" className="min-h-11">Wording</TabsTrigger>
-                <TabsTrigger value="originality" className="min-h-11">Source use</TabsTrigger>
+                {reviewTypes.map(([type, label, total]) => <TabsTrigger key={type} value={type} className="min-h-11 gap-1.5 whitespace-normal px-2">
+                  {label}<span className="text-xs tabular-nums">{total}</span>
+                </TabsTrigger>)}
               </TabsList>
+              <p className="mt-1.5 text-xs text-muted-foreground">Showing up to 250 recent reviews per tool.</p>
+            </div>
             <div className="w-full xl:max-w-sm">
               <WorkspaceInputField id="review-search" label="Search saved reviews"
                 value={query}
@@ -451,9 +449,9 @@ export const ReviewArchivePanel = ({ className }: ReviewArchivePanelProps) => {
                 placeholder="Search file, section, or issue"
               />
             </div>
-          </div>
+          </div>}
 
-          <TabsContent value={filter} className="mt-5 min-w-0">
+          <TabsContent value={filter} className="min-w-0">
             {loading ? (
               <WorkspaceEmptyState
                 icon={<Loader2 className="h-5 w-5 animate-spin" />}
@@ -462,6 +460,13 @@ export const ReviewArchivePanel = ({ className }: ReviewArchivePanelProps) => {
               />
             ) : loadError ? (
               <WorkspaceStatusNote tone="danger" title="Saved reviews unavailable" description={loadError} actions={<Button variant="outline" className="gap-2" onClick={() => setReload(value => value + 1)}><RefreshCw size={16}/>Try again</Button>}/>
+            ) : archiveItems.length === 0 ? (
+              <WorkspaceEmptyState
+                icon={<Archive size={22} />}
+                title="No saved reviews yet"
+                description="Your saved document checks, writing reviews and source checks will appear here."
+                actions={<Button onClick={() => navigate("/document-analysis")}><FileSearch size={16} />Check a document</Button>}
+              />
             ) : visibleItems.length === 0 ? (
               <WorkspaceEmptyState
                 icon={<Archive size={22} />}

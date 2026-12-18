@@ -1,3 +1,4 @@
+import './project-library.css';
 import { linkedProposal } from '@/lib/submissionReview';
 import { originId } from '@/lib/reportDraft';
 import { FilePlus2 } from 'lucide-react';
@@ -27,7 +28,7 @@ import {
 
 import { useProjects } from '@/contexts/ProjectContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { MoreVertical, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2 } from 'lucide-react';
+import { ArrowRight, PenLine, MoreVertical, Trash2, Download, AlertCircle, CalendarDays, Clock, Library, FileText, Loader2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -196,7 +197,8 @@ const ProjectView = () => {
   // Format date to readable format
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
+    return date.toLocaleDateString('en-GB', {
+      timeZone: 'Africa/Kampala',
       year: 'numeric', 
       month: 'short', 
       day: 'numeric' 
@@ -244,16 +246,18 @@ const ProjectView = () => {
 
   return (
     <DashboardLayout>
-      <WorkspacePage width="wide" className="space-y-6">
+      <WorkspacePage width="wide" dockPadding="none" className="project-overview space-y-5">
         {projectData && <ProjectWorkspaceNav project={projectData} active="overview" busy={isDeleting}/>}
         <WorkspacePageHeader
           eyebrow={projectData?.type === 'proposal' ? 'Research proposal' : 'Research report'}
           tone="info"
           icon={<FileText size={14} />}
           title={projectData?.title || 'Research project'}
-          description={projectData.type==='proposal'?'Proposal workspace · Chapters 1 to 3':'Report workspace · Chapters 1 to 5'}
+          description={projectData.type === 'proposal' ? 'Chapters 1–3' : 'Chapters 1–5'}
           actions={
             <>
+              <Button asChild><Link to={'/projects/'+projectId+'/edit'}><PenLine size={16} />{plan?.remaining.length ? 'Continue writing' : 'Open editor'}</Link></Button>
+              <Button variant="outline" onClick={focusManuscriptDownloads}><Download size={16} />Export</Button>
               {documentDeletionEnabled && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" aria-label="More project actions" title="More project actions">
@@ -294,13 +298,16 @@ const ProjectView = () => {
           aside={plan && <NextTask plan={plan} open={openStep} disabled={isDeleting} />}
         />
 
-        {plan && projectData && <section aria-label="Writing plan" className="space-y-3">
+        {plan && projectData && <section aria-label="Writing plan" className="project-plan">
           <ResearchCompanion chapters={projectData.chapters} plan={plan} report={projectData.type==='report'} disabled={isDeleting} open={openStep}/>
-          <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
-          <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
-            revision={revisionKey(projectData)} files={focusManuscriptDownloads}
-            defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}
-            editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
+
+          <div className="project-plan-actions">
+            <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
+            <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
+              revision={revisionKey(projectData)} files={focusManuscriptDownloads}
+              defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}
+              editTitle={()=>navigate('/projects/' + projectId + '/edit?focusTitle=1')} />
+          </div>
         </section>}
 
         {error && (
@@ -330,22 +337,27 @@ const ProjectView = () => {
 
         {import.meta.env.DEV && runtimeConfig.projectStudyJourney && ProjectStudyJourneyDevelopment && <React.Suspense fallback={<p role="status">Loading study journey...</p>}><ProjectStudyJourneyDevelopment key={`${user.id}:${projectData.id}`} project={projectData} ownerId={user.id}/></React.Suspense>}
 
-        <section className="border-y py-6" aria-labelledby="research-content-heading">
+        <section className="project-sections" aria-labelledby="research-content-heading">
           <h2 id="research-content-heading" className="text-lg font-semibold">Research content</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Your section checklist is not a marking-guide score. Drafts stay saved before you tick sections reviewed.</p>
-          <div className="mt-2 grid gap-x-6 md:grid-cols-2">
+          <p className="mt-1 text-sm text-muted-foreground">The bars show sections you have checked. Your saved drafts count separately from self-review.</p>
+          <div className="chapter-list mt-3 grid min-w-0 gap-x-6 md:grid-cols-2">
             {projectSectionLinks(projectData).map(({ section, title, to }) => {
               const steps = plan?.steps.filter(s => s.section === section) || [];
-              const savedProgress = steps.length ? Math.round(steps.filter(s => s.checked).length * 100 / steps.length) : 0;
-              const value = typeof savedProgress === 'number' && Number.isFinite(savedProgress) ? Math.max(0, Math.min(100, savedProgress)) : 0;
+              const reviewed = steps.filter(s => s.checked).length;
+              const filled = steps.filter(s => s.text).length;
+              const value = steps.length ? Math.round(reviewed * 100 / steps.length) : 0;
+              const heading = title.toLowerCase().replace(/(^|: )([a-z])/g, (_, prefix, initial) => prefix + initial.toUpperCase());
               return (
-                <Link key={section} to={to} aria-label={`Open ${title}`} className="min-w-0 border-b py-4 transition-colors hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 break-words text-sm font-medium">{title}</p>
-                    <p className="shrink-0 text-sm font-semibold">{value}%</p>
+                <Link key={section} to={to} aria-label={'Open ' + heading} className="chapter-list-item">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 break-words font-semibold">{heading}</span>
+                    <ArrowRight size={17} className="shrink-0 text-primary" aria-hidden="true" />
                   </div>
-                  <Progress value={value} className="mt-3 h-2" aria-label={`${title} self-reviewed sections`} />
-                  <p className="mt-2 text-sm text-primary">Open section</p>
+                  <Progress value={value} className="mt-3 h-1.5 bg-primary/10 shadow-none" aria-label={title + ' self-reviewed sections'} />
+                  <div className="mt-2 flex flex-wrap justify-between gap-x-2 text-sm tabular-nums text-muted-foreground">
+                    <span>{filled} of {steps.length} filled</span>
+                    <span>{reviewed} of {steps.length} reviewed</span>
+                  </div>
                 </Link>
               );
             })}
@@ -360,14 +372,9 @@ const ProjectView = () => {
           <Card className="study-card rounded-lg">
             <CardHeader>
               <CardTitle>Project details</CardTitle>
-              <CardDescription>Core dates, type, and current writing status.</CardDescription>
+              <CardDescription>{projectData.type === 'proposal' ? 'Research proposal' : 'Final report'}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="rounded-lg border bg-muted/30 p-4">
-                <p className="text-sm font-medium text-muted-foreground">Title</p>
-                <p className="mt-1 break-words text-lg font-semibold">{projectData?.title}</p>
-              </div>
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border bg-card p-4">
                   <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -384,6 +391,7 @@ const ProjectView = () => {
                   <p className="mt-2 font-semibold">{projectData?.updatedAt ? formatDate(projectData.updatedAt) : 'Not available'}</p>
                 </div>
               </div>
+
             </CardContent>
           </Card>
 
@@ -393,7 +401,7 @@ const ProjectView = () => {
               <CardDescription>Sources, references, and result data connected to this project.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="evidence-metrics grid gap-2 sm:grid-cols-3">
                 <WorkspaceMetric label="Saved sources" value={sourceCount} detail="Evidence library" tone="info" />
                 <WorkspaceMetric label="References" value={referenceCount} detail="Listed entries" tone="success" />
                 <WorkspaceMetric label="Tables/figures" value={tableFigureCount} detail="Report items" tone="warning" />

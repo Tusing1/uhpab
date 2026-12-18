@@ -301,12 +301,12 @@ const Settings = () => {
 
         {preferenceNotice !== null && <WorkspaceStatusNote tone={preferenceNotice ? 'success' : 'warning'} title={preferenceNotice ? 'Preference saved on this device' : 'Applied for this visit only'} description={preferenceNotice ? 'This browser will keep the new setting.' : 'This browser could not keep the setting. Check it again when you return.'}/>}
 
-        <nav className="flex flex-wrap gap-2 border-y py-3" aria-label="Settings sections">
+        <nav className="grid grid-cols-2 gap-1 rounded-2xl border bg-card p-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Settings sections">
           {settingsLinks.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-muted/45 px-2 py-2 text-sm font-medium leading-tight hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="shrink-0 text-primary" aria-hidden="true">
                 {item.icon}

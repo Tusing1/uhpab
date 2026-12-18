@@ -1,4 +1,5 @@
 import React from "react";
+import "@/components/home/public.css";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, GraduationCap } from "lucide-react";
 
@@ -42,9 +43,9 @@ export function AuthShell({
   sideItems = defaultSideItems,
 }: AuthShellProps) {
   return (
-    <div className="bg-background min-h-screen px-4 py-5 text-foreground sm:px-6">
+    <div className="public-study public-auth min-h-screen px-3 py-4 text-foreground sm:px-6">
       <div className="mx-auto flex min-h-[calc(100vh-2.5rem)] w-full max-w-5xl flex-col">
-        <header className="flex items-center justify-between gap-3 border-b pb-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
           <BrandLogo title="UHPAB Study" subtitle="Academic writing workspace" />
           {backTo && (
             <Button variant="outline" size="sm" className="shrink-0 gap-2 whitespace-nowrap bg-card" asChild>
@@ -57,29 +58,29 @@ export function AuthShell({
           )}
         </header>
 
-        <main className="grid flex-1 items-center gap-8 py-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <aside className="hidden min-w-0 lg:block">
-            <div className="mb-4 h-1 w-10 bg-warning" />
+        <main className="public-access grid flex-1 items-center gap-6 py-5 sm:py-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <aside className="access-intro hidden min-w-0 lg:block">
+            <GraduationCap aria-hidden="true" className="mb-5 h-9 w-9" />
             <h2 className="text-2xl font-semibold leading-tight">{sideTitle}</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{sideDescription}</p>
             <ul className="mt-5 space-y-3">
               {sideItems.map((item) => (
                 <li key={item} className="flex items-start gap-2 text-sm leading-5">
-                  <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                   {item}
                 </li>
               ))}
             </ul>
           </aside>
 
-          <section className={cn("mx-auto min-w-0 w-full max-w-md rounded-lg border bg-card p-4 shadow-sm sm:p-6", contentClassName)}>
-            <div className="mb-5">
+          <section className={cn("access-form mx-auto min-w-0 w-full max-w-lg border bg-card", contentClassName)}>
+            <div className="access-heading mb-5">
               <div className="flex items-center gap-3">
-                <div aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
+                <div aria-hidden="true" className="access-icon flex h-11 w-11 shrink-0 items-center justify-center">
                   {icon || <GraduationCap className="h-6 w-6" />}
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-primary">{eyebrow}</p>
+                  <p className="access-eyebrow">{eyebrow}</p>
                   <h1 className="text-2xl font-semibold leading-tight">{title}</h1>
                 </div>
               </div>

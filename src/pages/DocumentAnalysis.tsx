@@ -17,7 +17,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import { ProjectWorkspaceNav } from "@/components/projects/ProjectWorkspaceNav";
 import { runtimeConfig, isSupabaseConfigured } from '@/lib/runtimeConfig';
 import { projectReviewRouteId } from "@/lib/projectWorkspaceNavigation";
-import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import { WorkspacePage, WorkspacePageHeader } from "@/components/workspace/WorkspacePage";
 import {
   DocumentUploadField,
   SavedWorkCard,
@@ -599,11 +599,8 @@ const DocumentAnalysisLegacy = () => {
         {reviewProject && documentType === reviewProject.type && manualText === projectReviewText(reviewProject) && (
           <ProjectWorkspaceNav project={reviewProject} active="review" showTitle className="mb-4" busy={busy} />
         )}
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-6 border-b sm:pb-3">
-          <div>
-            <h1 className="text-2xl font-semibold leading-8 sm:text-3xl">Check document structure</h1>
-            <p className="mt-1 text-sm leading-5 text-muted-foreground">Find gaps in your proposal or report. This check gives no grade.</p>
-          </div>
+        <WorkspacePageHeader className="mb-4" eyebrow="Document review" icon={<ClipboardCheck size={16} />}
+          title="Check document structure" description="Find gaps in your proposal or report. This check gives no grade.">
           <details className="w-full max-w-xl text-sm sm:mt-1">
             <summary className="min-h-11 cursor-pointer py-3 font-semibold text-primary">How the check works</summary>
             <div className="space-y-2 pb-3 leading-5 text-muted-foreground">
@@ -618,7 +615,7 @@ const DocumentAnalysisLegacy = () => {
               </div>
             </div>
           </details>
-        </header>
+        </WorkspacePageHeader>
 
         {projectsLoadError && routeProjectReviewId && <Alert className="mb-4"><AlertTitle>Saved project unavailable</AlertTitle><AlertDescription>{projectsLoadError}</AlertDescription></Alert>}
         <section className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">

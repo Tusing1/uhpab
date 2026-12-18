@@ -1,4 +1,4 @@
-import { BookOpenCheck, FileText, MessageSquareText, SearchCheck } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, FileText, MessageSquareText, SearchCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const features = [
@@ -30,8 +30,8 @@ const features = [
 
 export const FeaturesSection = () => {
   return (
-    <section className="bg-card py-9 sm:py-12">
-      <div className="mx-auto max-w-6xl px-5 sm:px-6">
+    <section className="public-tools py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <h2 className="mb-6 text-2xl font-semibold">Research tools</h2>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {features.map((feature) => {
@@ -40,15 +40,15 @@ export const FeaturesSection = () => {
               <Link
                 key={feature.title}
                 to={feature.link}
-                className="group flex min-w-0 flex-col border-t py-5 focus-visible:ring-2 focus-visible:ring-ring"
+                className="public-tool group min-w-0 focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="mb-4 text-primary">
+                <div className="public-tool-icon" aria-hidden="true">
                   <Icon size={22} />
                 </div>
-                <h3 className="text-lg font-semibold">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{feature.description}</p>
-                <span className="mt-auto pt-4 inline-flex text-sm font-medium text-primary group-hover:underline">
-                  Open tool
+                <h3 className="text-base font-semibold leading-snug">{feature.title}</h3>
+                <p className="text-sm leading-6 text-muted-foreground">{feature.description}</p>
+                <span className="mt-auto inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:underline">
+                  Open tool <ArrowRight size={15} aria-hidden="true" />
                 </span>
               </Link>
             );
