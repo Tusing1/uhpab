@@ -1,5 +1,7 @@
 # Phase 34: protocol and results alignment
 
+Release checks: the public build passed. Microsoft Word rendered the workflow fixtures at 15 pages (proposal) and 24 pages (report); the corresponding app PDFs used 16 and 25 pages. No blank pages or text outside the page bounds was detected. These are automated workflow fixtures, not measurements of the saved Mulago manuscript.
+
 18 December 2026. [Chapter review and sample benchmarks](phase-34-chapters.md).
 
 The Phase 33 report had 16 sections with planned wording in scope and methodology. Reading the exported manuscript also identified background, problem statement, justification and Chapter Two body. Report editing now offers a section-by-section preview of conditional protocol wording. Existing statements are not proof of completed work. Tables and protected passages stay in the editor for separate review. Saving invalidates affected self-review flags and stores a one-step undo per changed section, not a permanent history.
