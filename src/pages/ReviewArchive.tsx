@@ -34,6 +34,7 @@ import {
   listAnalysisRecords,
   type StoredAnalysisRecord,
 } from "@/lib/documentAnalysisStore";
+import { savedCheckTitle } from "@/components/DocumentChecklist";
 import { sanitizeFileName, triggerBrowserDownload } from "@/lib/download";
 import {
   downloadMarkedAnalysisPdf,
@@ -184,6 +185,7 @@ export const ReviewArchivePanel = ({ className }: ReviewArchivePanelProps) => {
       const record = item.record;
       const searchable = [
         record.fileName,
+        item.kind === "analysis" ? savedCheckTitle(item.record) : "",
         "documentType" in record ? record.documentType : "",
         "component" in record ? record.component : "",
         "section" in record ? record.section : "",
@@ -351,7 +353,7 @@ export const ReviewArchivePanel = ({ className }: ReviewArchivePanelProps) => {
       const summary = savedMarkingSummary(rubric);
 
       return {
-        title: item.record.fileName,
+        title: savedCheckTitle(item.record),
         label: rubric?.assessmentMode === 'structural' ? 'Structure check' : 'Marking guide',
         labelClass: "border-sky-200 bg-sky-50 text-sky-800",
         icon: <FileSearch className="h-5 w-5" />,

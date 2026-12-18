@@ -1,4 +1,4 @@
-import { savedProgress as projectProgress } from '@/lib/studentPlan';
+import { savedProgress as projectProgress, savedSectionCounts } from '@/lib/studentPlan';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Archive, BookOpen, FileSearch, FileText, HelpCircle, Lightbulb, PenLine, Plus } from 'lucide-react';
@@ -12,6 +12,7 @@ import { listAnalysisRecords, type StoredAnalysisRecord } from '@/lib/documentAn
 import { availableCopies } from '@/lib/sectionRecovery';
 import { savedWritingSection } from '@/lib/projectSectionNavigation';
 import { savedMarkingSummary } from '@/lib/markingPresentation';
+import { savedCheckTitle } from '@/components/DocumentChecklist';
 
 const dateLabel = (value: string) => {
   const date = new Date(value);
@@ -49,7 +50,7 @@ function SavedChecks({ userId }: { userId: string }) {
         {checks.map((check) => (
           <li key={check.id}><Link to="/document-analysis" state={{ documentAnalysisRecordId: check.id }} className="flex items-center gap-3 rounded-sm py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <FileSearch size={19} className="shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-medium">{check.fileName}</h3><p className="mt-1 text-xs text-muted-foreground">{savedMarkingSummary(check.result.rubricScore).primary} - {dateLabel(check.updatedAt)}</p></div>
+            <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-medium">{savedCheckTitle(check)}</h3><p className="mt-1 text-xs text-muted-foreground">{savedMarkingSummary(check.result.rubricScore).primary} · {dateLabel(check.updatedAt)}</p></div>
             <ArrowRight size={16} className="shrink-0 text-muted-foreground" />
           </Link></li>
         ))}
@@ -73,6 +74,7 @@ const Dashboard = () => {
   const activeProject = sortedProjects.find((project) => projectProgress(project) < 100) || sortedProjects[0];
   const hasTopic = Boolean(user?.researchTopic?.trim());
   const completed = activeProject && projectProgress(activeProject) === 100;
+  const counts = activeProject && savedSectionCounts(activeProject);
 
   const nextAction = activeProject
     ? { label: completed ? 'Open my project' : 'Continue writing', route: `/projects/${activeProject.id}${completed ? '' : '/edit'}` }
@@ -96,9 +98,9 @@ const Dashboard = () => {
   return (
     <DashboardLayout>
       <WorkspacePage className="research-dashboard space-y-4 text-foreground">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold leading-8">Research dashboard</h1>
-          <Button variant="ghost" size="sm" asChild className="gap-2">
+        <header className="flex flex-wrap items-center justify-between gap-x-2">
+          <h1 className="text-xl font-semibold leading-8 sm:text-2xl">Research dashboard</h1>
+          <Button variant="ghost" size="sm" asChild className="gap-1.5 px-1 text-primary sm:px-3">
             <Link to="/getting-started"><HelpCircle size={16} />Start here</Link>
           </Button>
         </header>
@@ -107,7 +109,7 @@ const Dashboard = () => {
           <ul>{recoveryLinks}</ul>
         </details>}
 
-        <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="border-y border-primary/15 bg-secondary/60 p-4 sm:p-5">
+        <section aria-labelledby={isLoading ? undefined : "next-step-heading"} className="rounded-xl border border-primary/15 bg-secondary/60 p-4 sm:p-5">
           {isLoading ? (
             <div role="status" className="min-h-40 animate-pulse motion-reduce:animate-none">
               <p className="text-sm text-muted-foreground">Loading your research...</p>
@@ -121,20 +123,30 @@ const Dashboard = () => {
           ) : (
             <div className={activeProject ? "grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6" : "grid gap-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-center lg:grid-cols-[minmax(0,1fr)_190px]"}>
               <div className="min-w-0">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
-                  {activeProject ? <PenLine size={15} /> : <Lightbulb size={15} className="text-warning" />}
-                  {activeProject ? completed ? 'Your latest project' : 'In progress' : 'Your next step'}
-                </p>
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    {activeProject ? <PenLine size={15} /> : <Lightbulb size={15} className="text-warning" />}
+                    {activeProject
+                      ? <span><span className="capitalize">{activeProject.type}</span> {completed ? 'self-reviewed' : 'in progress'}</span>
+                      : 'Your next step'}
+                  </p>
+                  {activeProject && <time className="text-xs text-muted-foreground" dateTime={activeProject.updatedAt}>Updated {dateLabel(activeProject.updatedAt)}</time>}
+                </div>
                 <h2 id="next-step-heading" className="max-w-3xl break-words text-lg font-semibold leading-snug sm:text-xl">
                   {activeProject ? activeProject.title : hasTopic ? 'Your topic is ready. Start your proposal.' : 'A good research project starts with a topic.'}
                 </h2>
                 {activeProject ? (
-                  <div className="mt-3 max-w-lg">
-                    <div className="mb-2 flex flex-wrap justify-between gap-3 text-xs text-muted-foreground">
-                      <span><span className="capitalize">{activeProject.type}</span> · Updated {dateLabel(activeProject.updatedAt)}</span>
-                      <span>{projectProgress(activeProject)}% self-reviewed</span>
+                  <div className="mt-4 max-w-lg space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm tabular-nums">
+                      {counts ? <>
+                        <strong className="font-semibold">{counts.filled} of {counts.total} sections filled</strong>
+                        <span className="text-muted-foreground">{counts.reviewed} of {counts.total} self-reviewed</span>
+                      </> : <span>{projectProgress(activeProject)}% self-reviewed</span>}
                     </div>
-                    <Progress value={projectProgress(activeProject)} className="h-1.5 bg-primary/10 shadow-none" aria-label="Project progress" />
+                    <Progress value={counts ? 100 * counts.filled / counts.total : projectProgress(activeProject)}
+                      className="h-1.5 bg-primary/10 shadow-none"
+                      aria-label={counts ? 'Filled sections' : 'Self-reviewed sections'}
+                      aria-valuetext={counts ? `${counts.filled} of ${counts.total} sections filled` : undefined} />
                   </div>
                 ) : (
                   <p className="mt-3 max-w-lg break-words text-sm leading-6 text-muted-foreground">
@@ -153,8 +165,8 @@ const Dashboard = () => {
                   <Link to={nextAction.route} state={!activeProject && hasTopic ? { prefillTitle: user?.researchTopic } : undefined}>
                   {nextAction.label}<ArrowRight size={16} /></Link>
                 </Button>
-                {activeProject && !completed && <Button asChild variant="ghost"><Link to={`/projects/${activeProject.id}`}>Project overview</Link></Button>}
-                {activeProject && <Button asChild variant="outline" className="min-h-11">
+                {activeProject && !completed && <Button asChild variant="outline"><Link to={`/projects/${activeProject.id}`}>Project overview</Link></Button>}
+                {activeProject && <Button asChild variant="ghost" className="min-h-11 text-primary">
                   <Link to={`/projects/${activeProject.id}?prepare=1`}>Prepare for submission</Link>
                 </Button>}
                 {!activeProject && !hasTopic && (
@@ -176,22 +188,26 @@ const Dashboard = () => {
             </div>
             {isLoading ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading projects...</p> : otherProjects.length ? (
               <ul className="divide-y">
-                {otherProjects.slice(0, 3).map(project => (
-                  <li key={project.id}>
-                    <Link to={`/projects/${project.id}`} className="group flex items-center gap-3 rounded-sm py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <FileText size={18} className="h-9 w-9 shrink-0 rounded-md bg-secondary p-2 text-primary" />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="line-clamp-2 break-words text-sm font-semibold leading-5 group-hover:text-primary">{project.title}</h3>
-                        <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                          <span className="capitalize">{project.type}</span>
-                          <span>{projectProgress(project)}% self-reviewed</span>
-                          <time dateTime={project.updatedAt}>Updated {dateLabel(project.updatedAt)}</time>
-                        </p>
-                      </div>
-                      <ArrowRight size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" />
-                    </Link>
-                  </li>
-                ))}
+                {otherProjects.slice(0, 3).map(project => {
+                  const sections = savedSectionCounts(project);
+                  return (
+                    <li key={project.id}>
+                      <Link to={`/projects/${project.id}`} className="group flex items-center gap-3 rounded-sm py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <FileText size={18} className="h-9 w-9 shrink-0 rounded-md bg-secondary p-2 text-primary" />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="line-clamp-2 break-words text-sm font-semibold leading-5 group-hover:text-primary">{project.title}</h3>
+                          <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            <span className="capitalize">{project.type}</span>
+                            <time dateTime={project.updatedAt}>Updated {dateLabel(project.updatedAt)}</time>
+                            {sections ? <span>{sections.filled}/{sections.total} filled · {sections.reviewed}/{sections.total} self-reviewed</span>
+                              : <span>{projectProgress(project)}% self-reviewed</span>}
+                          </p>
+                        </div>
+                        <ArrowRight size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" />
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             ) : !loadError && (
               <p className="py-3 text-sm text-muted-foreground">{activeProject ? 'Your only project is shown above.' : 'No projects yet.'}</p>

@@ -59,12 +59,13 @@ const Index = () => {
       </main>
 
       <footer className="border-t bg-card py-8">
-        <div className="container flex flex-col gap-3 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <p>© {new Date().getFullYear()} UHPAB Study. All rights reserved.</p>
-          <a href="/third-party-notices.txt" className="hover:text-foreground">Open-source notices</a>
-          <p className="max-w-xl">
-            Built to help Diploma Nursing and Midwifery students in Uganda create research proposals and reports with UHPAB guidance.
-          </p>
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between">
+          <p>&copy; {new Date().getFullYear()} UHPAB Study</p>
+          <nav aria-label="Policies and notices" className="flex flex-wrap gap-x-5">
+            <Link to="/privacy" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Privacy notice</Link>
+            <Link to="/terms" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Terms of service</Link>
+            <a href="/third-party-notices.txt" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Open-source notices</a>
+          </nav>
         </div>
       </footer>
     </div>

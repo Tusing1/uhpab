@@ -360,17 +360,17 @@ const GettingStarted = () => {
                   </div>
                   <h2 className="text-xl font-semibold">Writing and document review</h2>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    Use Advanced Researcher to revise sections, check your document and download feedback.
+                    New Premium subscriptions are currently unavailable. You can keep writing and checking document structure on the Free plan.
                   </p>
                   <Button className="mt-4 gap-2" onClick={() => navigate("/premium")}>
-                    See premium tools
+                    Compare plans
                     <ArrowRight size={16} />
                   </Button>
                 </div>
                 <div className="bg-muted/50 p-6 text-foreground">
                   <p className="text-sm text-muted-foreground">Student plan</p>
                   <p className="mt-2 text-xl font-semibold text-primary">{studentPremiumPricing.monthly.amount}</p>
-                  <p className="text-sm text-muted-foreground">per month, cancel anytime</p>
+                  <p className="text-sm text-muted-foreground">per month, for reference only</p>
                   <div className="mt-5 space-y-2 text-sm text-foreground">
                     <p>Section-by-section writing help</p>
                     <p>Detailed document review</p>
