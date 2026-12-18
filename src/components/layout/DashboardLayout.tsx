@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Portal as TooltipPortal } from '@radix-ui/react-tooltip';
 import { 
   ArrowLeft,
   LayoutDashboard, 
@@ -14,6 +17,7 @@ import {
   X,
   Shield,
   FileSearch,
+  Search,
   HelpCircle,
   Lightbulb,
   ChevronsUpDown,
@@ -47,8 +51,8 @@ import {
   applyFontSizePreference,
   applyReduceMotionPreference,
   getPrivacyModePreference,
-  getSidebarDefaultPreference,
-  SIDEBAR_DEFAULT_KEY,
+  useSidebarPreference,
+  setSidebarDefaultPreference,
   USER_PREFERENCE_EVENT,
 } from '@/lib/userPreferences';
 
@@ -73,6 +77,91 @@ const navigationIcons: Record<WorkspaceNavIcon, React.ReactNode> = {
   supervisor: <UserCheck size={18}/>, students: <GraduationCap size={18}/>,
 };
 
+// Search only destinations available in this workspace. Use ordinary links
+// so opening a tool from the editor preserves unsaved-work protection.
+const toolKeywords: Record<string, string> = {
+  '/projects': 'proposal report draft files saved reviews',
+  '/research-topic-generator': 'title research question',
+  '/chapter-work': 'draft section writing',
+  '/defence-slides': 'presentation powerpoint defense',
+  '/document-analysis': 'upload structure checklist report proposal',
+  '/content-improvement': 'edit paragraph',
+  '/humanizer': 'phrasing grammar',
+  '/plagiarism-checker': 'citations plagiarism references',
+  '/guidelines': 'format requirements',
+  '/marking-guide': 'rubric practice marks',
+  '/getting-started': 'roadmap steps',
+  '/feedback': 'contact problem',
+  '/settings': 'account privacy preferences',
+};
+
+function FindTool({ navigation }: { navigation: ReturnType<typeof workspaceNavigation> }) {
+  const [query, setQuery] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLUListElement>(null);
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const tools = navigation.groups.flatMap(group => group.items.map(item => ({
+    group: group.label, to: item.to, label: item.label, icon: navigationIcons[item.icon],
+  })));
+  tools.push({ group: 'Account', to: '/settings', label: 'Settings', icon: <Settings size={18} /> });
+  const matches = tools.filter(item => {
+    const haystack = [item.label, item.group, toolKeywords[item.to]].join(' ').toLowerCase();
+    return terms.every(term => haystack.includes(term));
+  });
+
+  return (
+    <Dialog onOpenChange={open => { if (!open) setQuery(''); }}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" aria-label="Find a tool" title="Find a tool"
+          className="text-muted-foreground hover:text-primary sm:size-9 md:w-auto md:border md:px-3">
+          <Search size={18} aria-hidden="true" />
+          <span className="hidden md:inline">Find a tool</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="workspace-chrome top-[6dvh] max-h-[88dvh] translate-y-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3 overflow-hidden p-4 sm:p-5">
+        <DialogHeader>
+          <DialogTitle>Find a tool</DialogTitle>
+          <DialogDescription className="sr-only">Search the tools in your workspace. Use the arrow keys to move through results.</DialogDescription>
+        </DialogHeader>
+        <div className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+          <Search className="shrink-0 text-muted-foreground" size={18} aria-hidden="true" />
+          <input ref={input} type="search" aria-label="Search workspace tools" placeholder="Search tools and guides"
+            className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none" value={query}
+            onChange={event => { setQuery(event.target.value); results.current?.scrollTo(0, 0); }}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              const first = results.current?.querySelector('a');
+              if (event.key === 'ArrowDown') { event.preventDefault(); first?.focus(); }
+              if (event.key === 'Enter' && query.trim()) { event.preventDefault(); first?.click(); }
+            }} />
+        </div>
+        <span role="status" className="sr-only">{matches.length === 1 ? '1 tool found' : matches.length + ' tools found'}</span>
+        <ul ref={results} className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain"
+          onKeyDown={event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            const links = Array.from(event.currentTarget.querySelectorAll('a'));
+            const index = links.findIndex(link => link === event.target);
+            if (index < 0) return;
+            event.preventDefault();
+            if (index === 0 && event.key === 'ArrowUp') input.current?.focus();
+            else links[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+          }}>
+          {matches.map(item => (
+            <li key={item.to}>
+              <DialogClose asChild>
+                <Link to={item.to} className="flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                  <span className="shrink-0 text-primary" aria-hidden="true">{item.icon}</span>{item.label}
+                </Link>
+              </DialogClose>
+            </li>
+          ))}
+          {!matches.length && <li className="px-3 py-6 text-sm text-muted-foreground">No tools found. Try a shorter search.</li>}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 const NavItem: React.FC<NavItemProps> = ({
   to,
   icon,
@@ -82,7 +171,7 @@ const NavItem: React.FC<NavItemProps> = ({
   onClick,
   desktopCollapsed,
 }) => {
-  return (
+  const link = (
     <Link
       to={to}
       className={cn(
@@ -93,7 +182,6 @@ const NavItem: React.FC<NavItemProps> = ({
       onClick={onClick}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      title={desktopCollapsed ? label : undefined}
     >
       <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden="true">
         {icon}
@@ -115,6 +203,15 @@ const NavItem: React.FC<NavItemProps> = ({
         </span>
       )}
     </Link>
+  );
+  if (!desktopCollapsed) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipPortal>
+        <TooltipContent side="right" sideOffset={10} className="workspace-chrome">{label}</TooltipContent>
+      </TooltipPortal>
+    </Tooltip>
   );
 };
 
@@ -170,15 +267,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  const pendingRailLink = useRef<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (headerRef.current && contentRef.current) return observeCssHeight(headerRef.current, contentRef.current, '--workspace-header-height');
   }, []);
-  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(
-    () => getSidebarDefaultPreference() === "compact"
-  );
+  const isDesktopSidebarCollapsed = useSidebarPreference() === 'compact';
   const [privacyMode, setPrivacyMode] = useState(() => getPrivacyModePreference());
   const routeKey = `${location.pathname}${location.search}${location.hash}`;
   const schoolAdmin = isSchoolAdmin();
@@ -203,28 +297,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const closeMobileSidebar = () => {
     setIsSidebarOpen(false);
   };
-
-  const handleNavClick: React.MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (isSidebarOpen || !isDesktopSidebarCollapsed) {
-      closeMobileSidebar();
-      return;
-    }
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    pendingRailLink.current = event.currentTarget.href;
-    setIsDesktopSidebarCollapsed(false);
-  };
-
-  // Expansion can remount a link inside a closed Guidance or Help group.
-  useEffect(() => {
-    if (isDesktopSidebarCollapsed || !pendingRailLink.current) return;
-    const links = sidebarRef.current?.querySelectorAll<HTMLAnchorElement>('a.workspace-link');
-    const target = Array.from(links ?? []).find(link => link.href === pendingRailLink.current);
-    pendingRailLink.current = null;
-    const group = target?.closest('details');
-    if (group) group.open = true;
-    target?.focus();
-  }, [isDesktopSidebarCollapsed]);
 
   useEffect(() => {
     if (!location.hash) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -287,34 +359,19 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   }, [navigationStack]);
 
   useEffect(() => {
-    const syncPreferences = (event?: Event) => {
+    const syncPreferences = () => {
       applyFontSizePreference();
       applyReduceMotionPreference();
       setPrivacyMode(getPrivacyModePreference());
-
-      if (
-        event instanceof CustomEvent &&
-        event.detail?.key === SIDEBAR_DEFAULT_KEY
-      ) {
-        setIsDesktopSidebarCollapsed(getSidebarDefaultPreference() === "compact");
-      }
-    };
-
-    const syncStoragePreferences = (event: StorageEvent) => {
-      if (!event.key) return;
-      syncPreferences();
-      if (event.key === SIDEBAR_DEFAULT_KEY) {
-        setIsDesktopSidebarCollapsed(getSidebarDefaultPreference() === "compact");
-      }
     };
 
     syncPreferences();
     window.addEventListener(USER_PREFERENCE_EVENT, syncPreferences);
-    window.addEventListener("storage", syncStoragePreferences);
+    window.addEventListener("storage", syncPreferences);
 
     return () => {
       window.removeEventListener(USER_PREFERENCE_EVENT, syncPreferences);
-      window.removeEventListener("storage", syncStoragePreferences);
+      window.removeEventListener("storage", syncPreferences);
     };
   }, []);
 
@@ -348,7 +405,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
   return (
     <div className={cn("study-surface workspace-shell flex min-h-screen", location.pathname === '/dashboard' && 'research-dashboard-shell')}
-      style={{ '--workspace-nav-width': isDesktopSidebarCollapsed ? '4.75rem' : '17rem' } as React.CSSProperties}>
+      style={{ '--workspace-nav-width': isDesktopSidebarCollapsed ? '4.75rem' : 'clamp(15rem, 19vw, 17rem)' } as React.CSSProperties}>
       <a href="#workspace-main" className="sr-only fixed left-4 top-3 z-[60] rounded-md bg-card p-3 text-sm font-medium shadow-md focus:not-sr-only" onClick={() => document.getElementById('workspace-main')?.focus()}>Skip to workspace</a>
       {/* Backdrop overlay */}
       {isSidebarOpen && (
@@ -362,6 +419,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       )}
       
       {/* Sidebar */}
+      <TooltipProvider delayDuration={200}>
       <aside id="workspace-navigation" ref={sidebarRef} aria-label="Workspace navigation" role={isSidebarOpen ? 'dialog' : undefined} aria-modal={isSidebarOpen ? true : undefined}
         className={cn(
           "workspace-chrome fixed inset-y-0 left-0 z-50 h-dvh w-80 max-w-[calc(100vw-3rem)] shrink-0 overflow-hidden border-r border-border bg-card text-foreground shadow-lg transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:z-20 lg:visible lg:w-[var(--workspace-nav-width)] lg:max-w-none lg:translate-x-0 lg:shadow-none lg:transition-none",
@@ -402,8 +460,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                       icon={navigationIcons[item.icon]}
                       label={item.label}
                       active={isNavActive(item.to)}
-                      onClick={handleNavClick}
-                      desktopCollapsed={isDesktopSidebarCollapsed}
+                      onClick={closeMobileSidebar}
+                      desktopCollapsed={isDesktopSidebarCollapsed && !isSidebarOpen}
                     />
                   ))}
                 </div>
@@ -428,7 +486,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
           </nav>
           
           <div className="shrink-0 space-y-1 border-t border-border px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            <NavItem to="/settings" icon={<Settings size={18} />} label="Settings" active={isNavActive('/settings')} onClick={handleNavClick} desktopCollapsed={isDesktopSidebarCollapsed} />
+            <NavItem to="/settings" icon={<Settings size={18} />} label="Settings" active={isNavActive('/settings')} onClick={closeMobileSidebar} desktopCollapsed={isDesktopSidebarCollapsed && !isSidebarOpen} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" aria-label="Account menu" title="Account menu" className={cn("flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isDesktopSidebarCollapsed && "lg:justify-center lg:px-0")}>
@@ -452,6 +510,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
           </div>
         </div>
       </aside>
+      </TooltipProvider>
       
       {/* Main content */}
       <div ref={contentRef} className="flex min-w-0 flex-1 flex-col">
@@ -475,7 +534,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               variant="ghost"
               size="icon"
               className="hidden size-9 shrink-0 text-primary lg:inline-flex"
-              onClick={() => setIsDesktopSidebarCollapsed((current) => !current)}
+              onClick={() => setSidebarDefaultPreference(isDesktopSidebarCollapsed ? 'expanded' : 'compact')}
               aria-label={isDesktopSidebarCollapsed ? "Open navigation" : "Collapse navigation"}
               title={isDesktopSidebarCollapsed ? "Open navigation" : "Collapse navigation"}
               aria-expanded={!isDesktopSidebarCollapsed}
@@ -502,6 +561,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             </div>
             
             <div className="ml-auto flex shrink-0 items-center sm:gap-2">
+              <FindTool navigation={navigation} />
               <Button variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground sm:size-9" onClick={() => reportProblem()} aria-label="Report a problem" title="Report a problem"><MessageSquareWarning size={18} /></Button>
               {showPrimaryAction && (
                 <Button
