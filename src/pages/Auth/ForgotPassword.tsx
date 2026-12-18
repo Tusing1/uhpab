@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { authDestination, authLink } from "@/lib/loginReturnPath";
 import { AlertCircle, MailCheck } from "lucide-react";
 
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -10,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 
 const ForgotPassword = () => {
+  const location = useLocation();
+  const login = authLink('/login', authDestination(location.state?.from, location.search));
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -31,7 +34,7 @@ const ForgotPassword = () => {
       });
 
       if (resetError) throw resetError;
-      setMessage("Check your email for the secure reset link.");
+      setMessage("If an account exists for this address, open the latest link in your email to choose a new password.");
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : "Password reset could not be started.");
     } finally {
@@ -45,11 +48,11 @@ const ForgotPassword = () => {
       title="Reset password"
       description="Enter your account email and we will send a secure reset link."
       icon={<MailCheck className="h-6 w-6" />}
-      backTo="/login"
+      backTo={login}
       backLabel="Back to sign in"
       footer={
         <div className="text-center text-sm text-muted-foreground">
-          <Link to="/login" className="font-medium text-primary hover:underline">
+          <Link to={login} className="font-medium text-primary hover:underline">
             I remember my password
           </Link>
         </div>
@@ -63,7 +66,7 @@ const ForgotPassword = () => {
           </Alert>
         )}
         {message && (
-          <Alert className="border-success/25 bg-success-muted text-success">
+          <Alert role="status" className="border-success/25 bg-success-muted text-success">
             <MailCheck className="h-4 w-4" />
             <AlertDescription>{message}</AlertDescription>
           </Alert>
@@ -74,6 +77,9 @@ const ForgotPassword = () => {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="name@example.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}

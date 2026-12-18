@@ -1,7 +1,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { authDestination, authLink } from '@/lib/loginReturnPath';
+import { authDestination, authLink, describeDestination } from '@/lib/loginReturnPath';
+import { PasswordField } from './PasswordField';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,9 +51,11 @@ const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const destination = authDestination(location.state?.from, location.search);
-  const returnTo = destination ?? (topicMode === 'generate-topic'
+  const requestedPage = destination ?? (topicMode === 'generate-topic'
     ? '/research-topic-generator?from=signup&type=proposal'
     : researchTopic.trim() ? '/projects/new?type=proposal' : '/getting-started');
+  const returnTo = requestedPage === '/projects/new?type=proposal' && topicMode === 'have-topic' && researchTopic.trim()
+    ? '/projects/new?type=proposal&from=signup' : requestedPage;
   const signupLock = React.useRef(false);
   const alertRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -149,7 +152,7 @@ const Register = () => {
     <AuthShell
       eyebrow="Student account"
       title="Create account"
-      description="Enter your student details as they appear on your school records."
+      description={destination ? `Create your free account to continue to ${describeDestination(destination)}. Use the details on your school records.` : 'Enter your student details as they appear on your school records.'}
       icon={<UserPlus className="h-6 w-6" />}
       contentClassName="max-w-2xl"
       footer={
@@ -276,10 +279,9 @@ const Register = () => {
                 <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="password">Password</Label>
-                  <Input 
+                  <PasswordField
                     id="password"
                     name="new-password"
-                    type="password" 
                     autoComplete="new-password"
                     defaultValue={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -289,10 +291,9 @@ const Register = () => {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword">Confirm password</Label>
-                  <Input 
+                  <PasswordField
                     id="confirmPassword"
                     name="confirm-password"
-                    type="password" 
                     autoComplete="new-password"
                     defaultValue={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
