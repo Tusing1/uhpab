@@ -12,7 +12,7 @@ const emptySource = (): ChapterSource => ({ id: crypto.randomUUID(), title: '', 
 
 export default function ChapterSources({ workspace: w, sectionId, disabled, onChange, onInsert }: {
   workspace: ChapterWorkspace; sectionId: string; disabled: boolean;
-  onChange: (next: ChapterWorkspace) => void; onInsert: (citation: string) => void;
+  onChange: (next: ChapterWorkspace) => void; onInsert?: (citation: string) => void;
 }) {
   const [source, setSource] = useState(emptySource);
   const [query, setQuery] = useState('');
@@ -35,6 +35,9 @@ export default function ChapterSources({ workspace: w, sectionId, disabled, onCh
   return <details className="chapter-details" open={evidenceRequired && sourceCount === 0}>
     <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Sources and supporting evidence{evidenceRequired && <RequiredMark />} · {sourceCount} saved</summary>
     <div className="mt-4 space-y-4">
+      {w.chapterKey==='chapter2' && sectionId==='introduction' && <p className="text-sm text-muted-foreground">
+        Add the author and year, full reference and one finding about your outcome in your own words. Include the group and place studied. Save the source, then save the chapter.
+      </p>}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 space-y-1 text-sm">Find source details (optional)
           <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Paste a DOI, article title or the exact webpage URL" disabled={blocked} />
@@ -47,7 +50,7 @@ export default function ChapterSources({ workspace: w, sectionId, disabled, onCh
         <p className="mt-1 break-words text-xs text-muted-foreground">{s.citationText} · {s.intendedUse || 'All sections'}</p>
         {/^\d{4}$/.test(s.year) && researchYear - Number(s.year) > 10 && !s.acceptedOld && <p className="mt-1 text-xs text-amber-700">Over 10 years old for this research year. Confirm its suitability.</p>}
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={blocked} onClick={() => onInsert(s.citationText)}>Insert citation</Button>
+          {onInsert && <Button size="sm" variant="outline" disabled={blocked} onClick={() => onInsert(s.citationText)}>Insert citation</Button>}
           <Button size="sm" variant="ghost" disabled={blocked} onClick={() => setSource(s)}>Edit source</Button>
           <Button size="icon" variant="ghost" title="Remove source" aria-label={`Remove source ${s.title}`} disabled={blocked}
             onClick={() => { onChange(changeWorkspaceContext(w, { sources: w.sources.filter(item => item.id !== s.id) })); if (source.id === s.id) setSource(emptySource()); }}><Trash2 size={14} /></Button>

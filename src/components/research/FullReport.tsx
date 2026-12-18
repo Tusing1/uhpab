@@ -114,6 +114,9 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
       {jump(readiness.approval.section,readiness.approval.key,'Awaiting supervisor approval')}
     </div>
     <p className="text-xs text-muted-foreground">Keep original evidence and signed approvals separately. A written section is not proof of approval. If uploads are unavailable, include the supporting files with your submission.</p>
+    {!chapters.chapter2?.introduction && <p className="rounded-lg border bg-muted/40 p-3">
+      {jump('chapter2','introduction','Write section 2.0')} with a finding about your study outcome. The report tool leaves this section for you to complete.
+    </p>}
     {missing.length?<div><strong>Complete first</strong><ul>{missing.map(m=>{
       const [section,key]=m.includes('.')?m.split('.'):m.startsWith('Reviewed')?['chapter4','objectiveFindings']:['chapter2','body'];
       return <li key={m}>{jump(section,key,m.replace('.',' · ').replace(/([a-z])([A-Z0-9])/g,'$1 $2'))}
