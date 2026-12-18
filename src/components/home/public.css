@@ -1,0 +1,165 @@
+/* Public routes can load without the signed-in navigation or its theme. */
+.public-study {
+  --entry-feature: linear-gradient(108deg, #093d3f, #0b5854 72%, #0b645b);
+  --entry-serif: Cambria, Georgia, serif;
+  --entry-gold: #f5cb7b;
+  --entry-padding: clamp(1rem, 3vw, 2rem);
+  --entry-shadow: 0 4px 16px #103a3509;
+  background: #f2f6f5;
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+.dark .public-study { background: #101918; }
+.public-study :is(h1,h2) {
+  font-family: var(--entry-serif);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+  text-wrap: pretty;
+}
+.public-study :is(button,a) { text-underline-offset: .2em; }
+.public-study :is(button:not([role="switch"]),a).inline-flex { border-radius: .6rem; }
+.public-home > header nav a { min-height: 44px; }
+.public-home > header nav a:first-child { color: hsl(var(--primary)); }
+.public-home .welcome-panel {
+  width: min(69rem, calc(100% - 3rem));
+  margin: 1.5rem auto 0;
+  padding: clamp(1.4rem, 3.4vw, 2.75rem);
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  column-gap: 1.5rem;
+  row-gap: 2rem;
+  background: var(--entry-feature);
+  color: #fff;
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 20px -12px #123c3780;
+}
+.welcome-copy p:first-child { color: #ffe1a2; }
+.welcome-copy h1 { font-size: clamp(2.75rem, 5vw, 4rem); margin: .7rem 0; }
+.welcome-copy h1 + p { color: #e1f0ec; }
+.welcome-copy .welcome-account { background: var(--entry-gold); color: #113636; }
+.welcome-copy .welcome-account:hover { background: #ffdfa1; }
+.welcome-copy .welcome-plans { color: white; }
+.welcome-copy .welcome-plans:hover { background: #ffffff18; }
+.public-home .welcome-panel a:focus-visible,
+.public-policy header a:focus-visible {
+  outline: 2px solid #ffe1a2;
+  outline-offset: 3px;
+}
+.welcome-book {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  background: url('/research-notebook.webp') center / contain no-repeat,
+              radial-gradient(ellipse closest-side, #c5f2e580, transparent);
+}
+.welcome-tasks {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .75rem;
+}
+.welcome-tasks a {
+  background: #ffffff0d;
+  color: white;
+  border-color: #ffffff65;
+  text-align: left;
+}
+.welcome-tasks a svg:first-child { color: var(--entry-gold); }
+.welcome-tasks a:hover { background: #ffffff22; color:white; border-color:#ffffffa1; }
+.public-home :is(.public-tools,#plans) h2 { font-size: clamp(1.6rem, 2.5vw, 2rem); }
+.public-tool,.public-plan,.public-auth .access-form {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  box-shadow: var(--entry-shadow);
+  min-width: 0;
+}
+.public-tool {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  padding: 1.2rem;
+}
+.public-tool:hover { border-color: hsl(var(--primary) / .45); }
+.public-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: .6rem;
+  color: hsl(var(--primary));
+  background: hsl(var(--secondary));
+}
+.public-plan { padding: var(--entry-padding); }
+.public-plan h3 { font-family: var(--entry-serif); }
+.public-plan h3 + p, .public-plan p[aria-live] { color: hsl(var(--primary)); }
+.public-home #plans [role="tab"] { min-height: 44px; }
+.public-home #plans [role="tab"][aria-selected="true"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.public-auth .access-intro, .public-policy article header {
+  background: var(--entry-feature);
+  color: white;
+  padding: var(--entry-padding);
+  border-radius: 1rem;
+}
+.access-intro h2 { font-size: clamp(1.8rem, 2.65vw, 2.35rem); }
+.public-auth .access-intro p { color: #d7ece7; font-size: .975rem; line-height: 1.65; }
+.access-intro svg, .public-policy article header a { color: var(--entry-gold); }
+.access-intro ul { border-top: 1px solid #ffffff38; padding-top: 1.25rem; }
+.access-intro li { line-height:1.55; }
+.public-auth .access-form { padding: var(--entry-padding); }
+.public-auth .access-heading h1 { font-size: clamp(1.6rem, 2.7vw, 2rem); }
+.access-heading .access-eyebrow {
+  font-size: .75rem;
+  font-weight: 650;
+  letter-spacing: .045em;
+  color: hsl(var(--primary));
+}
+.access-heading .access-icon {
+  border-radius: .75rem;
+  background: var(--entry-feature);
+  color: var(--entry-gold);
+}
+.access-form :is(input,textarea,button[role="combobox"]) { border-radius: .6rem; min-height: 44px; }
+.access-form form :is(input,textarea,button,summary) { scroll-margin-block: 5rem; }
+.access-form form label { line-height: 1.45; }
+.access-form form button[role="combobox"] { height:auto; }
+.access-form form button[role="combobox"] > span {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.45;
+}
+.access-form form summary { color: hsl(var(--primary)); }
+.access-form form legend { color: hsl(var(--primary)); font-size: .95rem; }
+.access-form form button[type="submit"] { min-height: 46px; font-size: .975rem; }
+.access-form a.text-primary { font-weight: 600; text-decoration: underline; }
+.public-policy article { padding: var(--entry-padding); }
+.public-policy article header {
+  margin: calc(-1 * var(--entry-padding));
+  margin-bottom: 0;
+  padding-top: 1rem;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.public-policy h1 { margin-top: .5rem; font-size: clamp(2rem, 4vw, 2.5rem); }
+.public-policy article header p { color: #d7ece7; }
+.policy-text h2 { font-size: 1.3rem; margin-bottom: .65rem; }
+.public-missing h1 { color: hsl(var(--primary)); font-size: 4.5rem; }
+.public-missing section { border-top: 4px solid var(--entry-gold); }
+@media (min-width:1024px) and (min-height:650px) {
+  .public-access:has(.access-form fieldset) .access-intro { position:sticky; top:2rem; align-self:start; }
+}
+@media (max-width:767px) {
+  .public-home .welcome-panel { width:calc(100% - 2rem); grid-template-columns:minmax(0,1fr); margin-top:1rem; row-gap:1.25rem; }
+  .welcome-book { display:none; }
+  .welcome-tasks { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  .public-tool { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:1rem; row-gap:.35rem; padding:1rem; }
+  .public-tool-icon { grid-row:1/3; align-self:start; }
+  .public-tool span {grid-column:2;}
+  .access-form :is(input,textarea,button[role="combobox"]) { font-size:1rem; }
+}
+@media (max-width:420px) {
+  .public-home .welcome-panel {padding:1.1rem;}
+  .welcome-copy :is(.welcome-account,.welcome-plans) {padding-inline:.65rem; font-size:.825rem;}
+  .welcome-copy h1 {font-size:2.3rem;}
+}
