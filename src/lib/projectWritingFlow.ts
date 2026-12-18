@@ -150,6 +150,7 @@ export function projectChapterWorkspace(data: WritingForm, type: 'proposal' | 'r
     let target: string | null = ids.includes(use) ? use : null;
     if (!use) target = '';
     // The Sources menu uses chapter-wide categories as well as exact section IDs.
+    if (section === 'chapter2' && use === 'literatureIntroduction') target = 'introduction';
     if (section === 'chapter2' && /^objective[123]$/.test(use) && Number(use.at(-1)) <= Number(context.objectiveCount)) target = 'body';
     if (section === 'chapter3' && use === 'methodology') target = '';
     return target === null ? [] : [{ ...source, notes: source.notes || '', intendedUse: target }];

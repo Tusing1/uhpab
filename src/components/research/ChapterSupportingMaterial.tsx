@@ -35,7 +35,7 @@ export default function ChapterSupportingMaterial({ workspace, sectionId = works
   return <details className="border-y py-3">
     <summary className="cursor-pointer text-sm font-medium">Supporting material <span className="font-normal text-muted-foreground">(optional){files.length ? ` · ${files.length} attached` : ''}</span></summary>
     <div className="mt-4 space-y-4">
-      <p className="text-sm text-muted-foreground">Your topic supplies the study location and respondents. Add sources if you have them, or generate a draft and we will look for published evidence.</p>
+      <p className="text-sm text-muted-foreground">Your topic supplies the study location and respondents. Save the findings you want to cite under Sources and supporting evidence. Links alone do not confirm what a study found.</p>
       <label className="block space-y-2 text-sm">Public source links<Textarea disabled={disabled || reading} value={workspace.context.sourceLinks || ''} onChange={e => set('sourceLinks', e.target.value)} placeholder="https://www.who.int/...&#10;Paste one public article or report link per line. No APA typing needed." /></label>
       {!!workspace.context.sourceLinks?.trim() && !publicSourceLinks(workspace.context.sourceLinks).length && <p className="text-sm text-amber-800">Use public HTTPS links without sign-in tokens, query strings or private addresses.</p>}
       <label className="block space-y-2 text-sm">Helpful facts or instructions for this study<Textarea disabled={disabled || reading} value={workspace.context.additional || ''} onChange={e => set('additional', e.target.value)} placeholder="Optional: why this study matters locally, confirmed figures with their dates/source, or corrections to your study setting." /></label>

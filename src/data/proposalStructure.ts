@@ -191,7 +191,8 @@ const proposalStructure: ResearchStructure = {
         requirements: [
           'Not more than half a page',
           'Start with an overview of the dependent variable',
-          'Explain how the chapter is arranged according to objectives'
+          'Briefly say what other scholars have reported about this outcome (UHPAB p. 40)',
+          'You may briefly show how the review follows the specific objectives'
         ]
       },
       body: {

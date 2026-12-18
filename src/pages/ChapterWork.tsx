@@ -1,3 +1,5 @@
+import OpeningLength from '@/components/research/OpeningLength';
+import { checkOpeningLength, overHalfPage, checkManually } from '@/lib/openingLength';
 import AcademicProfile from '@/components/research/AcademicProfile';
 import { academicProfile } from '@/lib/academicProfile';
 import { checkDraftSources } from '@/lib/sourceReview';
@@ -15,6 +17,7 @@ import ChapterSupportingMaterial from '@/components/research/ChapterSupportingMa
 import { assistedChapterDraft } from '@/lib/assistedChapterDraft';
 import ChapterStudyDetails from '@/components/research/ChapterStudyDetails';
 import DraftComparison from '@/components/research/DraftComparison';
+import ChapterSources from '@/components/research/ChapterSources';
 import SectionExplanation from '@/components/research/SectionExplanation';
 import ResearchProjectTools from '@/components/research/ResearchProjectTools';
 import { workspaceForm, studySection } from '@/lib/researchStudyTools';
@@ -173,6 +176,10 @@ export default function ChapterWork() {
     if (unfinished && !window.confirm('This contains unfinished or unreviewed sections. Download an editable draft anyway?')) return;
     setBusy('Preparing DOCX'); setError('');
     try {
+      if (draft.chapterKey==='chapter2' && draft.selectedSectionIds.includes('introduction') && draft.sections.introduction?.content) {
+        const fit = await checkOpeningLength(draft.sections.introduction.content);
+        if(fit!=='fits') toast.warning(fit==='over'?overHalfPage:checkManually);
+      }
       const text = draft.selectedSectionIds.map(key => draft.sections[key]?.content || '').join(' ');
       const sources = citedWorkspaceSources(draft, text);
       const blob = await buildTemplateDocx(draft.documentType, { title: draft.topic, chapters: { [draft.chapterKey]: Object.fromEntries(draft.selectedSectionIds.map(key => [key, draft.sections[key]?.content || ''])), references: { content: sources.map(s => s.apaReference).join('\n\n') }, _sourcesLibrary: sources } }, { chapterKey: draft.chapterKey, sectionIds: draft.selectedSectionIds });
@@ -263,9 +270,12 @@ export default function ChapterWork() {
           {study && <AcademicProfile study={study} />}
           {pendingDraft&&<DraftComparison open notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{const currentDraft=current.current;if(!currentDraft || currentDraft.id!==pendingDraft.workspace.id || currentDraft.activeSectionId!==pendingDraft.id || (currentDraft.sections[pendingDraft.id]?.content||'')!==pendingDraft.current || workspaceFingerprint(currentDraft)!==pendingDraft.fingerprint){setError('The section or study details changed. Generate another comparison.');setPendingDraft(null);return;}edit({...pendingDraft.workspace,sections:{...currentDraft.sections,[pendingDraft.id]:{content:pendingDraft.proposed,previousContent:pendingDraft.current,status:'drafting'}}});if(pendingDraft.notices.length)toast.info(pendingDraft.notices.join(' '),{duration:12000});setPendingDraft(null);}}/>}
           <ChapterStudyDetails workspace={draft} sectionId={id} disabled={!!busy||!!pendingDraft} onChange={edit} />
-          <ChapterSupportingMaterial key={draft.id} workspace={draft} disabled={!!busy} onChange={edit} onReading={reading => setBusy(reading ? 'Reading supporting file' : '')} />
+          {(draft.chapterKey === 'chapter2' || ['background','statementOfProblem'].includes(id)) &&
+            <ChapterSources key={'sources-'+draft.id} workspace={draft} sectionId={id} disabled={!!busy || !!pendingDraft} onChange={edit} />}
+          <ChapterSupportingMaterial key={'support-'+draft.id} workspace={draft} disabled={!!busy} onChange={edit} onReading={reading => setBusy(reading ? 'Reading supporting file' : '')} />
           {needs.length > 0 && <p className="text-sm text-amber-800" role="status">Before generating: {needs.join('; ')}. You can still write and save below.</p>}
           <div className="flex flex-wrap items-center gap-3"><Button variant="outline" disabled={!!busy} onClick={generate}><Sparkles size={16} className="mr-2" />{hasContent ? 'Regenerate draft' : 'Generate draft'}</Button>{draft.sections[id]?.previousContent && <Button variant="ghost" disabled={!!busy} onClick={() => { const old = draft.sections[id]; edit({ ...draft, sections: { ...draft.sections, [id]: { ...old, content: old.previousContent!, previousContent: old.content, status: 'drafting' } } }); }}><Undo2 size={16} className="mr-2" />Undo replacement</Button>}<span className="text-xs text-muted-foreground">{plainChapterText(content).split(/\s+/).filter(Boolean).length} words</span></div>
+          {draft.chapterKey==='chapter2' && id==='introduction' && <OpeningLength html={content} />}
           <div className="chapter-manuscript"><h3>{chapterStructure(draft.documentType, draft.chapterKey).title}</h3><h4>{section.title}</h4><RichTextEditor key={id} value={content} onChange={setContent} disabled={!!busy} placeholder="Write your section here" /></div>
           <label className="flex items-start gap-3 text-sm"><input className="mt-1" type="checkbox" disabled={!!busy || !hasContent} checked={draft.sections[id]?.status === 'reviewed'} onChange={e => markReviewed(e.target.checked)} />I have read this section and checked its facts and sources.</label>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><Button variant="outline" disabled={!!busy} onClick={() => save()}><Save size={16} className="mr-2" />Save</Button><span role="status" className="text-xs text-muted-foreground">{busy || (dirty ? 'Unsaved changes' : 'Saved')}</span><Button disabled={!!busy} onClick={async () => { const index = draft.selectedSectionIds.indexOf(id); const nextId = draft.selectedSectionIds[index + 1]; const result = await save(nextId ? { ...draft, activeSectionId: nextId } : draft); if (result) { toast.success(nextId ? 'Saved. Next section ready.' : 'Chapter saved.'); editorPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>Save and {draft.selectedSectionIds.indexOf(id) === draft.selectedSectionIds.length - 1 ? 'finish' : 'next'}<ArrowRight size={16} className="ml-2" /></Button></div>

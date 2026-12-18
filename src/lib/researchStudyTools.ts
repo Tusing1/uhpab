@@ -7,6 +7,7 @@ import { normalizeSpecificObjectives, parseResearchTopic, readResearchList } fro
 import { compareStudySteps, type StudyComparison } from './studyComparison';
 import { extractResearchCitations, hasReadableResearchReference } from './researchCitations';
 import { sectionGuidance } from './sectionGuidance';
+import { openingProblems } from './literatureOpening';
 import { assertUhpabDraftAllowed, getUhpabSectionContract } from './uhpabWritingEngine';
 export type StudyField = 'setting' | 'population' | 'objectives' | 'design' | 'sample' | 'sampling' | 'period';
 export const studyFields: Array<{
@@ -168,7 +169,8 @@ export function readinessChecks(form: WritingForm, type: 'proposal' | 'report', 
         const text = plainChapterText(html);
         const placeholder = /\[\[|\[(?:citation needed|verify|insert|add|provide|replace|enter)\b/i.test(text);
         const guide = sectionGuidance({projectTitle:form.title,projectType:type,sectionKey:key,componentId:id,componentLabel:meta.title,guidelines:meta});
-        checks.push({ id: `section-${key}-${id}`, status: !text || placeholder ? 'needs-attention' : sectionReviewed(form, key, id) ? 'passed' : 'manual', title: meta.title, detail: !text ? guide.purpose : placeholder ? 'Replace the marked gaps with information you can verify.' : guide.check, section: key, component: id });
+        const openingIssue = key === 'chapter2' && id === 'introduction' && text ? openingProblems(text,form.title)[0] : undefined;
+        checks.push({ id: `section-${key}-${id}`, status: !text || placeholder || openingIssue ? 'needs-attention' : sectionReviewed(form, key, id) ? 'passed' : 'manual', title: meta.title, detail: !text ? guide.purpose : placeholder ? 'Replace the marked gaps with information you can verify.' : openingIssue || guide.check, section: key, component: id });
         const citations = extractResearchCitations(text.replace(/&amp;/gi,'&'));
         for (const citation of citations) {
             if (hasReadableResearchReference(referenceText,citation.author,citation.year)) continue;
@@ -188,7 +190,7 @@ export function readinessChecks(form: WritingForm, type: 'proposal' | 'report', 
                 if (!extractResearchCitations(source.citationText || '').some(c => missing.has(c.key)) && !normalize(referenceText).includes(normalize(source.apaReference)))
                     checks.push({ id: `reference-${key}-${id}-${source.id}`, status: 'needs-attention', title: 'Cited source missing from reference page', detail: source.title, section: 'references', component: 'content' });
             const limit = getUhpabSectionContract(workspaceWritingContext(w, id)).maxWords;
-            if (limit && text.split(/\s+/).length > limit)
+            if (limit && !guide.literatureOpening && text.split(/\s+/).length > limit)
                 checks.push({ id: `length-${key}-${id}`, status: 'needs-attention', title: `Length: ${meta.title}`, detail: `Keep within this section's ${limit}-word limit.`, section: key, component: id });
         }
     }

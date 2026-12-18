@@ -1,3 +1,4 @@
+import OpeningLength from '@/components/research/OpeningLength';
 import { manuscriptProseMetrics } from '@/lib/manuscriptContent';
 import { sectionDraftBudget } from '@/lib/sectionDraftBudgets';
 import { citationAudit, citationLabel } from '@/lib/studentPlan';
@@ -377,6 +378,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
                 <button type="button" className="min-h-11 font-medium text-primary underline" onClick={onReferences}>Open reference manager</button>}
             </div>
           )}
+          {chapter==='chapter2' && component==='introduction' && <OpeningLength html={(isEditing ? temporaryContent : currentValue) || ''} />}
           {isEditing && activeHasContent && checkPrompt && <p className="mt-4 text-sm font-medium">{checkPrompt}</p>}
           {onReview && activeHasContent && <label className="review-confirmation flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={reviewed} onChange={event => onReview(event.target.checked)} />I have checked this section's wording, facts and sources.</label>}
         </div>

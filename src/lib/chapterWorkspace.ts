@@ -1,6 +1,7 @@
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
 import { GUIDELINE_VERSION } from '@/data/researchGuidelineRules';
 import type { UhpabWritingContext } from './uhpabWritingEngine';
+import { openingProblems } from './literatureOpening';
 import { assertUhpabDraftAllowed } from './uhpabWritingEngine';
 import { normalizeSpecificObjectives, parseResearchTopic, readResearchList } from './researchFormulation';
 
@@ -66,7 +67,7 @@ export function inferredStudyContext(w: ChapterWorkspace): Record<string, string
   } catch { return w.context; }
 }
 export function workspaceSources(w: ChapterWorkspace, id: string) {
-  return w.sources.filter(s => s.notes.trim() && s.apaReference.trim() && s.citationText.trim() && (!s.intendedUse || s.intendedUse === id));
+  return w.sources.filter(s => s.notes.trim() && s.apaReference.trim() && s.citationText.trim() && (!s.intendedUse || s.intendedUse === id || (w.chapterKey === 'chapter2' && id === 'introduction' && s.intendedUse === 'body')));
 }
 export function citedWorkspaceSources(w: ChapterWorkspace, html: string) {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -106,6 +107,10 @@ export function reviewWorkspaceSection(w: ChapterWorkspace, id: string): Chapter
   const section = w.sections[id];
   if (!plainChapterText(section?.content || '')) throw new Error('Write this section before marking it reviewed.');
   if (/\[\[|\[citation needed\]|\[(?:verify|insert|add|provide)\b/i.test(section.content)) throw new Error('Resolve the remaining placeholders before marking this section reviewed.');
+  if (w.chapterKey === 'chapter2' && id === 'introduction') {
+    const issue = openingProblems(section.content,w.topic)[0];
+    if (issue) throw new Error(issue);
+  }
   assertUhpabDraftAllowed(section.content, { ...workspaceWritingContext(w, id), knownSources: w.sources });
   let next = w;
   if (id === 'specificObjectives') {

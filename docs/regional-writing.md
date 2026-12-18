@@ -1,5 +1,33 @@
 # Regional writing calibration, December 2026
 
+## Phase 38 recheck on 18 December 2026
+
+The August 2025 UHPAB Research Guidelines in the app match the local guideline PDF byte for byte. The SHA-256 digest is 58E6A511CF3FD5BA7C31E0FA68B1E63B5AF67F5059956F48FF0312721726D360. Add 14 to a printed page number to open that page in this particular scan. Check the offset again if the PDF is replaced. Each active editor section has a printed page and a short paraphrase. The manuscript does not include the instructions.
+
+A fresh local check of Sample Report counted 189 DOCX files and 155 PDFs. The legacy DOC was left out. After removing 75 byte duplicates, 30 high-overlap copies, two short extracts and 13 texts without sufficient report structure, 224 candidates remained (132 DOCX and 92 PDF). The overlap test looked for more than 62% shared eight-word sequences in the smaller document. This pass required a final chapter and at least five readable sections, so the counts differ slightly from the earlier pass below. These samples describe writing habits. They have no verified examination results.
+
+| Introduction | Readable examples | Median words | Common opening |
+| --- | ---: | ---: | --- |
+| 1.0 | 192 | 26 | This chapter presents |
+| 2.0 | 213 | 42 | This chapter presents / reviews |
+| 3.0 | 218 | 51 | This chapter presents / describes |
+| 4.0 | 214 | 43 | This chapter presents |
+| 5.0 | 199 | 35 | This chapter presents / discusses |
+
+Of 213 identifiable literature introductions, 185 began with “This chapter”, 149 mentioned an objective and 132 used words for sources such as journals, textbooks or databases. Only three contained a four-digit year. None contained “complex” or “typically”, although both occur elsewhere in the reports. Use direct sentences and preserve necessary technical terms.
+
+Printed p. 40 sets the maximum length of section 2.0 at half a page. Begin with an overview of the study outcome and briefly give what other scholars reported about it. For generated drafts the app asks for cited evidence. Students may link the review to the objectives. The middle half of the sample measured approximately 34–53 words. This observation imposes no word count, character count or paragraph count.
+
+The app measures the prose in half of the printable A4 area, excluding the chapter and section headings. The check uses the same text width, type size, line spacing and paragraph gaps as the manuscript PDF. The editor previews plain text in the selected PDF font or bundled Tinos. The PDF check uses the formatted paragraphs and the final font. Ask students to check the layout again in Word if they change fonts or formatting. Keep editable text intact and flag overlong sections. Detailed comparisons, gaps, at least five pages and 20 in-text citations belong to 2.1. Students must check the cited paper, population and denominator. Automated checks only compare the wording, author, year and figures against supplied notes.
+
+A separate set of 218 title-page extracts contained a submission statement and diploma wording. Many also mentioned a supervisor. The model on printed p. 27 takes priority. Use the approved title, By, candidate name, HTIN, the correct submission statement, award and Board, then the month and year. Keep signatures on the appropriate pages. Do not infer a word count from title-page extracts that can include adjacent text.
+
+The purpose had a median of 22 words (209 extracts), the specific objectives 54 (201) and the research questions 54 (209). Natural openings included “To assess”, “To determine” and “What are”. In Chapter Three, 172 of 214 setting extracts began with “The study was”. Population descriptions had a median of 27 words (212) and design descriptions 54 (218). Adapt the tense to the study stage. Never copy a design, permission, location or finding from another student's report.
+
+The worked example in the editor draws on [Kayiwa et al. (2022)](https://pubmed.ncbi.nlm.nih.gov/32347736/). The published example stays outside student prompts. No sample reports, participant data or student names are bundled with these rules.
+
+## Earlier calibration
+
 Authority: UHPAB Research Guidelines (August 2025 edition in public/uhpab-research-guidelines.pdf), printed pp. 34, 38-41, 46, 48-49. Prioritise the guide over examples. No fixed opening words or automatic scoring thresholds were derived from student scripts.
 
 Local pass: 189 DOCX and 155 PDFs. One legacy DOC was not parsed. Excluded 75 byte duplicates, 30 high-overlap texts (>62% of the shorter set of eight-word sequences), two short extracts and eleven without usable full-report structure. Retained 226 candidate reports, not necessarily independent or accepted. Measured numbered sections between identifiable headings in the same chapter; normalised whitespace, skipped short/ambiguous extracts. Counts vary by section. No names, sample bodies or source files included.

@@ -1,14 +1,15 @@
+import { ugandaVoice } from './ugandaSectionGuide';
+
 // Typical ranges are descriptive, not marking criteria. See docs/regional-writing.md.
-export const previews: Record<string, { words:string; chars:string; task:string; check:string }> = {
+export const previews: Record<string, { words?:string; chars?:string; task:string; check:string }> = {
   chapter1: {
     words:'24-33', chars:'176-231',
     task:'Preview the background, problem, purpose, specific objectives, research questions, justification, significance and scope, in that order.',
     check:'Does this introduce the chapter rather than summarise the proposed study?'
   },
   chapter2: {
-    words:'34-53', chars:'236-385',
-    task:'Begin with the actual outcome studied. Explain what it means and what the cited authors found, then introduce the review themes in objective order. Keep within half a page.',
-    check:'Does the first sentence explain the outcome rather than list databases or describe the chapter?'
+    task:'Start with an overview of the outcome being studied in the relevant population. Explain what other scholars found about it, with the actual authors and years. You may briefly link the review to the specific objectives. Keep within half a page.',
+    check:'Have you introduced the outcome and accurately reported what the cited studies found within half a page?'
   },
   chapter3: {
     words:'45-57', chars:'354-436',
@@ -29,10 +30,12 @@ export const previews: Record<string, { words:string; chars:string; task:string;
 
 export function previewPrompt(key:string) {
   const p=previews[key];
+  if (key==='chapter2') return 'Use plain Ugandan academic English with British spelling. '+p.task+
+    ' Use the space needed to explain the outcome clearly. There is no minimum length. Do not pad the text. Keep the published setting and group accurate. Leave detailed comparisons and gaps for 2.1. Do not list databases or give a dictionary definition.';
   return 'One paragraph in plain Ugandan academic English, with British spelling. '+p.task+
     ' Typical length: '+p.words+' words (about '+p.chars+' characters including spaces). These are guides, not quotas. Prioritise required content.'+
-    (key==='chapter2' ? ' Cite only supplied sources. Do not invent a definition or supporting evidence.' :
-    ' Use a direct chapter opening such as "This chapter presents" or a natural equivalent. No statistics except the analysed sample in Chapter Four. No editorial instructions, inflated claims or repeated headings.');
+    ' Use a direct chapter opening such as "This chapter presents" or a natural equivalent. No statistics except the analysed sample in Chapter Four. No editorial instructions, inflated claims or repeated headings.';
+
 }
 
 export const firstPreview = '<p>This chapter presents the background to the study, statement of the problem, purpose of the study, specific objectives, research questions, justification, significance and scope of the study.</p>';
@@ -42,7 +45,7 @@ export function methodsPreview(report:boolean) {
 }
 
 const styles: Record<string,string> = {
-  titlePage:'Use the approved title, candidate and school identifiers, submission statement and date. No supervisor details.',
+  titlePage:'Follow the title page example. Give the approved title, By, candidate name, HTIN, correct proposal or report submission statement, programme and Board, then month and year. No supervisor details.',
   declaration:'Use the school declaration of originality and non-submission, with the exact title and candidate name. Leave signature and date for the candidate.',
   approval:'Provide separate supervisor and principal sign-off spaces. Leave unconfirmed names, dates and signatures blank.',
   dedication:'Use a brief personal dedication to the people named by the student. Do not invent relationships or contributions.',
@@ -54,7 +57,7 @@ const styles: Record<string,string> = {
   abstract:'Give background and purpose, design, setting, sample size, collection methods and tools, key results for each objective, conclusions, recommendations naming implementers and practice implications. Use only recorded figures and keep simulation disclosures.',
   researchObjectives:'Introduce the general and specific objectives without duplicating the lists.',
   specificObjectives:'Use two or three distinct SMART objectives. Begin each with To and a measurable verb. Retain the approved group, place and study period.',
-  researchQuestions:'Write one answerable question per specific objective, in order. Do not generate an extra general question. If already supplied, keep a labelled general question separate from the specific list.',
+  researchQuestions:'Write one answerable question per specific objective, in order. Use What is, What are or the question form that matches the objective, group and time. Do not generate an extra general question. If already supplied, keep a labelled general question separate from the specific list.',
   significance:'Name each relevant beneficiary and a concrete use of the findings. Do not promise improvements or assume a national benefit.',
   scope:'Use three short paragraphs in this order. Start each with its label: Content scope: what is studied and among whom. Geographical scope: site and district. Time scope: planned period in a proposal or actual period in a report. Keep a separate data collection period distinct. Never infer dates from the submission date.',
   body:'Compare evidence only for the approved objectives. Use numbered 2.1.1 onwards subheadings in specific objective order. Start with what is known, compare settings, measurements, study designs and denominators, then explain agreement or differences and the unresolved local question for each objective. Distinguish observations from self-reports. Use only the supplied evidence. In reports separate the original plan from the work actually done; never convert planned activity into a claim of completion.',
@@ -77,21 +80,21 @@ const styles: Record<string,string> = {
   budget:'Itemise activities, quantities, unit costs and subtotals in one currency. Check the total and justify each expense.',
   workPlan:'Show activities against dated periods in a Gantt table. Place permissions before fieldwork and analysis before dissemination.',
   similarityReport:'Attach one genuine report for this manuscript. Do not invent a score or substitute a local estimate.',
-  background:'Introduce the issue itself, then move from global evidence to Africa, East Africa, Uganda and the local setting where supported. Distinguish local evidence from national estimates.',
-  statementOfProblem:'State the expected situation, actual situation, supported magnitude, consequences, what previous studies leave unanswered and the precise local question. Do not repeat the background.',
-  generalObjective:'Start with To assess, To determine or another measurable verb fitting the approved topic.',
-  justification:'Explain why this study is needed here and now. Do not repeat the beneficiaries section.',
-  studyDesign:'Name the design in the opening sentence. Follow with why it answers these objectives in this setting, not a textbook definition.',
-  studySetting:'Lead with the site, district and relevant service. Explain why the site fits the study. Omit tourism and unsupported population statistics.',
-  studyPopulation:'Name the study population directly, then the accessible group. Keep sampling steps separate.',
-  sampleSize:'Give the basis for the size, inputs, working and final number in sequence. Distinguish planned sample from responses. Respect census and qualitative alternatives.',
-  samplingMethod:'Name the sampling method and explain why it suits the study. Describe the selection frame and steps in order. Do not assume random selection.',
-  dataCollection:'Follow the actual sequence from permission and consent to administering and checking the tool.',
-  dataManagement:'Start with the completed tools or records. Describe checking, coding, secure storage and analysis by objective. Name software only if confirmed.',
-  ethicalConsiderations:'Separate institutional permission, individual consent and confidentiality. Never infer an approval or a signed letter.',
-  limitations:'Name each constraint, how it was addressed or will be addressed and what remains uncertain.',
-  recommendations:'Give at least one recommendation per objective. Link each to a finding and specify who should act, what to do, how and when.',
-  conclusions:'Answer each specific objective in order without new results, national generalisations or causal overstatement.'
+  background:'Introduce the actual issue affecting the study group. Use only relevant evidence as you move from global evidence to Africa, East Africa, Uganda, the district and the facility where reliable information exists. Do not give a facility a national rate.',
+  statementOfProblem:'Start with what should happen, then what is happening, the evidence of its extent, what is still unknown locally and why it matters. Do not repeat the background or invent observations from the ward.',
+  generalObjective:'Use one short sentence. Start with To assess, To determine, To establish or another verb appropriate to the study. Name the outcome, participants and location. The median in the sampled reports was 22 words.',
+  justification:'Explain the reason for this study in this place and at this time. State what the available evidence leaves unanswered. Keep the uses of the findings for significance.',
+  studyDesign:'Name the actual design, then state why it answers these objectives. Avoid textbook definitions. Never copy the design from a sample report.',
+  studySetting:'Name the approved site in the first sentence. Use The study will be conducted at for a proposal or The study was conducted at for completed work, where appropriate. Give the district, relevant service and why the site was chosen. Omit unsupported local statistics.',
+  studyPopulation:'A natural opening is The study population. Identify the group and where it can be reached. Keep the sample size calculation in its own section. The sample median was 27 words.',
+  sampleSize:'Start with how the sample size is determined. Show the formula where applicable, define symbols, give the source of the assumptions, substitute values and state the final number. Distinguish planned sample from responses. Respect census and qualitative alternatives. Do not assume a formula or response rate.',
+  samplingMethod:'Name and justify the confirmed method. Explain who selected participants, from which list or place, how selection proceeded and when it stopped. Never assume simple random sampling.',
+  dataCollection:'After the relevant permission, explain who approaches the eligible participants, obtains consent, administers the tool and checks the responses. Match this sequence to the actual procedure.',
+  dataManagement:'Describe what happens to completed tools, then checking, coding, entry, storage and analysis by objective as applicable. Use software names only if confirmed.',
+  ethicalConsiderations:'Separate permissions, voluntary consent, privacy and protection of records. Use future tense for permissions still to be sought. A sample approval is never evidence of approval here.',
+  limitations:'Give the actual or expected constraint, its effect on the study and the step taken or planned to reduce it, then what remains uncertain. Do not add generic financial problems.',
+  recommendations:'Begin with the person or group able to act. Give at least one action per objective, how and when, linked to the finding. Use the responsible facility or team where appropriate. Do not default to the Ministry of Health.',
+  conclusions:'Use direct wording such as The study found that. Answer each objective in order from the actual results. Avoid new figures, advice, national generalisations and causal overstatement.'
 };
 
 // Observed middle halves for prose only. Do not grade, truncate or pad to these bands.
@@ -130,7 +133,7 @@ export function regionalHint(component:string) {
 }
 
 export function regionalStyle(component:string) {
-  return ['Write in direct Ugandan academic English with British spelling. Do not pad to sample lengths. Retain existing simulation labels without adding fictitious ones. Write the manuscript itself, not comments on prompts or supplied notes. Preserve who observed whom and who provided each measurement.',
+  return [ugandaVoice, 'Write in direct Ugandan academic English with British spelling. Do not pad to sample lengths. Retain existing simulation labels without adding fictitious ones. Write the manuscript itself, not comments on prompts or supplied notes. Preserve who observed whom and who provided each measurement.',
     styles[component],regionalHint(component)].filter(Boolean).join(' ');
 }
 
@@ -140,7 +143,7 @@ export function previewAdvice(key:string, text:string) {
   const notes:string[]=[];
   if (key==='chapter1' && (!/background/i.test(body) || !/problem/i.test(body) || !/objective/i.test(body)))
     notes.push('Introduce Chapter One, not the whole study. '+previews[key].task);
-  if (key==='chapter2' && /^(?:this (?:chapter|section|review)|the literature review)\b/i.test(body) && !/\b(?:defined|refers to|means)\b/i.test(body))
+  if (key==='chapter2' && (!/\b(?:19|20)\d{2}[a-z]?\b/.test(body) || /\b(?:google scholar|pubmed|databases?)\b/i.test(body)))
     notes.push(previews[key].check);
   if (key==='chapter3' && (!/design|approach/i.test(body) || !/sampl|population|participants/i.test(body) || !/analys|analyz/i.test(body)))
     notes.push(previews[key].task);

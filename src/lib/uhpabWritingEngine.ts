@@ -1,3 +1,5 @@
+import { sectionInstruction, checkLocalWording } from './ugandaSectionGuide';
+import { assertOpening, isLiteratureOpening, openingPrompt } from './literatureOpening';
 import { regionalStyle, firstPreview, methodsPreview, previewPrompt } from './regionalWriting';
 import {
   buildFormulationRules,
@@ -46,6 +48,8 @@ export interface UhpabWritingContext {
   requireEvidence?: boolean;
   knownSources?: Array<{
     citationText?: string;
+    location?: string;
+    notes?: string;
     apaReference?: string;
     title?: string;
     authors?: string;
@@ -317,13 +321,11 @@ const sectionContracts: Record<string, UhpabSectionContract> = {
   },
   'chapter2.introduction': {
     mode: 'generative',
-    purpose: 'Introduce the actual dependent variable before objective-based literature, within half a page.',
-    outputShape: ['one concise paragraph', 'dependent-variable overview followed by objective-based arrangement'],
-    maxWords: 140,
-    maxParagraphs: 1,
+    purpose: 'Introduce the actual dependent variable and a relevant published finding within half a page.',
+    outputShape: [previewPrompt('chapter2')],
     allowedHtml: ['p'],
     forbidden: ['invented citations', 'invented statistics', 'unrelated chapter preview'],
-    fallback: () => '<p>[Introduce the actual dependent variable using saved evidence, then explain the objective-based arrangement of the review.]</p>',
+    fallback: () => '',
   },
   'chapter3.introduction': {
     mode: 'deterministic',
@@ -527,6 +529,7 @@ export function sectionCitationPolicy(section: string, id: string): 'evidence' |
 }
 
 export const buildUhpabGenerationPrompt = (context: UhpabWritingContext, action: UhpabWritingAction) => {
+  if (isLiteratureOpening(context)) return openingPrompt(context,action);
   const contract = getUhpabSectionContract(context);
   const requirements = context.guidelines?.requirements || [];
   const formatting = context.guidelines?.formatting || '';
@@ -562,6 +565,7 @@ Task:
 - ${actionInstructions[action] || actionInstructions.improve}
 
 Section contract:
+- ${sectionInstruction(context.sectionKey,context.componentId)}
 - Purpose: ${contract.purpose}
 - Output shape: ${contract.outputShape.join('; ')}
 - Allowed HTML: ${contract.allowedHtml.map((tag) => `<${tag}>`).join(', ')}
@@ -756,6 +760,8 @@ const normalizeDraft = (value = '', context: UhpabWritingContext) => {
 export const normalizeUhpabGeneratedDraft = (value = '', context: UhpabWritingContext) => {
   const result = normalizeDraft(value, context);
   assertUhpabDraftAllowed(result, context);
+  if (isLiteratureOpening(context)) assertOpening(result,context);
+  checkLocalWording(context.sectionKey,context.componentId,stripHtml(result),context.projectTitle,context.currentDraft);
   if (context.requireEvidence && context.sectionKey === 'chapter1' && context.componentId === 'background') {
     const count = (result.match(/<p\b/gi) || []).length;
     if (count < 4 || count > 6) throw new Error('Background needs 4-6 distinct paragraphs. Your existing draft has been kept.');
@@ -769,7 +775,7 @@ export function assertUhpabDraftAllowed(value: string, context: UhpabWritingCont
   if (context.requireEvidence && /\[\[(?:.|\n)*?\]\]|\[(?:citation needed|(?:verify|insert|add|provide)\b[^\]]*)\]/i.test(value)) throw new Error('The draft still contains missing evidence or facts. Add supporting source findings and confirmed study details before trying again.');
   const id = context.componentId;
   if (/commitment|authorization|copyright/i.test(id)) throw new Error('This section is not part of the current UHPAB student document.');
-  if (context.projectType === 'proposal' && (id === 'abstract' || id === 'similarityReport' || ['chapter4', 'chapter5'].includes(context.sectionKey))) throw new Error('This is a report-only section, not part of a proposal.');
+  if (context.projectType === 'proposal' && (id === 'abstract' || id === 'dedication' || id === 'acknowledgement' || id === 'similarityReport' || ['chapter4', 'chapter5'].includes(context.sectionKey))) throw new Error('This is a report-only section, not part of a proposal.');
   if (context.projectType === 'report' && context.sectionKey === 'appendices' && ['budget', 'workPlan'].includes(id)) throw new Error('Proposed budget and work plan belong in the proposal only.');
   if (id === 'titlePage' && /supervisor|qualifications/i.test(stripHtml(value))) throw new Error('Title pages must not contain supervisor names or qualifications.');
   if (id === 'abstract') {

@@ -3,8 +3,10 @@ import type { ManuscriptPdfResult } from './manuscriptPdfRuntime';
 
 // Chapters start on separate sheets. Count physical pages, never estimated word equivalents.
 export function renderedGuidance(type:'proposal'|'report', model:ManuscriptPdfModel,
-  pdf:Pick<ManuscriptPdfResult,'pages'|'pageMap'|'mainStart'>) {
+  pdf:Pick<ManuscriptPdfResult,'pages'|'pageMap'|'mainStart'|'openingFit'>) {
   const warnings:string[]=[];
+  if(pdf.openingFit==='over') warnings.push('Section 2.0 exceeds half a page in this PDF. Keep the overview of the outcome and the cited finding. Move detailed comparisons to 2.1 (UHPAB p. 40).');
+  if(pdf.openingFit==='unknown') warnings.push('Check section 2.0 in the PDF. Its half-page maximum could not be verified automatically (UHPAB p. 40).');
   const minimum=type==='report'?30:15;
   const count=pdf.pages-pdf.mainStart+1;
   if(count<minimum) warnings.push('From Chapter One through the appendices: '+count+' pages. UHPAB requires at least '+minimum+'. Check for incomplete sections and attachments.');

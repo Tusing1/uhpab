@@ -28,7 +28,7 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
     purpose: clean(one.generalObjective || one.purpose), objectives: objectives.slice(0, 3).map(clean),
     questions: questions.slice(0, 3).map(clean),
   };
-  const evidence = academicEvidence(c, section, component);
+  const evidence = academicEvidence(c, section, component, form.title);
   const methods = academicMethods(c, section, component, type);
   const literature = section === 'chapter2' || section === 'chapter5' || ['background','statementOfProblem'].includes(component);
   const issues = unique([
@@ -48,7 +48,7 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
     'Keep the same actors, time, conditions, uncertainty, numbers and citations when editing. Do not turn an association into an effect or a plan into a completed action.',
     'Use one research question per objective, in order. Do not add objectives outside the topic.',
   ].filter(Boolean).join('\n');
-  return { profile, issues, blocked, prompt, objectives, sources: evidence.sources, findings: methods.findings,
+  return { profile, issues, blocked, prompt, objectives, sources: evidence.sources, linkedFindings: evidence.linkedFindings, findings: methods.findings,
     review(before: string, proposed: string) {
       const text = stripHtmlWithBreaks(proposed);
       const original = stripHtmlWithBreaks(before);

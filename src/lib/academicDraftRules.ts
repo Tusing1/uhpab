@@ -1,3 +1,5 @@
+import { openingProblems } from './literatureOpening';
+import { sectionInstruction, localWordingAdvice } from './ugandaSectionGuide';
 import { specificQuestionLines } from './researchFormulation';
 import { regionalStyle, previewAdvice } from './regionalWriting';
 import { getDocumentMarkingGuide } from '../data/markingGuide';
@@ -71,6 +73,7 @@ export function draftRules(section: string, component: string, type: ResearchDoc
   const budget = sectionDraftBudget(section, component);
   return [
     strictGuidelineRules(type),
+    sectionInstruction(section,component),
     regionalStyle(component),
     'Write only the ' + type + ' component ' + section + '/' + component + '. Return its content without repeating the chapter or component heading. Keep required internal subheadings.',
     'Use direct, study-specific academic language. Avoid stock transitions, repeated openings, filler, duplicated ideas and commentary about writing.',
@@ -107,9 +110,10 @@ export function reviewDraft(section: string, component: string, type: ResearchDo
   if (excluded(section, component, type)) return ['Leave this section out of your ' + type + '.'];
   const body = text.trim();
   if (!body) return ['Add your draft here before reviewing it.'];
-  const notes: string[] = [];
+  const notes: string[] = localWordingAdvice(section,component,body);
   const budget = sectionDraftBudget(section, component);
   const words = body.split(/\s+/).length;
+  if (component === 'introduction' && section === 'chapter2') notes.push(...openingProblems(body));
   const lines = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (budget) {
     if (words > budget.maxWords || body.length > budget.maxCharacters) {

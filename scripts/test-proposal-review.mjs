@@ -55,8 +55,13 @@ for(const [projectType,structure] of Object.entries({proposal:proposalStructure,
   for(const [sectionKey,section] of Object.entries(structure)){
     for(const [componentId,item] of Object.entries(section.sections || {content:section})){
       if(componentId==='researchObjectives')continue; // grouping only
-      const context={sectionKey,componentId,projectType,componentLabel:item.title,projectTitle:'Knowledge of hygiene among nursing students in Kampala'};
+      const context={sectionKey,componentId,projectType,componentLabel:item.title,projectTitle:'Factors associated with handwashing among nursing students at Test Nursing School, Kampala'};
       const tip=sectionGuidance(context);
+      assert.ok(tip.source,sectionKey+'.'+componentId+' needs a printed UHPAB page');
+      assert.ok(tip.source.href.endsWith('#page='+(Number(tip.source.label.match(/\d+/)[0])+14)));
+      const prompt=buildUhpabGenerationPrompt(context,'draft');
+      assert.ok(prompt.includes(tip.source.label) && prompt.includes(tip.source.instruction),sectionKey+'.'+componentId);
+      assert.match(prompt,/nursing or midwifery diploma student in Uganda/);
       assert.ok(tip.regionalHint,sectionKey+'.'+componentId);
       if(!['specificObjectives','generalObjective','researchQuestions','introduction'].includes(componentId)){
         assert.ok(buildUhpabGenerationPrompt(context,'draft').includes(tip.regionalHint),componentId);
@@ -66,8 +71,34 @@ for(const [projectType,structure] of Object.entries({proposal:proposalStructure,
   }
   console.log('Checked '+count+' '+projectType+' sections');
 }
+// A real Ugandan study, using a short paraphrase of the published abstract.
+// The example is for the guide only. It must never be sent as another student's evidence.
+const { normalizeUhpabGeneratedDraft }=await import(pathToFileURL(output));
+const localSource={
+  citationText:'(Kayiwa et al., 2022)',
+  apaReference:'Kayiwa, D., et al. (2022). Determinants of hygiene practices among mothers seeking delivery services from healthcare facilities in the Kampala metropolitan area, Uganda. https://doi.org/10.1080/09603123.2020.1755015',
+  notes:'In greater Kampala, 19.9% of mothers wanted to wash their hands but could not.'
+};
+const c2={projectTitle:'Factors associated with handwashing among mothers seeking delivery services in Kampala',sectionKey:'chapter2',componentId:'introduction',componentLabel:'2.0 Introduction',knownSources:[localSource]};
+const localExample='<p>This chapter reviews literature on handwashing among mothers seeking delivery services. In the greater Kampala metropolitan area, 19.9% of the mothers surveyed wanted to wash their hands but could not (Kayiwa et al., 2022). The review follows the specific objectives of the study.</p>';
+for(const projectType of ['proposal','report']){
+  const c={...c2,projectType};
+  assert.match(normalizeUhpabGeneratedDraft(localExample,c),/19\.9%/);
+  assert.equal(sectionDraftBudget('chapter2','introduction'),undefined);
+  const guidance=sectionGuidance(c);
+  assert.match(guidance.length,/maximum of half a page/i);
+  assert.doesNotMatch(guidance.length,/words|paragraph|characters/i);
+  const paragraphs=localExample.replace(' In the greater','</p><p>In the greater').replace(' The review follows the specific objectives of the study.','');
+  assert.match(normalizeUhpabGeneratedDraft(paragraphs,c),/<\/p>\s*<p>/);
+  const narrative=localExample.replace('In the greater Kampala metropolitan area,','Kayiwa et al. (2022) reported that in the greater Kampala metropolitan area,').replace('could not (Kayiwa et al., 2022)','could not');
+  assert.match(normalizeUhpabGeneratedDraft(narrative,c),/Kayiwa et al\. \(2022\)/);
+  assert.throws(()=>normalizeUhpabGeneratedDraft(localExample,{...c,knownSources:[localSource,{...localSource,apaReference:localSource.apaReference.replace('Determinants','Other determinants')}]}),/save a source/);
+  assert.throws(()=>normalizeUhpabGeneratedDraft(localExample.replace('19.9%', '91.9%'),c),/figure/);
+  assert.throws(()=>normalizeUhpabGeneratedDraft(localExample,{...c,knownSources:[{...localSource,notes:''}]}),/save a source/);
+  assert.doesNotMatch(buildUhpabGenerationPrompt({...c,knownSources:[]},'draft'),/Kayiwa|19\.9%/);
+}
 assert.match(notesPrompt(proposalGroups[1],'Topic','Notes'),/five pages and twenty in-text citations/);
-assert.match(notesPrompt(proposalGroups[1],'Topic','Notes'),/Begin with the actual outcome/);
+assert.match(notesPrompt(proposalGroups[1],'Topic','Notes'),/Start with an overview of the outcome/);
 assert.ok(previewAdvice('chapter1','This proposal outlines the topic.').length);
 const start=(n,extra={})=>getUhpabLocalStarterDraft({projectType:'report',sectionKey:'chapter'+n,componentId:'introduction',componentLabel:'Introduction',...extra});
 assert.match(start(3),/methods used/);
@@ -84,6 +115,8 @@ assert.ok(draftWarnings('blank missing','incorrect/blank (0)').length);
 assert.ok(draftWarnings('within preceding four weeks','shifts preceding the last four weeks').length);
 assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]);
 const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await import(pathToFileURL(output));
+assert.doesNotMatch(notesPrompt(proposalGroups[1],'Test topic','Supplied evidence'),/34-53|75 words|650 characters|Use 1 paragraph\./);
+assert.deepEqual(previewChecks('chapter2','introduction',localExample.replace(' In the greater','</p><p>In the greater')).issues,[]);
 const change=(from,to)=>JSON.stringify({from,to});
 const line='In May 2027, the tutor may support the trainee if sessions overlap.';
 const {reviewGroups,readConflicts}=await import(pathToFileURL(output));
