@@ -386,8 +386,6 @@ const replacementRules: ReplacementRule[] = [
   { category: "Plain language", pattern: /\bcomprehensive\b/gi, replacement: "complete", reason: "Used direct wording." },
   { category: "Plain language", pattern: /\butiliz(e|es|ed|ing)\b/gi, replacement: (match) => (match.toLowerCase().endsWith("ing") ? "using" : match.toLowerCase().endsWith("es") ? "uses" : match.toLowerCase().endsWith("ed") ? "used" : "use"), reason: "Replaced utilize with use." },
   { category: "Plain language", pattern: /\bleverag(e|es|ed|ing)\b/gi, replacement: (match) => (match.toLowerCase().endsWith("ing") ? "using" : match.toLowerCase().endsWith("es") ? "uses" : match.toLowerCase().endsWith("ed") ? "used" : "use"), reason: "Replaced leverage with use where safe." },
-  { category: "Plain language", pattern: /\bmultifaceted\b/gi, replacement: "complex", reason: "Used simpler wording." },
-  { category: "Plain language", pattern: /\bintricate\b/gi, replacement: "complex", reason: "Used simpler wording." },
   { category: "Academic voice", pattern: /\bit\s+is\s+important\s+to\s+(note|understand)\s+that\s+/gi, replacement: "", reason: "Removed formulaic framing and started with the claim." },
   { category: "Academic voice", pattern: /\bit'?s\s+worth\s+noting\s+that\s+/gi, replacement: "", reason: "Removed formulaic framing and kept the claim." },
   { category: "Style cleanup", pattern: /[—–]/gu, replacement: ", ", reason: "Replaced dash pauses with formal punctuation." },

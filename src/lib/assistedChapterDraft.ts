@@ -1,8 +1,11 @@
+import { checkManually, requireOpeningFit } from './openingLength';
+import { getBrowserGeminiApiKey } from './aiKeys';
+import { isLiteratureOpening, missingFinding, openingEvidence } from './literatureOpening';
 import { generateWriting, hasPersonalDeepSeek } from './personalWritingProvider';
 import { managedWriting } from './studentWriting';
 import type { academicProfile } from './academicProfile';
 import { generateResearchResponse, type GroundedResponse } from '@/integrations/gemini';
-import { generationNeeds, inferredStudyContext, workspaceWritingContext, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
+import { workspaceSources, generationNeeds, inferredStudyContext, workspaceWritingContext, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
 import { buildUhpabGenerationPrompt, getUhpabSectionContract, normalizeUhpabGeneratedDraft, type UhpabWritingAction } from './uhpabWritingEngine';
 import { isResearchQuotaError, researchErrorInfo } from './researchServiceError';
 
@@ -71,7 +74,12 @@ export async function assistedChapterDraft(workspace: ChapterWorkspace, id: stri
   const evidenceSection = workspace.chapterKey === 'chapter2' || ['background', 'statementOfProblem'].includes(id);
   if (evidenceSection) {
     const links = publicSourceLinks(next.context.sourceLinks);
-    const hasSources = next.sources.some(s => (!s.intendedUse || s.intendedUse === id) && s.notes && s.citationText && s.apaReference);
+    const hasSources = workspaceSources(next,id).length > 0;
+    const canSearch = !managedWriting && !hasPersonalDeepSeek() &&
+      (services.research !== generateResearchResponse || Boolean(getBrowserGeminiApiKey()));
+    if (workspace.chapterKey === 'chapter2' && id === 'introduction' && !canSearch && !hasSources && !study?.sources) {
+      throw new Error(missingFinding);
+    }
     if ((managedWriting || hasPersonalDeepSeek()) && !hasSources && !study?.sources) notices.push('Project drafting uses supplied evidence only. Add located source notes before relying on factual claims.');
     if (!managedWriting && !hasPersonalDeepSeek() && !study?.sources && (links.length || !hasSources)) {
       try {
@@ -95,11 +103,15 @@ Return a JSON array (no markdown) of up to 6 sources actually read, with string 
       }
     }
   }
-  const context = workspaceWritingContext(next, id);
+  const base = workspaceWritingContext(next, id);
+  const opening = isLiteratureOpening(base);
+  const context = opening ? { ...base, knownSources: [...(base.knownSources || []), ...(study?.linkedFindings || [])] } : base;
+  if (opening && !openingEvidence(context).length) throw new Error(missingFinding);
   const contract = getUhpabSectionContract(context);
-  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(buildUhpabGenerationPrompt(context, action) + (study ? '\n' + study.prompt : ''));
+  const raw = contract.mode === 'deterministic' ? contract.fallback(context) : await services.generate(buildUhpabGenerationPrompt(context, action) + (study && !opening ? '\n' + study.prompt : ''));
   if (!raw.trim()) throw new Error('No draft returned. Your existing writing is unchanged.');
   const text = normalizeUhpabGeneratedDraft(raw, context);
+  if (opening && await requireOpeningFit(text)==='unknown') notices.push(checkManually);
   if (/\[(?:citation needed|verify|insert|add|provide)\b/i.test(text)) notices.push('This is an editable draft. Fill the marked gaps before marking it reviewed.');
   if (study?.objectives.length) {
     const { _searchSuggestions } = next.context;

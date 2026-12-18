@@ -5,7 +5,7 @@ import type { Content, ContentText, TDocumentDefinitions, CustomTableLayout } fr
 import { MANUSCRIPT_PDF_LIMITS, type ManuscriptPdfModel, type ManuscriptParagraph, type ManuscriptRun } from './manuscriptPdfModel';
 
 export type ManuscriptFonts = Record<'normal' | 'bold' | 'italics' | 'bolditalics', Uint8Array>;
-export type ManuscriptPdfResult = { blob: Blob; pages: number; mainStart: number; pageMap: Record<string, number>; version: string };
+export type ManuscriptPdfResult = { blob: Blob; pages: number; mainStart: number; pageMap: Record<string, number>; version: string; openingFit?: 'fits' | 'over' | 'unknown' };
 const PAGE = { width: 595.28, height: 841.89, margin: 72 };
 const width = PAGE.width - PAGE.margin * 2;
 const roman = (number: number) => { let value = ''; for (const [n, s] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']] as const) while (number >= n) { value += s; number -= n; } return value; };
@@ -13,6 +13,48 @@ const paragraphText = (p: ManuscriptParagraph) => p.runs.map(run => run.text).jo
 const fontStyle = (run: ManuscriptRun) => run.bold ? run.italics ? 'bolditalics' : 'bold' : run.italics ? 'italics' : 'normal';
 const base64 = (data: Uint8Array) => { let value = ''; for (let n = 0; n < data.length; n += 16384) value += String.fromCharCode(...data.subarray(n, n + 16384)); return btoa(value); };
 const grid: CustomTableLayout = { hLineWidth: () => 0.4, vLineWidth: () => 0.4, hLineColor: () => '#808080', vLineColor: () => '#808080', paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 5, paddingBottom: () => 5 };
+
+function registerManuscriptFonts(fonts: ManuscriptFonts) {
+  pdfMake.addVirtualFileSystem(Object.fromEntries(Object.entries(fonts).map(([style, bytes]) => [`Manuscript-${style}.ttf`, base64(bytes)])));
+  pdfMake.addFonts({ Manuscript: { normal: 'Manuscript-normal.ttf', bold: 'Manuscript-bold.ttf', italics: 'Manuscript-italics.ttf', bolditalics: 'Manuscript-bolditalics.ttf' } });
+}
+
+type OpeningParagraph = Pick<ManuscriptParagraph,'runs'|'spaceAfter'|'alignment'|'single'>;
+
+// Lay out the prose in a half-height text area at full A4 width. The chapter
+// title, numbered headings and the gap before 2.1 do not belong to the prose.
+// Measure in isolation so moving 2.1 to another page cannot change the result.
+export async function fitsOpeningPage(paragraphs: OpeningParagraph[], fonts?: ManuscriptFonts) {
+  if (fonts) registerManuscriptFonts(fonts);
+  const half = (PAGE.height - 2 * PAGE.margin) / 2;
+  const doc: TDocumentDefinitions = {
+    pageSize:'A4', pageMargins:[PAGE.margin,PAGE.margin,PAGE.margin,PAGE.margin+half],
+    defaultStyle:{font:'Manuscript',fontSize:12,lineHeight:1.7},
+    content:paragraphs.map((p,i):ContentText => ({
+      text:p.runs.map(({text,bold,italics})=>({text,bold,italics})),
+      alignment:p.alignment, lineHeight:p.single ? 1 : 1.7,
+      margin:[0,0,0,i===paragraphs.length-1?0:p.spaceAfter || 0],
+    })),
+  };
+  const bytes = await pdfMake.createPdf(doc).getBuffer();
+  return (await PDFDocument.load(bytes)).getPageCount() === 1;
+}
+
+async function measureOpening(model:ManuscriptPdfModel): Promise<ManuscriptPdfResult['openingFit']> {
+  const start=model.blocks.findIndex(b=>b.kind==='paragraph' && b.region==='main' && b.level &&
+    /^2\.0\s+Introduction\b/i.test(paragraphText(b).trim()));
+  if (start<0) return undefined;
+  const paragraphs: ManuscriptParagraph[]=[];
+  for(const b of model.blocks.slice(start+1)){
+    if(b.kind!=='paragraph') return 'unknown';
+    if(b.level) break;
+    if(b.breakBefore && paragraphs.length) return 'over';
+    if(paragraphText(b).trim()) paragraphs.push(b);
+  }
+  if(!paragraphs.length || paragraphText(paragraphs[0]).includes('[[')) return undefined;
+  try {return await fitsOpeningPage(paragraphs) ? 'fits' : 'over';}
+  catch {return 'unknown';}
+}
 
 async function destinationPages(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes), pages = pdf.getPages(), refs = new Map(pages.map((page, index) => [page.ref.toString(), index + 1]));
@@ -42,8 +84,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
     if (block.kind === 'table') block.rows.flat(2).forEach(p => check(p.runs));
   }
   check([{ text: model.title }]);
-  pdfMake.addVirtualFileSystem(Object.fromEntries(Object.entries(fonts).map(([style, bytes]) => [`Manuscript-${style}.ttf`, base64(bytes)])));
-  pdfMake.addFonts({ Manuscript: { normal: 'Manuscript-normal.ttf', bold: 'Manuscript-bold.ttf', italics: 'Manuscript-italics.ttf', bolditalics: 'Manuscript-bolditalics.ttf' } });
+  registerManuscriptFonts(fonts);
   pdfMake.addTableLayouts({ manuscriptGrid: grid, manuscriptCaptionGrid: { ...grid, hLineWidth: index => index === 0 ? 0 : 0.4 } });
   const main = model.blocks.find(block => block.region === 'main')!;
   const prelim = model.blocks.find(block => block.region === 'preliminary')!;
@@ -188,7 +229,7 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
       const block=model.blocks[index],next=model.blocks[index+1];
       if(block.kind==='paragraph' && block.level && next.kind==='paragraph' && !next.breakBefore && actual.pageMap[block.id] && actual.pageMap[next.id]>actual.pageMap[block.id] && !headingBreaks.has(block.id)) {headingBreaks.add(block.id);headingMoved=true;}
     }
-    if (attempt && !headingMoved && targets.every(entry => actual.pageMap[entry.id] === previous[entry.id])) return { blob: new Blob([bytes], { type: 'application/pdf' }), ...actual, mainStart: actual.pageMap[main.id], version: model.version };
+    if (attempt && !headingMoved && targets.every(entry => actual.pageMap[entry.id] === previous[entry.id])) return { blob: new Blob([bytes], { type: 'application/pdf' }), ...actual, openingFit: await measureOpening(model), mainStart: actual.pageMap[main.id], version: model.version };
     previous = actual.pageMap;
   }
   throw new Error('The contents-page layout did not settle. Download Word for layout review. No incorrectly numbered PDF was created.');

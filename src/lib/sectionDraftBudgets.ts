@@ -1,5 +1,5 @@
 import { previewPrompt, previews } from './regionalWriting';
-export const SECTION_BUDGET_VERSION = 'regional-drafting-5';
+export const SECTION_BUDGET_VERSION = 'regional-drafting-7';
 // Drafting defaults, not examiner allocations. Do not count tables as paragraphs.
 const paragraphLimits: Record<string, [number,number]> = {
   introduction:[1,1], background:[4,6], statementOfProblem:[2,3],
@@ -8,7 +8,8 @@ const paragraphLimits: Record<string, [number,number]> = {
   samplingMethod:[1,3], dataCollection:[1,3], dataManagement:[1,3],
   qualityControl:[1,2], ethicalConsiderations:[1,2], limitations:[1,2], dissemination:[1,1],
 };
-export function draftParagraphs(component:string) {
+export function draftParagraphs(component:string,section?:string) {
+  if (section==='chapter2' && component==='introduction') return;
   const bounds=paragraphLimits[component];
   if (!bounds) return;
   const [min,max]=bounds;
@@ -38,10 +39,12 @@ const method: Record<string, [number, number, string]> = {
 };
 export function sectionDraftBudget(section: string, component: string): SectionDraftBudget | undefined {
   if (component === 'abstract') return { maxWords: 300, maxCharacters: 3200, target: 'at most 300 words; do not pad to a minimum', basis: 'guideline word limit', layout: 'At most one single-spaced page; verify after rendering.' };
+  // UHPAB p. 40 sets a physical maximum. A word or character budget
+  // would reject valid shorter layouts and miss long lines of text.
+  if (section === 'chapter2' && component === 'introduction') return;
   if (component === 'introduction' && previews[section]) {
-    const [maxWords,maxCharacters] = ({chapter1:[45,360],chapter2:[140,1400],chapter3:[65,550],chapter4:[80,600],chapter5:[60,480]} as Record<string,number[]>)[section];
-    return {maxWords,maxCharacters,target:previewPrompt(section),basis:'drafting guidance',
-      layout:section==='chapter2' ? 'At most half a page. Verify after rendering.' : undefined};
+    const [maxWords,maxCharacters] = ({chapter1:[45,360],chapter3:[65,550],chapter4:[80,600],chapter5:[60,480]} as Record<string,number[]>)[section];
+    return {maxWords,maxCharacters,target:previewPrompt(section),basis:'drafting guidance'};
   }
   if (section === 'chapter1' && component === 'background') return { maxWords: 550, maxCharacters: 4800, target: '4-6 evidence-based paragraphs, wider context to local gap', basis: 'drafting guidance', layout: 'UHPAB: at most two pages. Word/character budgets estimate layout, not a verified page count.' };
   if (section === 'chapter1' && component === 'statementOfProblem') return { maxWords: 200, maxCharacters: 1800, target: 'about 120-180 words covering ideal, actual situation, supported magnitude, consequences and local gap', basis: 'drafting guidance', layout: 'UHPAB: about half a page. Verify the rendered page; do not cut required evidence.' };

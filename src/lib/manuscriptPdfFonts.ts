@@ -5,6 +5,7 @@ let bundled: ManuscriptFonts | undefined;
 let activeRequest: AbortController | undefined;
 const FONT_READ_TIMEOUT_MS = 15_000;
 const POSTSCRIPT = ['TimesNewRomanPSMT', 'TimesNewRomanPS-BoldMT', 'TimesNewRomanPS-ItalicMT', 'TimesNewRomanPS-BoldItalicMT'];
+export const selectedManuscriptFonts = () => current;
 export const manuscriptFontsReady = () => !!current && current!==bundled;
 export const installedFontAccessAvailable = () => typeof window !== 'undefined' && typeof (window as Window & { queryLocalFonts?: unknown }).queryLocalFonts === 'function';
 export const currentManuscriptFonts = () => {

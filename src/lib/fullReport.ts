@@ -1,3 +1,5 @@
+import { firstPreview, methodsPreview } from './regionalWriting';
+import { ugandaProse, sectionInstruction, checkLocalWording } from './ugandaSectionGuide';
 import {reviewedRecordCount} from './reportTransition';
 import { currentAnalysis,isSimulatedResponseData } from './responseAnalysis';
 import { comparisonChoices } from './objectiveWriting';
@@ -144,6 +146,9 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
     'Use the supplied course for professional implications. Follow the report guide: '+professionGuide?.standards?.join(' '),
     'Anchor each discussion and conclusion to mainMeasure. Check the comparison rationale against the cited statement. Do not invent source details.',
     'Where focusResponse is supplied, interpret that category, not the mode. Start with what the local finding means. Compare the construct measured, sample and setting. Where secondStudy is supplied, connect both papers to this result and contrast what they measured. Finish with a considered judgement and one limit. Do not claim the reason for a pattern was observed unless it was measured.',
+    ugandaProse,
+    sectionInstruction('preliminaryPages','abstract'),
+    ...['discussionOfFindings','recommendations','conclusions','implicationsToNursingPractice'].map(key=>sectionInstruction('chapter5',key)),
     'Use natural diploma-level Ugandan research prose. Use reported for questionnaire data. Avoid generic phrases such as underscores the importance, delving into or resonates with. Do not repeat the questionnaire, author sentence or objective. Write one distinct recommendation per objective grounded in the specific result, including who, what, how and when.',
     simulation?'Only artificial records. Never suggest fieldwork occurred. Refer to this simulation, not actual participants.':'Use only the reviewed aggregate results. Do not assume a response rate, demographic information, permissions or unreported procedures.',
     'Return only JSON: {"aim":"...","objectives":[{"discussion":"...","conclusion":"...","recommendation":"...","implication":"..."}]}. One object per objective in order.',
@@ -169,6 +174,10 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   reportRequest(title,c,simulation,sources,project);
   const objectives=reviewObjectives(c),results=currentAnalysis(c);
   const data=readReportText(raw,objectives.length);
+  checkLocalWording('preliminaryPages','abstract',data.aim,title);
+  for (const item of data.objectives) {
+    for (const field of fields) checkLocalWording('chapter5',field,item[field],title);
+  }
   const years=new Set([title,...objectives].join(' ').match(/\b(?:19|20)\d\d\b/g));
   function check(value:unknown,field:string){
     if(typeof value!=='string')throw Error('Missing '+field);
@@ -219,9 +228,9 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     if(words>300)throw Error('Abstract: '+words+' words. Shorten the aim, conclusions, recommendations or first implication to fit 300 words.');
     fill(prelim,'abstract',abstract);
   }
-  fill('chapter1','introduction',paragraph(notice+'This chapter describes the background, problem, objectives, research questions, justification, significance and scope of the study.'));
-  fill('chapter2','introduction',paragraph('This chapter examines previous findings in relation to the study objectives and identifies gaps in the literature.'));
-  fill('chapter3','introduction',paragraph(notice+'This chapter describes the design, setting, sampling, instruments, analysis and ethical considerations.'));
+  fill('chapter1','introduction',firstPreview.replace('<p>', '<p>'+notice));
+  // 2.0 needs its own outcome and source. Never fill an empty section with a stock paragraph.
+  fill('chapter3','introduction',methodsPreview(true).replace('<p>', '<p>'+notice));
   fill('chapter4','introduction',paragraph(findingsIntroduction(c,simulation)));
   const counts=results.map(f=>f.valid);
   fill('chapter4','demographicCharacteristics',paragraph('Valid answers per item: '+Math.min(...counts)+' to '+Math.max(...counts)+'. Each item uses its own denominator. No demographic profile has been inferred from the response totals.'));

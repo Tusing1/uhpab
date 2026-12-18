@@ -1,3 +1,4 @@
+import { ugandaGuide } from './ugandaSectionGuide';
 import { sectionDraftBudget } from './sectionDraftBudgets';
 import { previews, regionalHint } from './regionalWriting';
 import { getUhpabSectionContract, sectionCitationPolicy, type UhpabWritingContext } from './uhpabWritingEngine';
@@ -5,7 +6,7 @@ import { getUhpabSectionContract, sectionCitationPolicy, type UhpabWritingContex
 type Tip = readonly [task: string, check: string];
 const tips: Record<string, Record<string, Tip>> = {
   preliminaryPages: {
-    titlePage: ['Check your study title, name, HTIN, school, programme and submission date.', 'Does the title match your project and are your details correct?'],
+    titlePage: ['Check your approved title, name, HTIN, programme and submission date.', 'Does the title match your project and are your details correct?'],
     declaration: ['Review the declaration of your own work. Leave space for your signature and date.', 'Are the name and title yours, with no invented signatures or dates?'],
     approval: ['Check the approval page and leave signatures and dates for the people who approve your work.', 'Does this page reflect the approvals you actually have?'],
     dedication: ['Name the people to whom you dedicate this study.', 'Is the dedication brief and separate from your acknowledgements?'],
@@ -86,12 +87,14 @@ export function sectionGuidance(context: UhpabWritingContext) {
     || (sectionKey === 'preliminaryPages' && componentId !== 'definitions') ? 'none' : policy;
   const budget = sectionDraftBudget(sectionKey,componentId);
   const limits = [
-    preview ? 'Typical: '+preview.words+' words ('+preview.chars+' characters)' : contract.maxWords && `Up to ${contract.maxWords} words`,
+    preview && sectionKey==='chapter2' ? 'Maximum of half a page' : preview ? 'Sample reports · '+preview.words+' words' : contract.maxWords && `Up to ${contract.maxWords} words`,
     !preview && budget && budget.basis==='drafting guidance' && ('Draft target: up to '+budget.maxCharacters+' characters'),
     contract.maxParagraphs && `${contract.maxParagraphs} paragraph${contract.maxParagraphs === 1 ? '' : 's'} maximum`,
     contract.listItems && ((context.objectiveCount || contract.listItems.min === contract.listItems.max) ? `${context.objectiveCount || contract.listItems.min} aligned items` : `${contract.listItems.min}–${contract.listItems.max} items`),
   ].filter(Boolean);
   return {
+    source: ugandaGuide(sectionKey, componentId),
+    literatureOpening: sectionKey === 'chapter2' && componentId === 'introduction',
     purpose: tip?.[0] || context.guidelines?.requirements?.[0] || contract.purpose,
     check: tip?.[1] || 'Does this section match your study and the information you can verify?',
     regionalHint: preview ? limits.join(' · ') : regionalHint(componentId),

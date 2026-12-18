@@ -561,5 +561,11 @@ export async function generateReport(
       (model,result)=>{ warnings=renderedGuidance(projectType,model,result); });
     return { url: URL.createObjectURL(pdf), format: 'pdf', warnings };
   }
+  const opening=projectData?.chapters?.chapter2?.introduction;
+  if(typeof opening==='string' && opening.trim()){
+    const { checkOpeningLength, overHalfPage, checkManually } = await import('./openingLength');
+    const fit=await checkOpeningLength(opening);
+    if(fit!=='fits') return {url:URL.createObjectURL(blob),format:'docx',warnings:[fit==='over'?overHalfPage:checkManually]};
+  }
   return { url: URL.createObjectURL(blob), format: 'docx' };
 }
