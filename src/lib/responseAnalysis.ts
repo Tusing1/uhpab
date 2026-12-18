@@ -15,7 +15,7 @@ export function isSimulatedResponseData(c:Chapters, title='') {
   // disclosure in a Chapter Five paragraph, saved cover or table caption.
   const disclosure = (value:unknown) => typeof value==='string' &&
     /\bSIMULATED DATA ONLY\b|These are simulated data, not field findings|The analysis used simulated data, not field observations/i.test(
-      value.replace(/<[^>]*>/g,'').replace(/&nbsp;|\s+/gi,' '));
+      value.replace(/<\/?(?:p|br|div|li|h[1-6]|tr|td|th|section|blockquote|hr)\b[^>]*>/gi,' ').replace(/<[^>]*>/g,'').replace(/&nbsp;|&#160;|&#xa0;/gi,' ').replace(/\s+/g,' '));
   return ['preliminaryPages','chapter1','chapter2','chapter3','chapter4','chapter5']
     .some(section=>Object.values(c[section]||{}).some(disclosure)) ||
     (Array.isArray(c._tableFigureRegister) && c._tableFigureRegister.some((row:any)=>disclosure(row?.title)));
