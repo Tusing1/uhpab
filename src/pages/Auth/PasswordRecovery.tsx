@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import '@/components/home/public.css';
 import { KeyRound } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -92,12 +93,12 @@ export default function PasswordRecovery() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-6 text-foreground">
-      <section className="w-full max-w-md space-y-5 rounded-lg border bg-card p-4 shadow-sm sm:p-6">
-        <div className="flex items-center gap-3">
-          <KeyRound aria-hidden="true" className="h-11 w-11 shrink-0 rounded-md bg-secondary p-3 text-primary" />
+    <main className="public-study public-auth flex min-h-screen items-center justify-center px-3 py-6 text-foreground">
+      <section className="access-form min-w-0 w-full max-w-md space-y-5 border bg-card">
+        <div className="access-heading flex items-center gap-3">
+          <KeyRound aria-hidden="true" className="access-icon h-11 w-11 shrink-0 p-3" />
           <div>
-            <p className="text-xs font-medium text-primary">UHPAB Study</p>
+            <p className="access-eyebrow">UHPAB Study</p>
             <h1 className="text-2xl font-semibold leading-tight">
               {status === 'done' ? 'Password updated' : status === 'invalid' ? 'Link unavailable' : 'Reset password'}
             </h1>

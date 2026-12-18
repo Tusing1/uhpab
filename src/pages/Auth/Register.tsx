@@ -259,7 +259,6 @@ const Register = () => {
 
                 <div className="space-y-2">
                   <Label htmlFor="htin">Health Trainee Identification Number (HTIN)</Label>
-                  <p id="htin-help" className="text-sm text-muted-foreground">We save your HTIN as your student ID for proposal and report title pages. Enter it as shown on your school records.</p>
                   <Input 
                     id="htin"
                     aria-describedby="htin-help"
@@ -274,34 +273,38 @@ const Register = () => {
                     onInput={updateFromInput(setHtin, (value) => value.toUpperCase())}
                     required
                   />
+                  <p id="htin-help" className="text-sm text-muted-foreground">Enter the HTIN on your school records. We save it as your student ID for proposal and report title pages.</p>
                 </div>
                 </fieldset>
-                <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <PasswordField
-                    id="password"
-                    name="new-password"
-                    autoComplete="new-password"
-                    defaultValue={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onInput={updateFromInput(setPassword)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm password</Label>
-                  <PasswordField
-                    id="confirmPassword"
-                    name="confirm-password"
-                    autoComplete="new-password"
-                    defaultValue={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    onInput={updateFromInput(setConfirmPassword)}
-                    required
-                  />
-                </div>
-                </div>
+                <fieldset className="min-w-0 border-t pt-3">
+                  <legend className="pr-3 text-sm font-semibold">Account security</legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="password">Password</Label>
+                      <PasswordField
+                        id="password"
+                        name="new-password"
+                        autoComplete="new-password"
+                        defaultValue={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        onInput={updateFromInput(setPassword)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmPassword">Confirm password</Label>
+                      <PasswordField
+                        id="confirmPassword"
+                        name="confirm-password"
+                        autoComplete="new-password"
+                        defaultValue={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onInput={updateFromInput(setConfirmPassword)}
+                        required
+                      />
+                    </div>
+                  </div>
+                </fieldset>
                 <details className="border-t" open={Boolean(researchTopic || topicMode === 'generate-topic')}>
                   <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Research topic (optional)</summary>
                   <div className="space-y-3 pb-3">
