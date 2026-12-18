@@ -12,12 +12,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { FeatureAccessProvider } from "@/contexts/FeatureAccessContext";
 import { FeedbackProvider } from "@/contexts/FeedbackContext";
+import { passwordCallback } from "@/integrations/supabase/client";
 
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Login = lazy(() => import("./pages/Auth/Login"));
 const Register = lazy(() => import("./pages/Auth/Register"));
 const ForgotPassword = lazy(() => import("./pages/Auth/ForgotPassword"));
+const PasswordRecovery = lazy(() => import("./pages/Auth/PasswordRecovery"));
 const SchoolSignup = lazy(() => import("./pages/Auth/SchoolSignup"));
 const ContactSales = lazy(() => import("./pages/Auth/ContactSales"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -121,13 +123,17 @@ const App = () => (
         <TooltipProvider>
           <Toaster />
           <Sonner />
-          <AuthProvider>
+          {passwordCallback ? (
+            <Suspense fallback={<RouteLoadingScreen />}><PasswordRecovery /></Suspense>
+          ) : (
+            <AuthProvider>
               <FeatureAccessProvider>
                 <BrowserRouter>
                   <FeedbackProvider><AppRoutes /></FeedbackProvider>
                 </BrowserRouter>
               </FeatureAccessProvider>
-          </AuthProvider>
+            </AuthProvider>
+          )}
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
