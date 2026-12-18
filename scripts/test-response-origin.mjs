@@ -40,6 +40,18 @@ assert.deepEqual(again._previousFindings,initial._responseAnalysis.findings);
 assert.deepEqual(a.publishAnalysis(again,batch(2),'table','simulated')._previousFindings,corrected._responseAnalysis.findings);
 
 const collected = a.publishAnalysis(chapters,batch(2),'table','collected');
+const chapterOnly = {chapter5:{conclusions:'<p><strong>SIMULATED DATA ONLY</strong></p><p>Practice finding.</p>'}};
+const restricted = a.retainSimulation(chapterOnly,'Attendance');
+assert.equal(restricted.responseDataOrigin,'simulated');
+assert.equal(a.retainSimulation({chapter5:{}},'Renamed',restricted).responseDataOrigin,'simulated');
+assert.equal(a.isSimulatedResponseData({_tableFigureRegister:[{title:'SIMULATED DATA ONLY: A'}]}),true);
+for (const legacy of [{title:'SIMULATED DATA ONLY: Attendance',chapters:{}},{title:'Attendance',chapters:chapterOnly}]) {
+  await assert.rejects(a.buildTemplateDocx('report',{...legacy,reviewCopy:false}),/practice only/);
+  const safe = await a.buildTemplateDocx('report',legacy);
+  const cover = (await a.manuscriptPdfModel(safe,legacy.title,false)).blocks.filter(b=>b.region==='cover');
+  assert.match(JSON.stringify(cover),/SIMULATED DATA ONLY/);
+  assert.match(JSON.stringify(cover),/REVIEW COPY/);
+}
 assert.equal(collected.responseDataOrigin,'collected');
 for (const data of [copy.chapters,collected]) {
   for (const scope of [undefined,{chapterKey:'chapter4',sectionIds:['objectiveFindings']},{chapterKey:'chapter5',sectionIds:['conclusions']}]) {
