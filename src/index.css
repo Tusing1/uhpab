@@ -161,7 +161,7 @@
     container: workspace-page / inline-size;
   }
 
-  @container workspace-page (min-width: 64rem) {
+  @container workspace-page (min-width: 53rem) {
     .workspace-page-heading[data-has-aside] {
       grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.6fr);
       align-items: start;
