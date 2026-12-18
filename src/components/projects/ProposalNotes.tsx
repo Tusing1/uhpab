@@ -1,8 +1,10 @@
+import {checkManually,requireOpeningFit} from '@/lib/openingLength';
 import {stripHtmlWithBreaks} from '@/lib/uhpabWritingEngine';
 import {managedWriting} from '@/lib/studentWriting';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
+import {openingEvidence,missingFinding} from '@/lib/literatureOpening';
 import {proposalGroups,notesPrompt,readNotesDraft} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
 import {SectionCorrection} from './SectionCorrection';
@@ -33,11 +35,15 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
     if(loading||disabled||preview)return;
     setLoading(true);busy(true);setError('');
     try{
+      if (group.section==='chapter2' && !openingEvidence({projectTitle:title,knownSources:Array.isArray(sources)?sources:[]}).length)
+        throw Error(missingFinding);
       const prompt=notesPrompt(group,title,notes);
       const raw=lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
-      const items=readNotesDraft(group,raw,refs,sources).map(item=>({...item,review:draftQuality(group.section,item.id,item.html,notes,refs)}));
+      const items=readNotesDraft(group,raw,refs,sources,title).map(item=>({...item,review:draftQuality(group.section,item.id,item.html,notes,refs)}));
+      const opening=group.section==='chapter2' && items.find(item=>item.id==='introduction');
+      if(opening && await requireOpeningFit(opening.html)==='unknown') opening.review.issues.push(checkManually);
       setSelected(items.filter(item=>!item.review.issues.length).map(item=>item.id));
       setPreview({items,context:snapshot()});
     }catch(e){
@@ -55,6 +61,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       <label className="block">Objectives, study decisions and evidence with author and year
         <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||loading} value={notes} onChange={e=>setNotes(e.target.value)}/>
       </label>
+      {group.section==='chapter2' && <p>For 2.0, save a source with a finding in Sources. Include the same finding, author and year in these notes. The app checks the draft against the saved source.</p>}
       <p>Only the title and these notes go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Save references first. Notes and previews are temporary.</p>
       {!managedWriting && !hasPersonalDeepSeek() && <label className="block">Gemini model
         <select className="ml-2 max-w-full rounded border p-2" disabled={loading||!!preview} value={lite?'lite':'default'} onChange={e=>setLite(e.target.value==='lite')}>
