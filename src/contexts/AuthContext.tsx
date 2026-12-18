@@ -8,7 +8,7 @@ import { getKeyOwner, setKeyOwner, setBrowserGeminiApiKey } from "@/lib/aiKeys";
 import { loadResearchKeys } from '@/lib/researchKeys';
 import { toCloudFallbackUser as toAppUser } from '@/lib/cloudAccount';
 import { createCloudAuthSession } from '@/lib/cloudAuthSession';
-import { authLink } from '@/lib/loginReturnPath';
+import { authLink, emailDestination } from '@/lib/loginReturnPath';
 import { clearPreparedDownloads } from '@/lib/download';
 import { isDemoAuthEnabled, isSupabaseConfigured } from "@/lib/runtimeConfig";
 import { School, User, UserRole } from "@/types";
@@ -185,7 +185,7 @@ const toAppUserWithProfile = async (supabaseUser: SupabaseUser, isCurrent: () =>
   }
 
   try { await loadResearchKeys(supabaseUser.id, data.gemini_api_key || ''); }
-  catch { /* Keep the existing signup key available if cloud key loading fails. */ }
+  catch { /* Optional research tools must not prevent sign-in. */ }
 
   const role = isUserRole(data.role) ? data.role : fallbackUser.role;
 
@@ -361,7 +361,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { data, error } = await runAuthRequest(() => supabase!.auth.signUp({
           email: normalizedEmail,
           password,
-          options: { data: metadata, emailRedirectTo: window.location.origin + authLink('/login', profile.returnTo) },
+          options: { data: metadata, emailRedirectTo: window.location.origin + authLink('/login', emailDestination(profile.returnTo)) },
         }));
 
         if (error) throw new Error(error.message);
