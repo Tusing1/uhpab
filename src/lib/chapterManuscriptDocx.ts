@@ -144,7 +144,9 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
       const columnWidths = manuscriptColumnWidths(values);
       const shortTable = values.length<=4 && values.every(row=>row.length<=5 && row.every(value=>value.length<=75));
       const compactComparison = values[0][0]==='Measure' && values[0][1]==='Valid n'
-        && values.length<=7 && values.every(row=>row[0].length<=55 && row.slice(1).every(value=>value.length<=24));
+        && values.length<=7 && values[0].length<=6
+        && values.every(row=>row[0].length<=(row.length<=4?135:94)
+          && row.slice(1).every(value=>value.length<=18) && row.every(value=>!value.includes('\n')));
       return table(columnWidths, cells.map((row,index) => new TableRow({
         cantSplit: true,
         tableHeader: options.preserveTableHeaders ? row.every(cell => cell.name === 'th') : undefined,

@@ -55,7 +55,7 @@ const project={title,id:'synthetic-only',userId:'student-test',schoolId:'school-
 const student={name:'Synthetic candidate',htin:'TEST-020',className:'Diploma in Nursing'};
 {
   const questions=objectives.flatMap((objective,i)=>[1,2,3].map(j=>({
-    code:(i?'B':'A')+j,objective,prompt:'Did you report item '+(i+1)+'-'+j+'?',options:['Yes','No']
+    code:(i?'B':'A')+j,objective,prompt:'During your last practical placement, did you report item '+(i+1)+'-'+j+' to the tutor?',options:['Yes','No']
   })));
   const input={...project.chapters,_dataQuestions:questions};
   const sample=a.dataset([['record_id',...questions.map(q=>q.code)],['T1',1,1,2,1,2,1],['T2',2,2,1,1,2,2]].map(r=>r.map(String)));
@@ -67,6 +67,8 @@ const student={name:'Synthetic candidate',htin:'TEST-020',className:'Diploma in 
     const doc=await a.buildTemplateDocx('report',{title,chapters:c,student,compactResults:true,reviewCopy:true},scope);
     const xml=strFromU8(unzipSync(new Uint8Array(await doc.arrayBuffer()))['word/document.xml']);
     let last=-1;
+    const grid=xml.slice(xml.indexOf('Table 4.1:')).split('</w:tbl>')[0];
+    assert.ok((grid.match(/<w:keepNext\b/g)||[]).length>=12,'keep compact response rows together');
     for(const label of ['4.2 '+objectives[0],'Table 4.1:','A3:','Interpretation 1','4.3 '+objectives[1],'Table 4.2:','B3:','Interpretation 2']){
       const position=xml.indexOf(label,last+1);
       assert.ok(position>last,label);
