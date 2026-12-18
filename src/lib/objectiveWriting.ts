@@ -55,7 +55,7 @@ export function draftPassages(items:SynthesisPreview[],sources:Record<number,str
     if(issue)throw Error('Check '+p.code+': '+issue+' No passage was added.');
     const comparison=p.stage==='discussionOfFindings'?sources[p.number]:'';
     const heading=p.stage==='objectiveFindings'?guidedDraft(p):p.title;
-    const body=[comparison?resultSentence(p.finding):'',comparison,text].filter(Boolean).join(' ');
+    const body=[comparison?p.reported||resultSentence(p.finding):'',comparison,text].filter(Boolean).join(' ');
     return {code:p.code,text:(simulation?'SIMULATED DATA ONLY\n':'')+heading+'\n'+body};
   });
 }

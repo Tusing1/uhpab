@@ -1,5 +1,5 @@
 import { currentAnalysis, isSimulatedResponseData, type Finding } from './responseAnalysis';
-import { paragraphs, resultSentence } from './researchSynthesis';
+import { paragraphs, resultSentence, selectedSentence } from './researchSynthesis';
 import { plannedMethods, reviewedRecordCount } from './reportTransition';
 import { abstractResult,findingsIntroduction } from './fullReport';
 
@@ -17,14 +17,6 @@ export function measureChoices(results:Finding[]){
     const options=items[0].rows.map(r=>r.label).filter(label=>items.every(f=>f.rows.some(r=>r.label===label)));
     return options.length?[{number,options,items}]:[];
   });
-}
-
-function selectedSentence(f:Finding,label:string,simulation:boolean){
-  const row=f.rows.find(r=>r.label===label)!;
-  const excluded=[f.missing&&f.missing+' missing',f.skipped&&f.skipped+' skipped by design'].filter(Boolean);
-  return f.code+': “'+f.measure+'” The response “'+label+'” accounted for '+row.frequency+
-    ' of '+f.valid+' valid '+(simulation?'simulated ':'')+'responses ('+row.percentage+'%).'+
-    (excluded.length?' Exclusions: '+excluded.join('; ')+'.':'');
 }
 
 // Only match known generated sentences, not numbers in citations, edited prose or tables.
@@ -70,6 +62,11 @@ function resultRevisions(c:Chapters,results:Finding[],choices:Measures,simulatio
       const legacy=f.measure+' '+resultSentence(f);
       const templates=key==='objectiveFindings'?[f.code+': '+legacy]:
         key==='abstract'?[abstractResult(f),legacy]:key==='discussionOfFindings'?[legacy]:[];
+      if(templates.length){
+        for(const row of f.rows){
+          if(row.label!==choices[f.number])templates.push(selectedSentence(f,row.label,simulation));
+        }
+      }
       for(const text of templates){
         const before=escape(text);
         const after=escape(suggestion);

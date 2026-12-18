@@ -18,6 +18,8 @@ const restricted = (s: string) => {
     /\b(?:your names?|name of (?:the )?(?:respondent|patient|participant)|free ?text|open ended|write in|please specify)\b/i.test(words);
 };
 
+export const unsafeAggregateLabel=(label:string)=>unsafe(label)||restricted(label);
+
 function isQuestion(q: unknown): q is Question {
   if (!q || typeof q !== 'object') return false;
   const item = q as Record<string, unknown>;

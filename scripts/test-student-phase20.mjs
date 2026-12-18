@@ -10,6 +10,7 @@ import {unzipSync,strFromU8} from 'fflate';
 const out=resolve('tmp/phase20');
 const modules=['api','researchInstrument','instrumentBridge','studyData','reportDraft','responseBatch','responseAnalysis','researchSynthesis','reportDefence','projectWritingFlow','projectPersistence','academicProfile','manuscriptPdfModel','manuscriptPdfRuntime'];
 modules.push('researchCompanion','studentPlan','manuscriptCorrection','surveyStatistics','renderedGuidance','objectiveDisplays');
+modules.push('respondentProfile','fullReport','chapterFiveReview');
 await build({stdin:{contents:modules.map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile:out+'/study.mjs',bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
 const a=await import(pathToFileURL(out+'/study.mjs'));
 const practice=[91,93,89,93,92].map((total,i)=>({type:'Table',title:'Moment '+(i+1),number:'Table 4.'+(i+1),objectiveKey:'objective2',total,
@@ -76,6 +77,42 @@ const student={name:'Synthetic candidate',htin:'TEST-020',className:'Diploma in 
     }
   }
   console.log('PASS Phase 34 objective headings, compact tables and immediate interpretations in both export scopes');
+  const group={name:'Year of study',categories:[{label:'Year one',frequency:'1'},{label:'Year two',frequency:'1'}],missing:'0'};
+  const build=(g,n='2')=>a.buildRespondentProfile(c,title,n,[g]);
+  assert.throws(()=>build(group,'3'),/reviewed analysis/);
+  assert.throws(()=>build({...group,missing:'1'}),/add to/);
+  assert.throws(()=>build({...group,name:'Phone number'}),/anonymous/);
+  assert.throws(()=>build({...group,categories:[group.categories[0],group.categories[0]]}),/distinct/);
+  for(const frequency of ['','1.5','-1','1e2'])assert.throws(()=>build({...group,categories:[{label:'A',frequency},group.categories[1]]}),/whole/);
+  const profile=a.buildRespondentProfile(c,title,'2',[group,{name:'Placement area',categories:[{label:'Ward',frequency:'1'},{label:'Clinic',frequency:'0'}],missing:'1'}]);
+  assert.match(profile.narrative,/tied at 1 of 2 \(50%\)/);
+  assert.match(profile.narrative,/1 of 1 \(100%\)/);
+  assert.match(profile.html,/Missing.*Not included/);
+  assert.doesNotMatch(profile.html,/Total/);
+  assert.match(profile.html,/SIMULATED DATA ONLY/);
+  c.chapter4.demographicCharacteristics=profile.html;
+  const fresh=JSON.parse(JSON.stringify(c));
+  const reportDoc=await a.buildTemplateDocx('report',{title,chapters:fresh,student,compactResults:true,reviewCopy:true});
+  const bytes=new Uint8Array(await reportDoc.arrayBuffer());
+  const xml=strFromU8(unzipSync(bytes)['word/document.xml']);
+  const sequence=['Table 4.1: Socio-demographic','Year one','Not included','4.2 '+objectives[0],'Table 4.2:','A3:','4.3 '+objectives[1],'Table 4.3:','B3:'];
+  let last=-1;
+  for(const label of sequence){
+    const position=xml.indexOf(label,last+1);
+    assert.ok(position>last,label);
+    last=position;
+  }
+  assert.equal((xml.match(/<w:tbl>/g)||[]).length,3);
+  const stale={...c.chapter4,demographicCharacteristics:profile.html.replace('n=2','n=3')};
+  await assert.rejects(a.buildTemplateDocx('report',{title,chapters:{...c,chapter4:stale},student}),/no longer matches/);
+  if(process.argv.includes('--pdf')){
+    const model=await a.manuscriptPdfModel(reportDoc,title);
+    const fonts=Object.fromEntries(Object.entries({normal:'times',bold:'timesbd',italics:'timesi',bolditalics:'timesbi'}).map(([k,v])=>[k,new Uint8Array(readFileSync(resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',v+'.ttf')))]));
+    const pdf=await a.renderManuscriptPdf(model,fonts);
+    writeFileSync(out+'/phase35.docx',bytes);
+    writeFileSync(out+'/phase35.pdf',new Uint8Array(await pdf.blob.arrayBuffer()));
+  }
+  console.log('PASS Phase 35 demographic table, valid n, no fabricated totals and shifted objective captions');
 }
 assert.equal(a.instrumentBridge(project.chapters,title,'proposal').items.length,2);
 const tool={version:1,kind:'questionnaire',instructions:'Answer about the most recent teaching block. Do not give your name.',objectiveSignature:a.instrumentSignature(project,'proposal'),questions:[

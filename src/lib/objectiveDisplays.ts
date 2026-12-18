@@ -30,7 +30,7 @@ export function objectiveDisplays(items:Display[], manuscript:string, compact=fa
     if(tables.some(t=>t.managedBy==='objective-findings-v1' || !t.title || !t.number ||
         !Array.isArray(t.rows) || t.rows.some(r=>typeof r?.label!=='string'))) continue;
     // A citation of an individual table cannot silently become a different cross-reference.
-    const narrative=[manuscript,...items.map(i=>i?.note)].join(' ');
+    const narrative=[manuscript.replace(/Table 4\.1: Socio-demographic characteristics \(n=\d+\)/i,''),...items.map(i=>i?.note)].join(' ');
     if(/\b(?:tables?|fig(?:ure)?s?\.?)\s+4\.\d/i.test(narrative)) continue;
     const data=tables.map(t=>resultData(t.rows!));
     const labels=data[0].map(row=>row.label);

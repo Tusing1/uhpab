@@ -1,4 +1,6 @@
 import {reportNumbers,reviewedRecordCount} from './reportTransition';
+import {profileSize,profileConflict} from './respondentProfile';
+import {chapterFiveReview} from './chapterFiveReview';
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
 import { inspectManuscript } from './manuscriptCorrection';
 import { objectiveDisplays } from './objectiveDisplays';
@@ -94,14 +96,17 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     }
     const findings=find('chapter4','objectiveFindings');
     const profile=find('chapter4','demographicCharacteristics');
+    const size=profileSize(chapters);
+    if(size&&total&&size!==total)add('profile-count','Section 4.1 reports '+size+' records but the analysis contains '+total+'. Reconcile these counts.',false,profile);
+    if(size&&profileConflict(chapters))add('profile-table',profileConflict(chapters),false,profile,findings);
     if(profile && /no demographic profile has been inferred|no participant profile is available/i.test(profile.text))
       add('profile-evidence','Item response totals are not a demographic profile. Report only characteristics actually collected, or explain why none were collected.',true,profile);
     const recommendations=find('chapter5','recommendations');
-    if(recommendations?.text){
-      const actions=recommendations.text.split(/\n+/).filter(line=>line.trim().split(/\s+/).length>4);
-      const incomplete=actions.find(line=>!/\b(?:before|after|within|during|every|prior to|next|weekly|monthly|quarterly|annually|each|by\s+\w+\s+\d{4})\b/i.test(line)||
-        !/\b(?:using|through|by|with|via|review\w*|train\w*|monitor\w*|audit\w*|checklist|check\w*|provid\w*)\b/i.test(line));
-      if(incomplete)add('recommendation-plan','Check who will act, what they will do, how and when for each objective. Verify the link to findings: “'+incomplete.slice(0,100)+'”.',true,recommendations,findings);
+    const discussion=find('chapter5','discussionOfFindings');
+    if(recommendations?.text||discussion?.text){
+      const {checks,actions}=chapterFiveReview(chapters);
+      for(const issue of checks)add('discussion-evidence',issue,true,discussion,literature,findings);
+      for(const issue of actions)add('recommendation-plan',issue,true,recommendations,findings);
     }
     const conclusions=find('chapter5','conclusions');
     if(conclusions?.text&&conclusions.text.trim().split(/\s+/).length<55)

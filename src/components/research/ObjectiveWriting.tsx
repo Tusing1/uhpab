@@ -3,12 +3,15 @@ import {Button} from '@/components/ui/button';
 import {studentWriting} from '@/lib/studentWriting';
 import {comparisonChoices,draftPassages,draftRequest} from '@/lib/objectiveWriting';
 import type {SynthesisPreview} from '@/lib/researchSynthesis';
+import {isSimulatedResponseData} from '@/lib/responseAnalysis';
 
 type Props={items:SynthesisPreview[];chapters:Record<string,any>;disabled:boolean;append:(text:string)=>void};
 export function ObjectiveWriting({items,chapters,disabled,append}:Props){
   const [selected,select]=useState<string[]>([]);
   const [sources,setSources]=useState<Record<number,string>>({});
-  const [simulation,simulate]=useState(false);
+  const required=isSimulatedResponseData(chapters);
+  const [requested,simulate]=useState(false);
+  const simulation=required||requested;
   const [busy,setBusy]=useState(false);
   const [notice,tell]=useState('');
   const [draft,setDraft]=useState<ReturnType<typeof draftPassages>>([]);
@@ -47,7 +50,7 @@ export function ObjectiveWriting({items,chapters,disabled,append}:Props){
           {choice&&<><p>{choice.sentence}</p><p className="text-muted-foreground">{choice.reference}</p><p>Confirm the original source and relevance. Author and year matching alone cannot verify a claim.</p></>}
         </div>;
       })}
-      <label className="flex gap-2"><input type="checkbox" checked={simulation} onChange={e=>{reset();simulate(e.target.checked)}}/>These are simulated responses</label>
+      <label className="flex gap-2"><input type="checkbox" checked={simulation} disabled={required} onChange={e=>{reset();simulate(e.target.checked)}}/>These are simulated responses</label>
       <Button type="button" disabled={!subset.length||busy||discussion&&objectives.some(n=>!sources[n])} onClick={run}>{busy?'Drafting...':'Prepare draft'}</Button>
       <p role="status">{notice}</p>
       {!!draft.length&&<>

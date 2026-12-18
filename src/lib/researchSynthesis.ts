@@ -2,7 +2,7 @@ import { academicEvidence } from './academicEvidence';
 import { citationByline } from './sourceReview';
 import { extractResearchCitations, researchCitationKey } from './researchCitations';
 import { objectiveKey, type ReviewGroup } from './literatureNotes';
-import { currentAnalysis, type Finding } from './responseAnalysis';
+import { currentAnalysis, isSimulatedResponseData, type Finding } from './responseAnalysis';
 
 type Chapters = Record<string, any>;
 const prompts = {
@@ -35,6 +35,27 @@ export function paragraphs(value: unknown) {
 
 function heading(finding: Finding) {
   return 'Objective ' + finding.number + ': ' + line(finding.measure);
+}
+
+export function selectedSentence(f:Finding,label:string,simulation:boolean){
+  const row=f.rows.find(r=>r.label===label);
+  if(!row)throw Error('Choose a current response for '+f.code+'.');
+  const excluded=[f.missing&&f.missing+' missing',f.skipped&&f.skipped+' skipped by design'].filter(Boolean);
+  return f.code+': “'+f.measure+'” The response “'+label+'” accounted for '+row.frequency+
+    ' of '+f.valid+' valid '+(simulation?'simulated ':'')+'responses ('+row.percentage+'%).'+
+    (excluded.length?' Exclusions: '+excluded.join('; ')+'.':'');
+}
+
+// A report assembled as a whole has one heading per objective, not per item.
+// Require the exact code, question, numbers and placement under that objective.
+function assembledPassage(blocks:string[],f:Finding,simulation:boolean){
+  const start=blocks.indexOf('Objective '+f.number+': '+line(f.objective));
+  if(start<0)return '';
+  const end=blocks.findIndex((v,i)=>i>start&&/^Objective \d+:/.test(v));
+  const matches=blocks.slice(start+1,end<0?undefined:end).filter(p=>p.startsWith(f.code+': '));
+  if(matches.length!==1)return '';
+  const valid=[f.code+': '+f.measure+' '+resultSentence(f),...f.rows.map(r=>selectedSentence(f,r.label,simulation))];
+  return valid.includes(matches[0])?matches[0]:'';
 }
 
 function hasSupport(blocks: string[], finding: Finding) {
@@ -71,14 +92,15 @@ export function synthesisPreviews(chapters: Chapters, section: string, component
   const literature = stage === 'discussionOfFindings' ? paragraphs(chapters.chapter2?.body).join(' ') : '';
   return currentAnalysis(chapters).filter(f => plain(f.measure) && plain(f.summary) &&
     plain(f.objective) && f.valid > 0 && f.valid + f.missing === f.total).map(f => {
-    const supported = hasSupport(blocks, f);
+    const reported=assembledPassage(blocks,f,isSimulatedResponseData(chapters));
+    const supported = !!reported||hasSupport(blocks, f);
     const conflict = blocks.some((b,i) => b === heading(f) && blocks[i+1] !== line(f.summary) && blocks[i+1] !== resultSentence(f));
     const blocked = conflict ? 'A different passage already uses this heading in Chapter Four. Reconcile it with the current table before drafting.' : stage === 'objectiveFindings'
       ? (supported ? 'This result is already in Chapter Four.' : '')
       : (supported ? '' : 'Add the current result for this measure to Chapter Four and save it first.');
     return {
       stage, code: f.code, number: f.number, objective: f.objective, title: heading(f),
-      summary: line(f.summary), prompt: prompts[stage], blocked,
+      summary: reported||line(f.summary), reported, prompt: prompts[stage], blocked,
       notes: stage === 'discussionOfFindings' && supported ? discussionNotes(chapters, f.objective) : [],
       existing, finding: f, literature, supported: supported && !conflict,
     };
@@ -128,7 +150,7 @@ export function guidedDraft(p: SynthesisPreview, fields: DraftInputs = {}) {
   if (p.stage === 'objectiveFindings') return p.title + '\n' + resultSentence(p.finding);
   const value = (k: keyof DraftInputs) => line(fields[k]).replace(/\.$/, '');
   const ready = (...keys: (keyof DraftInputs)[]) => keys.every(k => plain(value(k)) && /[\p{L}]/u.test(value(k)));
-  const facts = resultSentence(p.finding);
+  const facts = p.reported||resultSentence(p.finding);
   let body = '';
   if (p.stage === 'discussionOfFindings') {
     const index = fields.source ?? -1;
@@ -153,6 +175,10 @@ export function guidedDraft(p: SynthesisPreview, fields: DraftInputs = {}) {
 }
 
 export function existingPassage(p: SynthesisPreview) {
+  if(p.stage==='discussionOfFindings'&&p.reported){
+    const legacy=p.finding.measure+' '+resultSentence(p.finding);
+    if(p.existing.includes(p.reported)||(p.reported===p.code+': '+legacy&&p.existing.includes(legacy)))return 'present';
+  }
   const i = p.existing.indexOf(p.title);
   if (i < 0) return '';
   const paragraph = p.existing[i+1] || '';

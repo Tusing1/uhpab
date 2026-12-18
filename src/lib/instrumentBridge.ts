@@ -108,7 +108,7 @@ export function instrumentBridge(chapters: Chapters, title: string, type: 'propo
     instrument.questions.forEach((q, i) => {
       const label = 'Item ' + (i + 1);
       const objective = objectives[q.objective - 1];
-      if (q.objective === 0) messages.push(label + ' skipped: demographics have no objective link.');
+      if (q.objective === 0) messages.push(label + ' demographics: enter separate category counts in Chapter Four, section 4.1.');
       else if (!objective) messages.push(label + ' skipped: the objective is missing.');
       else if (q.response === 'multiple') {
         if(!splitMultiple) messages.push(label + ' skipped: multiple selections need separate columns.');

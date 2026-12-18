@@ -1,11 +1,12 @@
 import MethodReview from './MethodReview';
-import {useState} from 'react';
+import {chapterFiveReview} from '@/lib/chapterFiveReview';
+import {useMemo,useState} from 'react';
 import {BookOpenCheck, ChevronDown} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {comparisonChoices} from '@/lib/objectiveWriting';
 import {reviewObjectives} from '@/lib/literatureNotes';
 import {assembleReport,reportPrerequisites,reportRequest,fields,readReportText,needsReportWriting,type ReportText} from '@/lib/fullReport';
-import {paragraphs,resultSentence} from '@/lib/researchSynthesis';
+import {paragraphs,resultSentence,selectedSentence} from '@/lib/researchSynthesis';
 import {comparisonIssue,reportReadiness,simulationRequired,type Comparison,type ReportContext} from '@/lib/fullReport';
 import {currentAnalysis} from '@/lib/responseAnalysis';
 import {extractResearchCitations} from '@/lib/researchCitations';
@@ -31,6 +32,8 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
   const [selected,choose]=useState<Comparison[]>([]);
   const results=currentAnalysis(chapters);
   const readiness=reportReadiness(title,chapters);
+  const chapterFive=useMemo(()=>chapterFiveReview(chapters),[chapters]);
+  const links=useMemo(()=>chapterFive.evidenceLinks(),[chapterFive]);
   function jump(section:string,key:string,label:string){
     const style='inline-flex min-h-11 items-center text-left text-primary underline underline-offset-4';
     if(onNavigate||disabled||busy||edit)return <button type="button" className={style+' disabled:opacity-60'} disabled={busy||disabled||!!edit} onClick={()=>onNavigate?.(section,key)}>{label}</button>;
@@ -47,7 +50,7 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
   const needsMethods=mode==='actual'&&!paragraphs(chapters.preliminaryPages?.abstract).length;
   const comparisons=objectives.map((objective,i)=>{
     const items=results.filter(f=>f.number===i+1);
-    const choice=selected[i]||{code:'',sentence:'',measure:'',population:'',rationale:''};
+    const choice:Comparison=selected[i]||{code:'',sentence:'',measure:'',population:'',rationale:''};
     const lead=items.find(f=>f.code===choice.code);
     const source=sources.find(s=>s.sentence===choice.sentence);
     const issue=!lead?'Choose the main measure.':!source?'Choose a Chapter Two statement.':comparisonIssue(objective,lead.measure,choice);
@@ -84,9 +87,29 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
         <span>{reviewed?'Reviewed':written?'Written':'Needs writing'}</span>
       </div>)}
     </details>
+    {links.length>0&&<details className="border-b pb-2">
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">Evidence by objective · {links.filter(l=>l.findings.length&&l.studies.length).length}/{links.length} with matching results and sources</summary>
+      <p className="text-muted-foreground">Exact wording matches only. Check paraphrases and the original studies yourself.</p>
+      {links.map(({objective,findings,studies,action},i)=><section key={i} className="mt-3 space-y-2 border-t pt-3">
+        <h4 className="font-semibold">{i+1}. {objective}</h4>
+        <p className="font-medium">Chapter Four result in the discussion</p>
+        {findings.length?findings.map((f,n)=><p key={n}>{f}</p>):jump('chapter4','objectiveFindings','Compare the discussion with the saved results')}
+        <p className="font-medium">Chapter Two evidence in the discussion</p>
+        {studies.length?studies.map((s,n)=><div key={n} className="border-l-2 pl-3"><p>{s.sentence}</p><p className="mt-1 text-muted-foreground">{s.reference}</p></div>):jump('chapter2','body','Check the cited statement and its reference')}
+        {action&&<p><strong>Recommendation {i+1} (by order only): </strong>{action}</p>}
+      </section>)}
+      <div className="flex flex-wrap gap-x-4">{jump('chapter5','discussionOfFindings','5.1 · Review discussion')}{jump('chapter5','recommendations','5.2 · Confirm actions against findings')}</div>
+    </details>}
+    {(chapterFive.checks.length>0||chapterFive.actions.length>0)&&<details className="border-b pb-2">
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">Chapter Five · {chapterFive.checks.length+chapterFive.actions.length} points to review</summary>
+      {chapterFive.checks.length>0&&jump('chapter5','discussionOfFindings','5.1 · Review discussion')}
+      {chapterFive.checks.map((text,i)=><p key={i} className="mb-2">{text}</p>)}
+      {chapterFive.actions.length>0&&jump('chapter5','recommendations','5.2 · Review recommendations')}
+      {chapterFive.actions.map((text,i)=><p key={i} className="mb-2">{text}</p>)}
+    </details>}
     <div className="flex flex-wrap gap-x-4">
-      {/no demographic profile has been inferred/i.test(chapters.chapter4?.demographicCharacteristics || '') &&
-        jump('chapter4','demographicCharacteristics','4.1 · Response totals only. Confirm whether demographics were collected.')}
+      {/no demographic profile has been inferred|no participant profile is available/i.test(chapters.chapter4?.demographicCharacteristics || '') &&
+        jump('chapter4','demographicCharacteristics','4.1 · Add recorded demographics or explain their absence')}
       {readiness.evidence.map(({section,key,attached})=><span key={key}>{jump(section,key,(key==='similarityReport'?'Similarity report':'Ethics evidence')+(attached?' · Attachment recorded':' · No attachment'))}</span>)}
       {jump(readiness.approval.section,readiness.approval.key,'Awaiting supervisor approval')}
     </div>
@@ -113,30 +136,50 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
         {comparisons.map(({objective,items,choice,lead,source,issue,update},i)=><fieldset key={i} className="min-w-0 space-y-2 border-t py-3">
           <legend className="font-semibold">Objective {i+1}: {objective}</legend>
           <label className="block">Main measure for the abstract and discussion
-            <select className="block min-h-11 w-full rounded border bg-background px-2" value={lead?.code||''} onChange={e=>update({code:e.target.value,rationale:''})}>
+            <select className="block min-h-11 w-full rounded border bg-background px-2" value={lead?.code||''} onChange={e=>update({code:e.target.value,rationale:'',response:'',second:undefined})}>
               <option value="">Choose a reviewed measure</option>
               {items.map(f=><option key={f.code} value={f.code}>{f.code}: {f.measure}</option>)}
             </select>
           </label>
-          <label className="block">Chapter Two evidence
-            <select className="block min-h-11 w-full rounded border bg-background px-2" value={source?.sentence||''} onChange={e=>update({sentence:e.target.value,population:'',measure:'',rationale:''})}>
-              <option value="">Choose a cited statement</option>
-              {sources.map((s,j)=><option key={j} value={s.sentence}>{s.sentence}</option>)}
-            </select>
-          </label>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {lead&&<p className="min-w-0 border-l-2 border-primary pl-2">{lead.code}: {lead.measure} {resultSentence(lead)}</p>}
-            {source&&<div className="min-w-0 space-y-2">
-              <p>Source · {extractResearchCitations(source.sentence)[0].year}: {source.sentence}</p>
-              <p className="text-xs text-muted-foreground">{source.reference}</p>
-              {(['population','measure'] as const).map(k=><label key={k} className="block">Source {k}
-                <input className="block min-h-11 w-full rounded border bg-background px-2" value={choice[k]} maxLength={160} onChange={e=>update({[k]:e.target.value})}/>
-              </label>)}
-            </div>}
-          </div>
-          {lead&&source&&<label className="block">Why are these measures comparable? Include a limitation.
-            <textarea className="block w-full rounded border bg-background p-2" rows={3} maxLength={500} value={choice.rationale} onChange={e=>update({rationale:e.target.value})}/>
-          </label>}
+          {lead&&<>
+            {lead.rows.length>0&&<label className="block">Response specified by the analysis plan
+              <select className="mt-1 block min-h-11 w-full rounded border bg-background px-2" value={choice.response||''} onChange={e=>update({response:e.target.value})}>
+                <option value="">Most frequent response or tie</option>
+                {lead.rows.map(r=><option value={r.label} key={r.label}>{r.label} · {r.frequency}/{lead.valid} ({r.percentage}%)</option>)}
+              </select>
+            </label>}
+            <p className="border-l-2 border-primary pl-3">{choice.response&&lead.rows.some(r=>r.label===choice.response)
+              ?selectedSentence(lead,choice.response,mode==='simulation'):lead.code+': '+lead.measure+' '+resultSentence(lead)}</p>
+            {[choice,choice.second].map((study,index)=>{
+              if(!study)return null;
+              const current=sources.find(s=>s.sentence===study.sentence);
+              const available=index?sources.filter(s=>extractResearchCitations(s.sentence)[0].key!==extractResearchCitations(choice.sentence)[0]?.key):sources;
+              const edit=(patch:Partial<typeof study>)=>update(index?{second:{...study,...patch}}:patch);
+              return <div key={index} className="min-w-0 space-y-2 border-l-2 pl-3">
+                <label className="block font-medium">{index?'Second Chapter Two study':'Chapter Two evidence'}
+                  <select className="mt-1 block min-h-11 w-full rounded border bg-background px-2 font-normal"
+                    value={current?.sentence||''} onChange={e=>edit({sentence:e.target.value,measure:'',population:'',rationale:''})}>
+                    <option value="">Choose a cited statement</option>
+                    {available.map((s,j)=><option key={j} value={s.sentence}>{s.sentence}</option>)}
+                  </select>
+                </label>
+                {current&&<>
+                  <p>{current.sentence}</p>
+                  <p className="text-xs text-muted-foreground">Reference · {current.reference}</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(['population','measure'] as const).map(k=><label key={k} className="block">Source {k}
+                      <input className="mt-1 block min-h-11 w-full rounded border bg-background px-2" value={study[k]} maxLength={160} onChange={e=>edit({[k]:e.target.value})}/>
+                    </label>)}
+                  </div>
+                  <label className="block">What is comparable, and what limits the comparison?
+                    <textarea className="mt-1 block w-full rounded border bg-background p-2" rows={3} maxLength={500} value={study.rationale} onChange={e=>edit({rationale:e.target.value})}/>
+                  </label>
+                </>}
+              </div>;
+            })}
+            {(source||choice.second)&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={!!choice.second}
+              onChange={e=>update({second:e.target.checked?{sentence:'',measure:'',population:'',rationale:''}:undefined})}/>Compare a second study</label>}
+          </>}
           {issue&&<p className="text-muted-foreground">{issue}</p>}
         </fieldset>)}
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" disabled={!ready} checked={approved===basis} onChange={e=>confirm(e.target.checked?basis:'')}/>I checked each comparison and agree to send the course, title, objectives, selected literature, comparison details and anonymous item summaries to the writing provider. One request.</label>

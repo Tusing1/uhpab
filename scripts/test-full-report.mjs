@@ -8,6 +8,8 @@ await build({stdin:{resolveDir:process.cwd(),contents:`
   export * from './src/lib/fullReport';
   export * from './src/lib/reportTransition';
   export * from './src/lib/reportAlignment';
+  export * from './src/lib/chapterFiveReview';
+  export {synthesisPreviews} from './src/lib/researchSynthesis';
   export {reviewObjectives} from './src/lib/literatureNotes';
   export {dataset} from './src/lib/studyData';
   export {responseBatch} from './src/lib/responseBatch';
@@ -15,6 +17,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:`
 `},bundle:true,platform:'node',format:'esm',alias:{'@':resolve('src')},outfile});
 const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,
   reportRevisions,applyRevisions,plannedMethods,reportNumbers,
+  chapterFiveReview,recommendationGaps,synthesisPreviews,
   dataset,responseBatch,publishAnalysis,reviewObjectives}=await import(pathToFileURL(outfile));
 const statements=[
   'Kado (2025) reported varied attendance at practical sessions among trainees.',
@@ -113,8 +116,39 @@ for(const section of [after.chapter4.objectiveFindings,after.chapter5.discussion
 }
 assert.equal(reportNumbers('6 of 29 valid simulated responses (31%)').length,1);
 assert.deepEqual(reportRevisions(after,title,measures),[]);
+const changedFocus={1:'Yes',2:'Yes'};
+const switched=applyRevisions(after,reportRevisions(after,title,changedFocus)).chapters;
+for(const section of [switched.preliminaryPages.abstract,switched.chapter4.objectiveFindings,switched.chapter5.discussionOfFindings])
+  assert.match(section,/A2: .*?“Yes” accounted for 2 of 2 valid simulated responses/);
+assert.deepEqual(reportRevisions(switched,title,changedFocus),[]);
+assert.match(after.chapter5.discussionOfFindings,/“No” accounted for 0 of 2 valid simulated responses/);
 assert.equal(reportRevisions({...original,_dataQuestions:[]},title,measures).some(r=>r.section==='chapter4'),false);
 assert.equal(reportRevisions({...original,chapter5:{discussionOfFindings:'My original wording.'}},title,measures).some(r=>r.section==='chapter5'),false);
 assert.equal(reportRevisions(collected.chapters,title,measures).some(r=>r.body.includes('simulated')),false);
 console.log('PASS Phase 34: preserved plans, fieldwork boundary, evidence, undo, stale results and selected denominators');
+const second={sentence:'Mena (2024) described self-reported attendance among college trainees.',population:'College trainees',measure:'Attendance',rationale:'Both studies describe attendance but the populations differ.'};
+const richer={...chapters,chapter2:{body:book.chapter2.body+'<p>'+second.sentence+'</p>'},references:{content:book.references.content+'\nMena, A. (2024). Attendance and training at college. Training Press.'}};
+const enhanced=[{...choices[0],response:'No',second},choices[1]];
+assert.match(ask(enhanced,richer),/secondStudy/);
+assert.throws(()=>ask(enhanced,chapters),/second statement/);
+assert.throws(()=>ask([{...choices[0],second:choices[0]},choices[1]],richer),/different paper/);
+assert.throws(()=>ask([{...choices[0],response:'Never'},choices[1]],richer),/current response/);
+const ready=assembleReport(title,richer,true,enhanced,raw,'',project).chapters;
+assert.match(ready.chapter5.discussionOfFindings,/Mena \(2024\)/);
+for(const text of [ready.preliminaryPages.abstract,ready.chapter4.objectiveFindings,ready.chapter5.discussionOfFindings])
+  assert.match(text,/“No” accounted for 0 of 2 valid simulated responses/);
+const main=c=>synthesisPreviews(c,'chapter5','discussionOfFindings').find(p=>p.code==='A2');
+assert.equal(main(ready).supported,true);
+assert.equal(main({...ready,chapter4:{objectiveFindings:ready.chapter4.objectiveFindings.replace('0 of 2','1 of 2')}}).supported,false);
+assert.equal(chapterFiveReview({...ready,references:{}}).checks.length>=2,true);
+assert.deepEqual(recommendationGaps('The tutor should review attendance using registers before each placement.'),[]);
+assert.equal(recommendationGaps('Changes are needed.').length,4);
+assert.ok(chapterFiveReview(ready).actions.some(t=>t.includes('distinct action')));
+const links=chapterFiveReview(ready).evidenceLinks();
+assert.equal(links[0].studies.length,2);
+assert.equal(links[0].action,'');
+assert.match(links[0].findings[0],/0 of 2/);
+assert.equal(chapterFiveReview({...ready,references:{}}).evidenceLinks()[0].studies.length,0);
+assert.equal(chapterFiveReview({...ready,chapter4:{objectiveFindings:ready.chapter4.objectiveFindings.replace('0 of 2','1 of 2')}}).evidenceLinks()[0].findings.length,0);
+console.log('PASS Phase 35 checked comparisons, response alignment, stale evidence and recommendation gaps');
 console.log('PASS full report: objective comparisons, main measures, course, origin, evidence and draft readiness');

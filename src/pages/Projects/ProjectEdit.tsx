@@ -3,6 +3,7 @@ import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
 import { linkedProposal } from '@/lib/submissionReview';
 import StudyData from '@/components/research/StudyData';
 import FullReport from '@/components/research/FullReport';
+import RespondentProfile from '@/components/research/RespondentProfile';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
 import { ResultChanges } from '@/components/research/ResultChanges';
 import ResearchSynthesis from '@/components/research/ResearchSynthesis';
@@ -2948,6 +2949,13 @@ const ProjectEdit = () => {
                         <ResultsJourney chapters={formData.chapters} title={formData.title} disabled={planBusy}
                           unsaved={isEditing||pendingChanges}
                           open={(section,component)=>void selectComponent(section,component)} />
+                        {selectedSection==='chapter4'&&selectedComponent==='demographicCharacteristics'&&
+                          <RespondentProfile key={projectId} chapters={formData.chapters} title={formData.title} disabled={planBusy}
+                            original={isEditing?temporaryContent:selectedContent} insert={html=>{
+                              const original=isEditing?temporaryContent:selectedContent;
+                              if(original)setFormData(prev=>({...prev,chapters:{...prev.chapters,_writingUndo:{...prev.chapters._writingUndo,'chapter4.demographicCharacteristics':original}}}));
+                              setTemporaryContent(html);setReviewed(false);setIsEditing(true);
+                            }}/>}
                         <ResearchSynthesis chapters={isEditing ? {...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}} : formData.chapters}
                           section={selectedSection} component={selectedComponent} disabled={planBusy}
                           append={text=>{

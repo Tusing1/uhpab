@@ -232,6 +232,8 @@ const referenceContentOrPlaceholder = (content: string, citations: ReturnType<ty
 
 import { frameworkImage, readFramework } from './studyFramework';
 import { analysisState, isSimulatedResponseData, managed } from './responseAnalysis';
+import {profileSize,profileConflict} from './respondentProfile';
+import {reviewedRecordCount} from './reportTransition';
 
 function frameworkBlocks(project: any) {
   const data = readFramework(project.chapters?._conceptualFramework);
@@ -310,7 +312,9 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
     .map(([,chapter])=>stripHtml(JSON.stringify(chapter || {}))).join(' ');
   const {combined,hidden}=objectiveDisplays(items,manuscript,projectData.compactResults===true);
   const allCombined=items.every((item:any)=>hidden.has(item)||combined.has(item));
-  let combinedNumber=0;
+  const offset=profileSize(projectData.chapters)?1:0;
+  let combinedNumber=offset;
+  let tableNumber=offset;
   for(const item of items){
     if(hidden.has(item)) continue;
     const group = /^objective[1-9]$/.test(item.objectiveKey) ? 'Objective '+item.objectiveKey.slice(-1) : item.objectiveKey==='demographics'?'Demographic characteristics':'Additional results';
@@ -320,7 +324,7 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
     if(comparison){
       const narrative=layout?.get(item.objectiveKey);
       if(narrative)children.push(heading(narrative.title,HeadingLevel.HEADING_2));
-      const number=allCombined?'Table 4.'+(++combinedNumber):item.number;
+      const number=allCombined?'Table 4.'+(++combinedNumber):offset?'Table 4.'+(++tableNumber):item.number;
       const title=number+': '+group+' responses by measure';
       children.push(new Paragraph({style:'ResearchCaption',keepNext:true,children:[textRun(title,{bold:true})]}));
       const row=(cells:string[],tag:string)=>'<tr>'+cells.map(cell=>'<'+tag+'>'+escape(cell)+'</'+tag+'>').join('')+'</tr>';
@@ -335,7 +339,7 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
       }
       continue;
     }
-    const caption = item.number+': '+item.title;
+    const caption = (offset&&item.type==='Table'?'Table 4.'+(++tableNumber):item.number)+': '+item.title;
     const chart = item.type==='Figure' && ['pie','bar'].includes(item.chartType) && Array.isArray(item.rows) && item.rows.length>0;
     const label = new Paragraph({style:'ResearchCaption',keepNext:!chart,keepLines:true,alignment:AlignmentType.CENTER,children:[textRun(caption,{bold:true})]});
     if(!chart) children.push(label);
@@ -384,6 +388,13 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
 export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4' | 'chapter5'; sectionIds: string[] };
 
 export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[] } = {}) => {
+  if(projectType==='report'&&(!scope||scope.chapterKey==='chapter4')&&profileSize(projectData.chapters||{})){
+    const c=projectData.chapters;
+    const conflict=profileConflict(c);
+    if(conflict)throw Error(conflict);
+    const n=reviewedRecordCount(c);
+    if(n&&n!==profileSize(c))throw Error('Section 4.1 no longer matches the reviewed record count. Reconcile the demographic table before export.');
+  }
   if ((!scope||scope.chapterKey==='chapter4'||scope.chapterKey==='chapter5') && projectType==='report' && analysisState(projectData.chapters || {})==='stale')
     throw Error('The response analysis is out of date. Recheck your original file in Chapter Four before exporting the report.');
   if (!scope) assertManuscriptExportable({ ...projectData, type: projectType });
