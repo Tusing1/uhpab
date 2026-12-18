@@ -49,15 +49,15 @@ export function academicProfile(form: WritingForm, type: Kind, section: string, 
     'Use one research question per objective, in order. Do not add objectives outside the topic.',
   ].filter(Boolean).join('\n');
   return { profile, issues, blocked, prompt, objectives, sources: evidence.sources, linkedFindings: evidence.linkedFindings, findings: methods.findings,
-    review(before: string, proposed: string) {
+    review(before: string, proposed: string, cited:{apaReference:string}[] = []) {
       const text = stripHtmlWithBreaks(proposed);
       const original = stripHtmlWithBreaks(before);
-      const warnings = [...issues, ...reviewDraft(section, component, type, text), ...reviewMethods(c, section, component, type, text)];
+      const warnings = [...issues.filter(item=>!cited.length||(!item.startsWith('No usable literature evidence')&&!item.includes('no usable linked findings'))), ...reviewDraft(section, component, type, text), ...reviewMethods(c, section, component, type, text)];
       if (type === 'proposal') {
         const notes = [original, ...Object.values(three).filter(v=>typeof v==='string'), evidence.prompt].join('\n');
         warnings.push(...draftQuality(section,component,proposed,notes,studySection(form,'references').content || '').issues);
       }
-      if (literature) warnings.push(...checkEvidenceDraft(text, evidence));
+      if (literature) warnings.push(...checkEvidenceDraft(text, cited.length?{...evidence,allowed:cited.map(s=>s.apaReference)}:evidence));
       if (component === 'researchQuestions' && specificQuestionLines(proposed).length !== objectives.length)
         warnings.push('The draft question count differs from your objectives.');
       if (component === 'specificObjectives' && objectives.length && JSON.stringify(readResearchList(proposed).map(objectiveKey)) !== JSON.stringify(objectives.map(objectiveKey)))

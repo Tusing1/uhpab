@@ -25,8 +25,8 @@ export default function SectionExplanation(props: Props) {
           <p className="mb-2 text-foreground">This chapter reviews literature on handwashing among mothers seeking delivery services. In the greater Kampala metropolitan area, 19.9% of the mothers surveyed wanted to wash their hands but could not (Kayiwa et al., 2022). The review follows the specific objectives of the study.</p>
           <p className="mb-3 text-xs leading-5">This example uses <a className="text-primary underline" href="https://pubmed.ncbi.nlm.nih.gov/32347736/" target="_blank" rel="noopener noreferrer">Kayiwa et al. (2022)</a>. Use your own topic and a finding you have checked. Keep detailed comparisons in 2.1.</p>
         </details>}
-        {guide.citationPolicy === 'evidence' && !guide.literatureOpening && <p>Support factual claims with sources you have read.{'guide' in props && ' Use Insert citation while editing.'}</p>}
-        {guide.citationPolicy === 'only-if-borrowed' && <p>Cite any ideas, definitions or methods you borrow.</p>}
+        {guide.citationPolicy === 'evidence' && <p>Drafting uses saved findings and can search for published studies. Check each citation against the original study. Save the section to keep its APA references.</p>}
+        {guide.citationPolicy === 'only-if-borrowed' && <p>No citations are required by default. Cite any ideas, definitions or methods you borrow.</p>}
         <p className="text-foreground"><strong>Before you move on</strong> · {guide.check}</p>
       </div>
     </details>

@@ -23,19 +23,22 @@ assert.ok(report.review('If needed, 13 trainees may attend.', '12 trainees atten
 console.log('PASS Profile flags objective drift, changed numbers and missing qualifications');
 const w=a.projectChapterWorkspace(form,'proposal','chapter1');
 let calls=0;
-const mock={generate:async prompt=>{calls++;assert.match(prompt,/To assess reported barriers/);return 'Attendance varies among college trainees.'},research:async()=>{throw new Error('Unexpected search')}};
+const mock={generate:async prompt=>{calls++;assert.match(prompt,/To assess reported barriers/);return 'Attendance varies among college trainees (Toma, 2025).'},research:async()=>{throw new Error('Unexpected search')}};
 await assert.rejects(a.assistedChapterDraft(w,'background','draft',mock,report),/actual findings/);
 assert.equal(calls,0);
 a.setPersonalDeepSeek('sk-fictional');
 let searches=0;
 const study=a.academicProfile(form,'proposal','chapter1','background');
+await assert.rejects(a.assistedChapterDraft(w,'background','draft',mock,study),/Draft withheld/);
+assert.equal(calls,0);
+w.sources=[{id:'qa',intendedUse:'background',title:'Trainee attendance',authors:'Toma',year:'2025',citationText:'(Toma, 2025)',apaReference:'Toma, A. (2025). Trainee attendance. Example Press.',notes:'Attendance varied among the college trainees.'}];
 const result=await a.assistedChapterDraft(w,'background','draft',{...mock,research:async()=>{searches++;throw new Error('Unexpected search')}},study);
 assert.equal(calls,1);
 assert.equal(searches,0);
 assert.ok(result.notices.some(n=>n.includes('Chapter One differs')));
 assert.equal(JSON.stringify(form),snapshot);
 assert.throws(()=>a.checkDraftSources('','The study (Toma, 2025) reported attendance.','',[]),/withheld/);
-console.log('PASS Missing evidence stops generation; personal provider skips search; preview preserves the original and rejects unknown citations');
+console.log('PASS Missing evidence stops generation; personal provider uses the saved finding; preview preserves the original and rejects unknown citations');
 assert.equal(result.workspace.context.objectives,w.context.objectives);
 assert.equal(result.workspace.context._confirmedObjectivesFor,w.context._confirmedObjectivesFor);
 for(const [section,id] of [['preliminaryPages','titlePage'],['chapter1','introduction'],['references','content'],['appendices','tools']]){

@@ -21,7 +21,6 @@ export default function ChapterSources({ workspace: w, sectionId, disabled, onCh
   const [showSourceNeeds, setShowSourceNeeds] = useState(false);
   const sourceNeeds = [!source.citationText.trim() && 'In-text citation', !source.apaReference.trim() && 'Full APA reference', /\[\[/.test(source.apaReference) && 'Replace APA placeholders with real source details', !source.notes.trim() && 'Supporting finding / evidence note'].filter(Boolean);
   const blocked = disabled || looking;
-  const evidenceRequired = w.chapterKey === 'chapter2' || ['background', 'statementOfProblem'].includes(sectionId);
   const sourceCount = workspaceSources(w, sectionId).length;
   const researchYear = Number(w.context.researchYear) || new Date().getFullYear();
   const lookup = async () => {
@@ -32,11 +31,11 @@ export default function ChapterSources({ workspace: w, sectionId, disabled, onCh
     } catch (e) { setError(e instanceof Error ? e.message : 'Lookup failed. You can add the source manually.'); }
     finally { setLooking(false); }
   };
-  return <details className="chapter-details" open={evidenceRequired && sourceCount === 0}>
-    <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Sources and supporting evidence{evidenceRequired && <RequiredMark />} · {sourceCount} saved</summary>
+  return <details className="chapter-details">
+    <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Sources and supporting evidence · {sourceCount} saved</summary>
     <div className="mt-4 space-y-4">
       {w.chapterKey==='chapter2' && sectionId==='introduction' && <p className="text-sm text-muted-foreground">
-        Add the author and year, full reference and one finding about your outcome in your own words. Include the group and place studied. Save the source, then save the chapter.
+        To add your own paper, include the author, year, full reference and one finding. You can also use Find supporting studies above or let drafting search for you.
       </p>}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 space-y-1 text-sm">Find source details (optional)

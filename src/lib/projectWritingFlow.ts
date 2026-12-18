@@ -1,5 +1,6 @@
+import { appendCitedReferences } from './apaReferences';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
-import { newChapterWorkspace, plainChapterText, citedWorkspaceSources, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
+import { newChapterWorkspace, plainChapterText, type ChapterWorkspace, type ChapterSource } from './chapterWorkspace';
 import { parseResearchTopic, readResearchList } from './researchFormulation';
 
 type Chapters = Record<string, unknown> & {
@@ -115,11 +116,13 @@ export function mergeActiveWriting(data: WritingForm, type: 'proposal' | 'report
   if (reviewed && plainChapterText(value) && !/\[\[/.test(value)) chapters._sectionReviews[`${section}.${id}`] = reviewFingerprint(value, data.title, chapters, section, id);
   else delete chapters._sectionReviews[`${section}.${id}`];
   const result = { ...data, chapters, progress: { ...data.progress } };
-  const workspace = projectChapterWorkspace(result, type, section);
-  if (workspace) {
-    const existing = sectionData(chapters, 'references');
-    const references = citedWorkspaceSources(workspace, value).map(source => source.apaReference).filter(reference => reference && !(existing.content || '').includes(reference));
-    if (references.length) chapters.references = { ...existing, content: [existing.content || '', ...references].filter(Boolean).join('\n\n') };
+  if(section!=='references' && value && chapters._sourcesLibrary?.length){
+    const existing=sectionData(chapters,'references');
+    const references=appendCitedReferences(existing.content||'',value,chapters._sourcesLibrary);
+    if(references!==(existing.content||'')){
+      chapters.references={...existing,content:references};
+      delete chapters._sectionReviews['references.content'];
+    }
   }
   return recalculateWritingProgress(result, type);
 }
