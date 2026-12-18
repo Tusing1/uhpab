@@ -7,7 +7,7 @@ import RespondentProfile from '@/components/research/RespondentProfile';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
 import { ResultChanges } from '@/components/research/ResultChanges';
 import ResearchSynthesis from '@/components/research/ResearchSynthesis';
-import { isSimulatedResponseData, managed, publishAnalysis } from '@/lib/responseAnalysis';
+import { retainSimulation, managed, publishAnalysis } from '@/lib/responseAnalysis';
 import { interpretation as describeResponses } from '@/lib/studyData';
 import WritingCoach from '@/components/projects/WritingCoach';
 import { parseResearchReferences } from '@/lib/researchCitations';
@@ -768,8 +768,7 @@ const ProjectEdit = () => {
           title: project.title,
           chapters: {
             ...fullStructure,
-            ...project.chapters,
-            ...(isSimulatedResponseData(project.chapters,project.title) ? {responseDataOrigin:'simulated' as const} : {})
+            ...retainSimulation(project.chapters,project.title)
           },
           progress: {
             ...progressStructure,
@@ -882,6 +881,7 @@ const ProjectEdit = () => {
         catch (cause) { effectiveReviewed = false; reviewNotice = `Draft saved, but review is not confirmed: ${cause instanceof Error ? cause.message : 'Check the section requirements.'}`; }
       }
       const next = mergeActiveWriting(baseData, projectData?.type || 'proposal', selectedSection, selectedComponent, value, effectiveReviewed, reviewNotice ? { section: selectedSection, component: selectedComponent } : resume);
+      if (projectData?.type==='report') next.chapters=retainSimulation(next.chapters,next.title,formData.chapters);
       const saved = await persistProjectFormData(next);
       if (!saved) throw new Error('Project is unavailable. Your text has been kept.');
       if(isEditing && !recovery.pending)recovery.discard();
@@ -1986,7 +1986,7 @@ const ProjectEdit = () => {
             if(saveLock.current)throw Error('Wait for the current save to finish.');
             saveLock.current=true;setIsSaving(true);
             try {
-              const next={...formData,title:draft.title,chapters:draft.chapters};
+              const next={...formData,title:draft.title,chapters:retainSimulation(draft.chapters,draft.title,formData.chapters)};
               if(!await persistProjectFormData(next))throw Error('Project unavailable.');
               setFormData(next);setReviewed(sectionReviewed(next,selectedSection,selectedComponent));
             }finally{saveLock.current=false;setIsSaving(false)}
@@ -2009,7 +2009,7 @@ const ProjectEdit = () => {
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 className="min-h-40 sm:min-h-28"
               />
-              <ManuscriptDownload plan={plan} chapters={formData.chapters} openStep={async step=>{ if (await selectComponent(step.section,step.component)) { if(titleTools.current) titleTools.current.open=false; changeEditorArea("write"); } }} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={handleRepairDocument}
+              <ManuscriptDownload title={formData.title} plan={plan} chapters={formData.chapters} openStep={async step=>{ if (await selectComponent(step.section,step.component)) { if(titleTools.current) titleTools.current.open=false; changeEditorArea("write"); } }} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={handleRepairDocument}
                 disabled={planBusy || pendingChanges || isEditing}
                 disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
             </div>

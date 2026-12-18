@@ -87,13 +87,18 @@ const NewProject = () => {
       setType(nextRequestedType);
     }
 
-    if (typeof location.state?.prefillTitle === 'string' && location.state.prefillTitle.trim()) {
-      setTitle(location.state.prefillTitle);
+    const passedTitle = location.state?.prefillTitle;
+    const fromRegistration = nextRequestedType === 'proposal' &&
+      new URLSearchParams(location.search).get('from') === 'signup';
+    const prefill = typeof passedTitle === 'string' && passedTitle.trim()
+      ? passedTitle : fromRegistration ? user?.researchTopic?.trim() : undefined;
+    if (prefill) {
+      setTitle(prefill);
       setLongTitleAccepted(false);
-      setTopicHandoff(location.state.topicHandoff || null);
+      setTopicHandoff(location.state?.topicHandoff || null);
       setStep(2);
     }
-  }, [location]);
+  }, [location, user?.researchTopic]);
 
   const documentLabel = type === 'report' ? 'final report' : 'proposal';
   const documentTitle = type === 'report' ? 'Create final report' : 'Create research proposal';

@@ -1,4 +1,4 @@
-import { savedProgress as getAverageProgress } from '@/lib/studentPlan';
+import { savedProgress as getAverageProgress, savedSectionCounts } from '@/lib/studentPlan';
 
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -108,7 +108,7 @@ const ProjectsPage = () => {
                 <li><strong className="font-semibold text-foreground">{projects.length}</strong> {projects.length === 1 ? 'project' : 'projects'}</li>
                 <li>{proposalCount} {proposalCount === 1 ? 'proposal' : 'proposals'}</li>
                 <li>{reportCount} {reportCount === 1 ? 'report' : 'reports'}</li>
-                <li>Average self-review: <strong className="font-semibold text-primary">{averageProgress}%</strong></li>
+                <li><strong className="font-semibold text-primary">{averageProgress}%</strong> self-reviewed on average</li>
               </ul>
             )}
           </div>
@@ -163,7 +163,7 @@ const ProjectsPage = () => {
                   <SelectItem value="updated">Last updated</SelectItem>
                   <SelectItem value="created">Recently created</SelectItem>
                   <SelectItem value="alphabetical">Alphabetical</SelectItem>
-                  <SelectItem value="progress">Highest progress</SelectItem>
+                  <SelectItem value="progress">Most reviewed</SelectItem>
                 </SelectContent>
               </Select>
               </div>
@@ -236,14 +236,23 @@ const ProjectsPage = () => {
                       ),
                     },
                     {
-                      key: 'progress', label: 'Self-review',
-                      className: 'md:w-40 md:align-middle lg:w-48',
+                      key: 'progress', label: 'Section progress',
+                      className: 'md:w-48 md:align-middle lg:w-56',
                       render: project => {
-                        const progress = getAverageProgress(project);
+                        const counts = savedSectionCounts(project);
+                        const progress = counts ? 100 * counts.filled / counts.total : getAverageProgress(project);
                         return (
-                          <div className="flex max-w-xs items-center gap-2">
-                            <Progress value={progress} aria-label={`Self-review progress for ${project.title}`} className="h-1.5 bg-muted shadow-none" />
-                            <span className="w-11 shrink-0 text-right text-sm tabular-nums">{Math.round(progress)}%</span>
+                          <div className="max-w-xs space-y-1.5 tabular-nums">
+                            {counts ? (
+                              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <span className="font-semibold">{counts.filled} of {counts.total} filled</span>
+                                <span className="text-xs text-muted-foreground">{counts.reviewed} of {counts.total} self-reviewed</span>
+                              </div>
+                            ) : <span>{progress}% self-reviewed</span>}
+                            <Progress value={progress}
+                              aria-label={`${counts ? 'Filled' : 'Self-reviewed'} sections for ${project.title}`}
+                              aria-valuetext={counts ? `${counts.filled} of ${counts.total} sections filled` : undefined}
+                              className="h-1.5 bg-primary/10 shadow-none" />
                           </div>
                         );
                       },
