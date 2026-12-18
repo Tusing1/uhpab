@@ -117,6 +117,19 @@ check('Empty and populated sections have distinguishable primary actions and a s
   const populated = render({ currentValue: '<p>Existing draft.</p>' });
   assert.doesNotMatch(populated, /Generate draft/);
   assert.match(populated, /Edit section/);
+  const reading = render({
+    label: '1.2 Statement of the problem', currentValue: '<p>My sample paragraph.</p>',
+    pageMeta: {chapterTitle:'CHAPTER ONE',sectionTitle:'1.2 Statement of the problem',pageNumberKind:'arabic',pageNumber:'3'},
+    guidance: React.createElement('details', null, 'Writing coach')
+  });
+  assert.equal((reading.match(/Statement of the problem/g) || []).length, 1);
+  assert.equal((reading.match(/My sample paragraph/g) || []).length, 1);
+  assert.match(reading, /aria-label="Page view"/);
+  assert.match(reading, /aria-label="Section guide"/);
+  assert.match(reading, /Writing coach/);
+  assert.doesNotMatch(reading, /CHAPTER ONE|Estimated page 3/);
+  assert.doesNotMatch(empty, /aria-label="Page view"/);
+  assert.doesNotMatch(render({ isEditing:true, temporaryContent:'My draft.' }), /aria-label="Page view"/);
   const assistance=render({currentValue:'Existing text',aiActions:[{id:'shorten',label:'Shorten'},{id:'academic',label:'Make academic'}]});
   assert.match(assistance,/Writing assistance/);
   assert.match(assistance,/option value="shorten"/);

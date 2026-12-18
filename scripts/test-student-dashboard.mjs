@@ -37,6 +37,14 @@ assert.doesNotMatch(render({ user: { id: 'qa', researchTopic: 'An existing topic
 console.log('PASS A saved topic leads directly to starting a proposal');
 const working = render({ projects: [project('older', '2026-09-01', 25), project('recent', '2026-10-18', 40)] });
 assert.match(working, /Continue writing/);
+const chapters = html => [...html.matchAll(/href="\/projects\/([^"/]+)\/edit\?section=(chapter\d+)&amp;component=introduction"/g)]
+  .map(([,id,chapter]) => id + '/' + chapter);
+assert.deepEqual(chapters(working), ['recent/chapter1','recent/chapter2','recent/chapter3']);
+assert.deepEqual(chapters(render({ projects: [{...project('report','2026-10-18',30), type:'report'}] })),
+  [1,2,3,4,5].map(n => 'report/chapter' + n));
+assert.deepEqual(chapters(render({ projects: [project('stale','2026-10-18',30)], loadError:'Offline' })), []);
+assert.deepEqual(chapters(render()), []);
+console.log('PASS Chapter shortcuts target only the active manuscript, with additional chapters for reports');
 assert.match(working, /40% self-reviewed/);
 assert.ok(working.indexOf('Research recent') < working.indexOf('Research older'));
 assert.equal((working.match(/>Continue writing</g) || []).length, 1);
