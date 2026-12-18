@@ -287,15 +287,18 @@ const addRegisteredChapter4Assets = (children: Array<Paragraph | import('docx').
   let previous = '';
   const manuscript = Object.entries(projectData.chapters || {}).filter(([key])=>/^chapter[1-5]$/.test(key))
     .map(([,chapter])=>stripHtml(JSON.stringify(chapter || {}))).join(' ');
-  const {combined,hidden}=objectiveDisplays(items,manuscript);
+  const {combined,hidden}=objectiveDisplays(items,manuscript,projectData.compactResults===true);
+  const allCombined=items.every((item:any)=>hidden.has(item)||combined.has(item));
+  let combinedNumber=0;
   for(const item of items){
     if(hidden.has(item)) continue;
     const group = /^objective[1-9]$/.test(item.objectiveKey) ? 'Objective '+item.objectiveKey.slice(-1) : item.objectiveKey==='demographics'?'Demographic characteristics':'Additional results';
-    if(group!==previous) children.push(heading(group,HeadingLevel.HEADING_3));
+    if(group!==previous && !combined.has(item)) children.push(heading(group,HeadingLevel.HEADING_3));
     previous=group;
     const comparison=combined.get(item);
     if(comparison){
-      const title=item.number+': '+group+' responses by measure';
+      const number=allCombined?'Table 4.'+(++combinedNumber):item.number;
+      const title=number+': '+group+' responses by measure';
       children.push(new Paragraph({style:'ResearchCaption',keepNext:true,children:[textRun(title,{bold:true})]}));
       const row=(cells:string[],tag:string)=>'<tr>'+cells.map(cell=>'<'+tag+'>'+escape(cell)+'</'+tag+'>').join('')+'</tr>';
       children.push(...chapterManuscriptBlocks('<table>'+row(comparison.headers,'th')+comparison.rows.map(r=>row(r,'td')).join('')+'</table>','',{preserveTableHeaders:true}));

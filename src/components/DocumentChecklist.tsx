@@ -109,7 +109,7 @@ export function DocumentChecklist({ rubric, guide, improve }: Props) {
           <summary className="min-h-11 cursor-pointer py-3 font-semibold marker:text-primary">
             {title}
             <span className="mt-1 block text-xs font-normal text-muted-foreground">
-              {structural ? `${rows.length} criteria · ${pending.length} to check`
+              {structural ? `${rows.length} ${rows.length===1?'criterion':'criteria'} · ${pending.length} to check`
                 : `${marks.awarded} awarded · ${marks.pending} pending · ${marks.withheld} withheld / ${marks.total}`}
             </span>
           </summary>

@@ -2,13 +2,13 @@ import type { MarkingCriterion, MarkingGuideSection } from '@/data/markingGuide'
 import type { ExtractedDocumentChunk, ExtractedDocumentText } from '@/lib/documentTextExtraction';
 import type { RubricCriterionScore, RubricScore } from './types';
 
-export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-2';
+export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-3';
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const headingNames: Record<string, string[]> = {
   background: ['background', 'background of the study', 'background to the study'],
   'problem-statement': ['problem statement', 'statement of the problem'],
-  purpose: ['purpose', 'purpose of the study', 'aim of the study'],
+  purpose: ['purpose', 'purpose of the study', 'aim of the study', 'purpose of the study or general objective'],
   objectives: ['objectives', 'research objectives', 'general objective', 'specific objectives'],
   'research-questions': ['research questions', 'study questions'],
   justification: ['justification', 'rationale', 'justification of the study'],
@@ -27,24 +27,26 @@ const headingNames: Record<string, string[]> = {
   'study-design': ['study design', 'research design'],
   'study-setting': ['study setting', 'study area', 'study site'],
   'study-population': ['study population', 'target population'],
-  inclusion: ['inclusion criteria'],
-  exclusion: ['exclusion criteria'],
+  inclusion: ['inclusion criteria', 'inclusion and exclusion criteria'],
+  exclusion: ['exclusion criteria', 'inclusion and exclusion criteria'],
   'sample-size': ['sample size', 'sample size determination'],
   sampling: ['sampling', 'sampling procedure', 'sampling method', 'sampling technique'],
   variables: ['variables', 'study variables', 'dependent variables', 'independent variables'],
   tools: ['data collection tools', 'data collection instruments', 'research instruments'],
-  'quality-assurance': ['quality assurance', 'validity', 'reliability', 'validity and reliability'],
+  'quality-assurance': ['quality assurance', 'quality control', 'validity', 'reliability', 'validity and reliability'],
   'data-analysis': ['data analysis', 'data management', 'data management and analysis'],
   ethics: ['ethical considerations', 'ethics'],
-  dissemination: ['dissemination', 'dissemination of findings'],
+  dissemination: ['dissemination', 'dissemination of findings', 'dissemination of results'],
   limitations: ['limitations', 'study limitations', 'limitations of the study'],
   conclusion: ['conclusion', 'conclusions'],
   recommendations: ['recommendations', 'recommendation'],
-  'nursing-practice': ['nursing practice', 'implications for nursing practice', 'implications for practice'],
+  'nursing-practice': ['nursing practice', 'implications for nursing practice', 'implications for practice', 'implications to health profession practice', 'implications for health profession practice'],
   'key-terms': ['definition of terms', 'operational terms', 'operational definitions', 'key terms'],
-  abbreviations: ['abbreviations', 'acronyms', 'list of abbreviations'],
+  abbreviations: ['abbreviations', 'acronyms', 'list of abbreviations', 'abbreviations acronyms', 'acronyms and abbreviations'],
+  instruments: ['instrument', 'questionnaire', 'interview guide', 'data collection tools', 'research instruments'],
+  'consent-form': ['consent form', 'consent', 'unsigned consent form', 'informed consent form', 'participant consent form', 'ethical requirements'],
   'work-plan': ['work plan', 'workplan'],
-  budget: ['budget', 'study budget'],
+  budget: ['budget', 'study budget', 'proposed budget'],
 };
 const chapterCriteria: Record<string, string[]> = {
   literature: ['objective-based-literature', 'literature-organization', 'apa-citation'],
@@ -94,7 +96,7 @@ const substantiveLines = (block: Block) => block.lines.filter(line =>
 // Count distinct author/year/title entries, not every year or in-text citation.
 export function countStructuralReferences(text: string): number {
   const entries = new Set<string>();
-  const pattern = /^\s*(?:\[?\d+[\].)]?\s+)?([a-z][a-z '&.,-]{2,120}?)\s*\(?(?:19|20)\d{2}[a-z]?\)?\.\s+(.{12,})$/i;
+  const pattern = /^\s*(?:\[?\d+[\].)]?\s+)?(\p{L}[\p{L}\p{M} '’&.,-]{2,650}?)\s*\(?(?:19|20)\d{2}[a-z]?\)?\.\s+(.{12,})$/iu;
   for (const line of text.split(/\r?\n/)) {
     if (!placeholder.test(line) && pattern.test(line)) entries.add(normalize(line));
   }
@@ -122,6 +124,14 @@ function criterionEvidence(criterion: MarkingCriterion, sectionId: string, block
     const count = countStructuralReferences(body);
     supported = count >= 20;
     diagnostic = `Detected ${count} distinct reference-like entries; at least 20 required. ${supported ? 'Count cue only; reference validity is not verified.' : 'Minimum requirement not verified.'}`;
+  } else if (criterion.id === 'consent-form') {
+    supported = supported && /\b(?:consent|voluntary|agree to participate)\b/i.test(body);
+  } else if (criterion.id === 'inclusion' || criterion.id === 'exclusion') {
+    const cue = criterion.id === 'inclusion' ? /\b(?:eligible|includ\w*|inclusion|must be)\b/i : /\b(?:ineligible|exclud\w*|exclusions?|not eligible)\b/i;
+    supported = candidates.some(({block,lines}) => {
+      const text = lines.join(' ');
+      return text.split(/\s+/).length >= 12 && (block.heading !== 'inclusion and exclusion criteria' || cue.test(text));
+    });
   } else if (criterion.id === 'objectives') {
     supported = /\bto (?:determine|assess|identify|establish|examine|evaluate|find out)\b.{12,}/i.test(body);
   } else if (criterion.id === 'research-questions') {

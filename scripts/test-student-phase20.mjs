@@ -21,6 +21,16 @@ assert.deepEqual(combo.combined.get(practice[0]).rows[0],['Moment 1','91','49 (5
 assert.equal(combo.combined.get(practice[0]).notes.length,5);
 assert.deepEqual(practice,beforeMerge);
 assert.equal(a.objectiveDisplays(practice,'See Table 4.3').hidden.size,0);
+const paired=practice.flatMap((entry,i)=>{
+  const table={...entry,id:'t'+i,code:'P'+(i+1),managedBy:'reviewed-responses-v1'};
+  return [table,{...table,id:'f'+i,type:'Figure',tableId:table.id,number:'Figure 4.'+(i+1)}];
+});
+const compact=a.objectiveDisplays(paired,'',true);
+assert.equal(compact.hidden.size,9);
+assert.equal(compact.combined.get(paired[0]).rows[0][0],'P1: Moment 1');
+assert.equal(a.objectiveDisplays(paired,'',false).hidden.size,0);
+assert.equal(a.objectiveDisplays(paired,'See Figure 4.2',true).hidden.size,0);
+assert.equal(a.objectiveDisplays(paired.map((item,i)=>i===1?{...item,rows:[]}:item),'',true).hidden.size,0);
 for(const change of [{total:20},{rows:[]},{rows:practice[0].rows.slice().reverse()}]){
   assert.equal(a.objectiveDisplays([{...practice[0],...change},...practice.slice(1)],'').hidden.size,0);
 }

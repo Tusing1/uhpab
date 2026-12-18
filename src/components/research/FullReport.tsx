@@ -85,6 +85,8 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
       </div>)}
     </details>
     <div className="flex flex-wrap gap-x-4">
+      {/no demographic profile has been inferred/i.test(chapters.chapter4?.demographicCharacteristics || '') &&
+        jump('chapter4','demographicCharacteristics','4.1 · Response totals only. Confirm whether demographics were collected.')}
       {readiness.evidence.map(({section,key,attached})=><span key={key}>{jump(section,key,(key==='similarityReport'?'Similarity report':'Ethics evidence')+(attached?' · Attachment recorded':' · No attachment'))}</span>)}
       {jump(readiness.approval.section,readiness.approval.key,'Awaiting supervisor approval')}
     </div>

@@ -49,7 +49,7 @@ function checkBudget(table: string[][]) {
 }
 
 // Only compare like quantities. A recruitment target is not the achieved sample.
-export function academicConsistency(plan: StudentPlan, chapters: Chapters, type: 'proposal'|'report') {
+export function academicConsistency(plan: StudentPlan, chapters: Chapters, type: 'proposal'|'report', compactResults=false) {
   const findings: Finding[] = [];
   const find = (section:string, component:string) => plan.steps.find(s=>s.section===section && s.component===component);
   const method = (id:string) => find('chapter3',id);
@@ -93,11 +93,14 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       if(planned) add('proposal-language',step.label+' still contains planned wording: "'+planned.slice(0,110)+'". Describe only what actually happened. Keep genuinely future plans separate.',true,step);
     }
     const findings=find('chapter4','objectiveFindings');
+    const profile=find('chapter4','demographicCharacteristics');
+    if(profile && /no demographic profile has been inferred/i.test(profile.text))
+      add('profile-evidence','Item response totals are not a demographic profile. Report only characteristics actually collected, or explain why none were collected.',true,profile);
     const similarity=find('appendices','similarityReport')?.text;
     if(findings?.text && (!similarity||/no external similarity report|no similarity percentage is verified/i.test(similarity)))
       add('similarity-evidence','Attach the genuine similarity report for this version before submission.',true,find('appendices','similarityReport'));
     if(Array.isArray(chapters._tableFigureRegister)){
-      const {groups,combined}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '));
+      const {groups,combined}=objectiveDisplays(chapters._tableFigureRegister,plan.steps.filter(s=>s.section.startsWith('chapter')).map(s=>s.text).join(' '),compactResults);
       for(const [key,items] of groups) if(items.length>2) {
         const merged=items.some(i=>combined.has(i));
         add('objective-displays','Objective '+key.slice(9)+(merged

@@ -136,7 +136,12 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
         const totalWidth=block.columnWidths?.reduce((sum,value)=>sum+value,0);
         const widths=totalWidth ? block.columnWidths!.map(value=>value/totalWidth*(width-columns*12-(columns+1)*0.4)) : Array(columns).fill('*');
         const estimatedHeight=block.rows.reduce((sum,row)=>sum+10+Math.max(...row.map((cell,column)=>cell.reduce((lines,item)=>lines+paragraphText(item).split('\n').reduce((count,line)=>count+Math.max(1,Math.ceil(line.length*12/Math.max(16,typeof widths[column]==='number'?widths[column]:(width-columns*12)/columns))),0),0)))*14.4,0);
-        value = { id: block.id, unbreakable: block.rows.length<=12 && estimatedHeight<480 || undefined, table: { widths, headerRows, dontBreakRows: true, keepWithHeaderRows: headerRows ? 1 : 0,
+        // The generic estimate assumes full-em glyphs. Compact response grids
+        // have short numeric columns and a single wrapping question column.
+        const shortGrid = caption && /responses by measure$/i.test(paragraphText(caption)) &&
+          block.rows.length<=7 && columns<=6 && block.rows.every(row=>row.every((cell,i)=>
+            cell.length===1 && !paragraphText(cell[0]).includes('\n') && paragraphText(cell[0]).length<=(i===0?94:18)));
+        value = { id: block.id, unbreakable: shortGrid || block.rows.length<=12 && estimatedHeight<480 || undefined, table: { widths, headerRows, dontBreakRows: true, keepWithHeaderRows: headerRows ? 1 : 0,
           body: [
             ...(caption ? [[{ stack: [{ ...p(caption), id: undefined, alignment: 'left' as const }], colSpan: columns, border: [false, false, false, false] as [boolean, boolean, boolean, boolean] }, ...Array.from({ length: columns - 1 }, () => ({ text: '', border: [false, false, false, false] as [boolean, boolean, boolean, boolean] }))]] : []),
             ...block.rows.map((row, rowIndex) => row.map((cell, column) => ({ stack: [

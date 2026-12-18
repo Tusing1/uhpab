@@ -142,7 +142,7 @@ const ProjectView = () => {
     }
   };
 
-  const handleDownload = async (format: 'pdf' | 'docx' = 'docx') => {
+  const handleDownload = async (format: 'pdf' | 'docx' = 'docx', compactResults=false) => {
     if (downloadLock.current) return;
     if (!projectId || !user?.id || !projectData) {
       toast.error("Project ID or User ID is missing.");
@@ -161,7 +161,7 @@ const ProjectView = () => {
       if (!saved || saved.updatedAt !== projectData.updatedAt) throw new Error('This manuscript changed elsewhere. Reopen its saved version before exporting. Nothing has been replaced.');
       const report = await generateReport(projectId, user.id, projectData.type, format, {
         ...saved,
-        student: user, reviewCopy
+        student: user, reviewCopy, compactResults
       }, message => { if (request === exportRequest.current) toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); });
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
@@ -406,7 +406,7 @@ const ProjectView = () => {
           </Card>
         </section>
 
-        <ManuscriptDownload plan={plan} chapters={projectData.chapters || {}} openStep={openStep} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
+        <ManuscriptDownload plan={plan} chapters={projectData.chapters || {}} openStep={openStep} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={() => navigate(`/projects/${projectId}/edit?review=manuscript`)} />
       </WorkspacePage>
     </DashboardLayout>
   );

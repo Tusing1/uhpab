@@ -918,7 +918,7 @@ const ProjectEdit = () => {
   };
 
 
-  const handleDownload = async (format: 'pdf' | 'docx' | 'doc') => {
+  const handleDownload = async (format: 'pdf' | 'docx' | 'doc', compactResults=false) => {
     if (downloadLock.current) return;
     if (pendingChanges || pendingEvidence || isEditing || isSaving) { toast.info('Save your changes before exporting the manuscript.'); return; }
     if(appendixBusy){toast.info('Wait for the image attachment to finish or cancel it before downloading.');return;}
@@ -946,7 +946,7 @@ const ProjectEdit = () => {
       setDownloadStatus('Applying the UHPAB document structure...');
       const report = await generateReport(projectId, user.id, projectData.type, format, {
         ...saved,
-        student: user, reviewCopy
+        student: user, reviewCopy, compactResults
       }, message => { if (request === exportRequest.current) { setDownloadStatus(message); toast.loading('Preparing whole manuscript PDF', { id: downloadToastId, description: message }); } });
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
@@ -2008,7 +2008,7 @@ const ProjectEdit = () => {
                 onChange={(e) => handleInputChange('title', e.target.value)}
                 className="min-h-40 sm:min-h-28"
               />
-              <ManuscriptDownload plan={plan} chapters={formData.chapters} openStep={async step=>{ if (await selectComponent(step.section,step.component)) { if(titleTools.current) titleTools.current.open=false; changeEditorArea("write"); } }} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={() => handleDownload('docx')} onDownloadPdf={() => handleDownload('pdf')} onReviewCorrections={handleRepairDocument}
+              <ManuscriptDownload plan={plan} chapters={formData.chapters} openStep={async step=>{ if (await selectComponent(step.section,step.component)) { if(titleTools.current) titleTools.current.open=false; changeEditorArea("write"); } }} reviewCopy={reviewCopy} setReviewCopy={setReviewCopy} projectType={projectData.type} busy={isDownloading} onDownload={compact => handleDownload('docx',compact)} onDownloadPdf={compact => handleDownload('pdf',compact)} onReviewCorrections={handleRepairDocument}
                 disabled={planBusy || pendingChanges || isEditing}
                 disabledReason={pendingChanges || pendingEvidence || isEditing ? 'Save your changes before downloading the whole manuscript.' : 'Finish the current operation before downloading.'} />
             </div>
