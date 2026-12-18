@@ -1,3 +1,4 @@
+import {requireOpeningFit,checkManually} from '@/lib/openingLength';
 import { useSectionRecovery } from '@/hooks/useSectionRecovery';
 import { recoveryKey, getCopy } from '@/lib/sectionRecovery';
 import { linkedProposal } from '@/lib/submissionReview';
@@ -518,6 +519,7 @@ const shouldCreateChartFigure = (chartType: string) => chartType === 'bar' || ch
 const sourceUseOptions = [
   { value: 'background', label: 'Chapter 1 background' },
   { value: 'statementOfProblem', label: 'Chapter 1 problem statement' },
+  { value: 'literatureIntroduction', label: 'Literature introduction (2.0)' },
   { value: 'objective1', label: 'Literature objective 1' },
   { value: 'objective2', label: 'Literature objective 2' },
   { value: 'objective3', label: 'Literature objective 3' },
@@ -1017,6 +1019,10 @@ const ProjectEdit = () => {
         const { proposalDraftInputHash } = await import('@/lib/protectedProposalDraft');
         if (!current || await proposalDraftInputHash(current) !== result.inputHash || JSON.stringify(latestWritingForm.current) !== formSignature) throw new Error('The proposal changed while preparing this draft. The result has not replaced newer work.');
         const proposed = sanitizeChapterHtml(result.content);
+        if(selectedSection==='chapter2' && selectedComponent==='introduction'){
+          if(await requireOpeningFit(proposed)==='unknown') toast.info(checkManually);
+          if(token!==generationRequest.current || JSON.stringify(latestWritingForm.current)!==formSignature) return;
+        }
       checkDraftSources(before, proposed, formData.chapters.references?.content || "", formData.chapters._sourcesLibrary);
         const notices = [`${result.provider === 'deepseek' ? 'DeepSeek' : 'Gemini'} draft${result.recovered ? ' recovered without another generation' : ' prepared'} for your review.`, ...result.notices];
         if (before.replace(/<[^>]*>/g, '').trim()) setPendingDraft({ project: projectId!, section: selectedSection, component: selectedComponent, current: before, proposed, notices, fingerprint: formSignature });
@@ -1669,6 +1675,10 @@ const ProjectEdit = () => {
       toast.info('Add a title, DOI, URL, or APA reference first.');
       return;
     }
+    if (sourceDraft.intendedUse==='literatureIntroduction' && (!sourceDraft.notes.trim() || !sourceDraft.authors.trim() || !sourceDraft.year.trim())) {
+      toast.info('For 2.0, add the author, publication year and a finding about the outcome you are studying.');
+      return;
+    }
     const source = buildSourceItem(sourceDraft);
     const next = { ...formData, chapters: { ...formData.chapters, _sourcesLibrary: [source, ...sourceItems] } };
     if (!await saveWriting(undefined, next)) return;
@@ -2195,7 +2205,7 @@ const ProjectEdit = () => {
                         {sourceUseOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                       </SelectContent>
                     </Select></div>
-                    <WorkspaceInputField id="source-notes" label="Key finding or note (optional)" value={sourceDraft.notes} onChange={(event) => setSourceDraft(prev => ({ ...prev, notes: event.target.value }))} />
+                    <WorkspaceInputField id="source-notes" label={sourceDraft.intendedUse==='literatureIntroduction' ? 'Finding for 2.0 (include the group and place studied)' : 'Key finding or note (optional)'} value={sourceDraft.notes} onChange={(event) => setSourceDraft(prev => ({ ...prev, notes: event.target.value }))} />
                     <div className="md:col-span-2"><WorkspaceTextField id="source-reference" label="APA reference (optional)" className="min-h-24" value={sourceDraft.apaReference} onChange={(event) => setSourceDraft(prev => ({ ...prev, apaReference: event.target.value }))} /></div>
                   </div>
                   <div className="mt-3 flex justify-end">
