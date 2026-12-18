@@ -68,16 +68,16 @@ await check('Search never receives private notes or uploaded text; drafting does
   w.context.supportingDocuments = JSON.stringify([{ id: 'qa', name: 'private.txt', purpose: 'evidence', text: 'PRIVATE MONTHLY STATEMENT' }]);
   await draft.assistedChapterDraft(w, 'background', 'draft', {
     research: async (prompt, tools) => { assert.doesNotMatch(prompt, /PRIVATE/); assert.deepEqual(tools, ['google_search', 'url_context']); return grounded; },
-    generate: async prompt => { assert.match(prompt, /PRIVATE CONFIRMED LOCAL FACT/); assert.match(prompt, /PRIVATE MONTHLY STATEMENT/); assert.match(prompt, /Example reports guide style only/); return '<p>A draft requiring review.</p>'; },
+    generate: async prompt => { assert.match(prompt, /PRIVATE CONFIRMED LOCAL FACT/); assert.match(prompt, /PRIVATE MONTHLY STATEMENT/); assert.match(prompt, /Example reports guide style only/); return '<p>Published guidance informs this study (WHO, 2024).</p>'; },
   });
 });
-await check('Inaccessible sources do not prevent a clearly marked editable draft', async () => {
-  const result = await draft.assistedChapterDraft(create(), 'background', 'draft', {
+await check('Missing articles stop drafting before a writing credit can be spent', async () => {
+  let calls=0;
+  await assert.rejects(draft.assistedChapterDraft(create(), 'background', 'draft', {
     research: async () => { throw new Error('Retrieval temporarily unavailable'); },
-    generate: async () => '<p>[citation needed]</p><p>[insert local evidence]</p>',
-  });
-  assert.ok(result.notices.some(n => n.includes('retrieval was unavailable')));
-  assert.throws(() => model.reviewWorkspaceSection({ ...result.workspace, sections: { background: { content: result.text, status: 'drafting' } } }, 'background'), /placeholders/);
+    generate: async () => {calls++;return '<p>[citation needed]</p>'},
+  }),/Draft withheld/);
+  assert.equal(calls,0);
 });
 await check('Invalid API keys and permission failures stay visible', async () => {
   for (const message of ['Invalid API key', '403 permission denied']) {
@@ -86,21 +86,18 @@ await check('Invalid API keys and permission failures stay visible', async () =>
     assert.equal(drafted, false);
   }
 });
-await check('A source lookup limit allows one text-only draft with explicit evidence gaps', async () => {
+await check('Source limits never generate an unsupported placeholder draft', async () => {
   let drafted = 0;
-  const result = await draft.assistedChapterDraft(create(), 'background', 'draft', {
-    research: async () => { throw Object.assign(new Error('Google request limited'), {status:429,code:'too_many_requests'}); },
-    generate: async prompt => { drafted++; assert.match(prompt, /None yet. Use \[citation needed\]/); return '<p>Draft context. [citation needed]</p>'; },
-  });
-  assert.equal(drafted, 1);
-  assert.equal(result.workspace.sources.length, 0);
-  assert.ok(result.notices.some(n => n.includes('Google limited the source lookup')));
-  assert.throws(() => model.reviewWorkspaceSection({...result.workspace,sections:{background:{content:result.text,status:'drafting'}}},'background'), /placeholders/);
+  await assert.rejects(draft.assistedChapterDraft(create(), 'background', 'draft', {
+    research: async () => {throw Error('429 quota exhausted')},
+    generate: async () => {drafted++;return '<p>[citation needed]</p>'}
+  }), /Draft withheld/);
+  assert.equal(drafted,0);
 });
 await check('Text-generation limits still stop the draft without retrying or inventing sources', async () => {
   let count = 0;
   await assert.rejects(draft.assistedChapterDraft(create(), 'background', 'draft', {
-    research: async () => { throw new Error('429 quota exhausted'); },
+    research: async () => grounded,
     generate: async () => { count++; throw Object.assign(new Error('Google request limited'), {status:429,code:'quota_exceeded'}); },
   }), /Google request limited/);
   assert.equal(count, 1);
@@ -117,7 +114,7 @@ await check('Quota, outage, authentication, model and billing errors have distin
   assert.equal(failures.writingFailure(error(402,'payment_required')).retryable, false);
 });
 await check('Unknown citations still fail validation in draft mode', async () => {
-  await assert.rejects(draft.assistedChapterDraft(create(), 'background', 'draft', { research: async () => ({ text: '[]', citations: [] }), generate: async () => '<p>Unsupported (Invented, 2024).</p>' }), /not linked/);
+  await assert.rejects(draft.assistedChapterDraft(create(), 'background', 'draft', { research: async () => grounded, generate: async () => '<p>Unsupported (Invented, 2024).</p>' }), /not linked/);
 });
 await check('Introduction is local and uses no model or source calls', async () => {
   const fail = async () => { throw new Error('Must not call provider'); };
@@ -191,7 +188,7 @@ await check('2.0 follows printed page 40, cites a saved finding and stays separa
   w.sources=[];
   await assert.rejects(draft.assistedChapterDraft(w,'introduction','draft',{
     research: async()=>({text:'[]',citations:[]}),generate:async()=>{throw Error('No generation without evidence');}
-  }), /save a source with its APA reference/);
+  }), /save a source with its author, year, APA reference/);
 });
 await check('Transport preserves only provider citations and search display metadata', () => {
   const data = { steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Example', annotations: [{ type: 'url_citation', url: source.url, title: source.title }] }] }, { type: 'google_search_result', result: [{ search_suggestions: '<div>Search</div>' }] }] };

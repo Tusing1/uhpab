@@ -21,7 +21,7 @@ const objectiveContext={projectTitle:topic,projectType:'proposal',sectionKey:'ch
 const objectives=engine.normalizeUhpabGeneratedDraft('<ol><li>To identify socio-demographic factors.</li><li>To assess health facility-related factors.</li><li>To examine behavioural factors.</li></ol>',objectiveContext);
 const base=()=>({title:topic,progress:{},chapters:{chapter1:{specificObjectives:objectives},_studyContext:{design:'A cross-sectional quantitative survey to assess the current situation.'}}});
 const confirmed=()=>tools.confirmStudyProfile(base(),'proposal');
-const fixture=()=>({instructions:'Participation is voluntary. Do not write your name.',questions:[1,2,3].flatMap(objective=>[{objective,text:`What challenges relate to objective ${objective}?`,response:'text',options:[]},{objective,text:`How often do you encounter challenge ${objective}?`,response:'single',options:['Never','Sometimes','Often']}])});
+const fixture=()=>({instructions:'The purpose of this study is to assess handwashing among nurses. Participation is voluntary. You may skip questions and stop at any time. Do not write your name. Do you consent to participate? Yes or No. If No, do not proceed.',questions:[1,2,3].flatMap(objective=>[{objective,text:`What challenges relate to objective ${objective}?`,response:'text',options:[]},{objective,text:`How often do you encounter challenge ${objective}?`,response:'single',options:['Never','Sometimes','Often']}])});
 const parsed=()=>instrument.parseInstrument(JSON.stringify(fixture()),confirmed(),'proposal','questionnaire');
 let count=0;
 async function check(name,run){await run();count++;console.log(`PASS ${name}`);}
@@ -68,6 +68,8 @@ await check('Questions mirror approved objectives and alternative wording requir
   form.chapters.chapter1.researchQuestions=engine.getUhpabSectionContract(context).fallback(context);
   assert.equal(tools.consistencyChecks(form,'proposal').find(c=>c.id==='questions').status,'passed');
   form.chapters.chapter1.researchQuestions='<p>What about another issue?</p>';
+  assert.equal(tools.consistencyChecks(form,'proposal').find(c=>c.id==='questions').status,'needs-attention');
+  form.chapters.chapter1.researchQuestions='<p>What are the personal factors?</p><p>Which facility factors matter?</p><p>What are the behavioural factors?</p>';
   assert.equal(tools.consistencyChecks(form,'proposal').find(c=>c.id==='questions').status,'manual');
 });
 await check('Readiness flags missing sections, placeholders and actual missing reference entries',()=>{

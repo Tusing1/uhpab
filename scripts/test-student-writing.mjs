@@ -149,7 +149,9 @@ check('Required preparation precedes generation, with real required fields and a
   assert.match(fields, /cross-sectional/);
   assert.equal(renderToStaticMarkup(React.createElement(details.default, { workspace: w, sectionId: 'background', disabled: false, embedded: true, onChange() {} })), '');
   const sourceForm = renderToStaticMarkup(React.createElement(sourcesUI.default, { workspace: w, sectionId: 'background', disabled: false, onChange() {}, onInsert() {} }));
-  assert.match(sourceForm, /<details[^>]*open=""/);
+  // Manual source entry is optional alongside automatic study retrieval.
+  assert.doesNotMatch(sourceForm, /<details[^>]*open=""/);
+  assert.match(sourceForm, /Sources and supporting evidence/);
   assert.equal((sourceForm.match(/aria-required="true"/g) || []).length, 3);
   assert.match(sourceForm, /Summarize one relevant finding/);
   const saveSourceButton = sourceForm.match(/<button\b[^>]*>[\s\S]*?<\/button>/g).find(button => button.includes('Save source'));
