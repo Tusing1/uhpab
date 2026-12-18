@@ -408,8 +408,8 @@ export default function ResearchTopicGenerator() {
       <WorkspacePage width="wide" className="space-y-6">
         <WorkspacePageHeader
           eyebrow="Topic builder"
-          title="Find a clean research topic"
-          description="Answer a few plain questions. The helper will keep the title specific, readable, and suitable for a UHPAB proposal or report."
+          title="Find a research topic"
+          description="Choose who, what and where you want to study. Then refine your title for a proposal or report."
           tone="info"
           icon={<Sparkles className="h-4 w-4" />}
           actions={

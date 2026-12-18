@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
+import '@/components/home/public.css';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { FeaturesSection } from '@/components/home/FeaturesSection';
@@ -18,7 +19,7 @@ const Index = () => {
   }, [user, navigate]);
 
   return (
-    <div className="study-surface min-h-screen text-foreground">
+    <div className="public-study public-home min-h-screen text-foreground">
       <header className="sticky top-0 z-30 border-b bg-card">
         <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-2 px-3 sm:min-h-16 sm:px-6">
           <BrandLogo className="shrink-0 text-sm sm:text-base" markClassName="h-8 w-8" />
@@ -29,30 +30,28 @@ const Index = () => {
         </div>
       </header>
       <main>
-        <section className="relative isolate border-b bg-secondary/60">
-          <div className="relative mx-auto max-w-6xl px-4 pb-40 pt-6 sm:px-6 sm:py-12 lg:py-16">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[url('/research-notebook.webp')] bg-[length:auto_165px] bg-bottom bg-no-repeat sm:bg-[length:48%_auto] sm:bg-right" />
-            <div className="max-w-xl sm:w-[54%]">
-              <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-primary"><GraduationCap size={19}/>Diploma research in Uganda</p>
-              <h1 className="text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">UHPAB Study</h1>
-              <p className="mt-3 text-base leading-6 text-muted-foreground sm:text-lg">Research help for nursing, midwifery and allied health students, from topic to defence.</p>
-              <nav aria-label="Research tasks" className="mt-5 grid max-w-sm gap-2">
-                {[
-                  { label: 'Find a topic', to: '/research-topic-generator', icon: Lightbulb },
-                  { label: 'Start my proposal', to: '/projects/new?type=proposal', icon: FilePenLine },
-                  { label: 'Check a draft', to: '/document-analysis', icon: SearchCheck },
-                ].map(({ label, to, icon: Icon }) => (
-                  <Button key={to} asChild variant="outline" className="min-h-12 justify-start gap-3 border-primary/30 text-primary">
-                    <Link to={to}><Icon aria-hidden="true" />{label}<ArrowRight className="ml-auto" aria-hidden="true" /></Link>
-                  </Button>
-                ))}
-              </nav>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button asChild size="sm"><Link to="/register">Create free account</Link></Button>
-                <Button asChild variant="ghost"><a href="#plans">View plans</a></Button>
-              </div>
+        <section aria-labelledby="welcome-title" className="welcome-panel">
+          <div className="welcome-copy">
+            <p className="flex items-center gap-2 text-sm font-semibold"><GraduationCap aria-hidden="true" size={19}/>Diploma research in Uganda</p>
+            <h1 id="welcome-title">UHPAB Study</h1>
+            <p className="max-w-lg text-base leading-relaxed sm:text-lg">Research help for nursing, midwifery and allied health students, from topic to defence.</p>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Button asChild className="welcome-account"><Link to="/register">Create free account</Link></Button>
+              <Button asChild variant="ghost" className="welcome-plans"><a href="#plans">View plans</a></Button>
             </div>
           </div>
+          <div aria-hidden="true" className="welcome-book" />
+          <nav aria-label="Research tasks" className="welcome-tasks">
+            {[
+              { label: 'Find a topic', to: '/research-topic-generator', icon: Lightbulb },
+              { label: 'Start my proposal', to: '/projects/new?type=proposal', icon: FilePenLine },
+              { label: 'Check a draft', to: '/document-analysis', icon: SearchCheck },
+            ].map(({ label, to, icon: Icon }) => (
+              <Button key={to} asChild variant="outline" className="min-h-12 justify-start gap-3 border-primary/30 text-primary">
+                <Link to={to}><Icon aria-hidden="true" />{label}<ArrowRight className="ml-auto" aria-hidden="true" /></Link>
+              </Button>
+            ))}
+          </nav>
         </section>
         <FeaturesSection />
         <PricingSection />

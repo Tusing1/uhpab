@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isSimulatedResponseData } from '@/lib/responseAnalysis';
 import { ResultsJourney } from '@/components/research/ResponseWorkflow';
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Download, FileText, Loader2, Pause, Play, Presentation, RotateCcw, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Download, FileText, Layers, Loader2, Pause, Play, Presentation, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { WorkspacePage } from '@/components/workspace/WorkspacePage';
+import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
+import './DefenceSlides.css';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -68,7 +69,7 @@ function SlidePreview({ slide, index, draft, testData }: { slide: DefenceSlide; 
     if (container.current) observer.observe(container.current);
     return () => observer.disconnect();
   }, []);
-  return <div ref={container} className="relative aspect-video w-full overflow-hidden border bg-white text-black shadow-sm" aria-label={`Slide ${index + 1} preview`}>
+  return <div ref={container} className="defence-slide-surface relative aspect-video w-full overflow-hidden border bg-white text-black shadow-sm" aria-label={`Slide ${index + 1} preview`}>
     <div className="absolute left-0 top-0 h-[720px] w-[1280px] origin-top-left bg-white font-[Arial] text-black" style={{ transform: `scale(${scale})` }}>
       {layout.surfaces.map((surface, i) => <div key={`surface-${i}`} aria-hidden="true" className="absolute" style={{ left: surface.x * 96, top: surface.y * 96, width: surface.w * 96, height: surface.h * 96, background: `#${surface.fill}` }} />)}
       <h2 style={textStyle(layout.title)} className="m-0">{slide.title}</h2>
@@ -78,6 +79,32 @@ function SlidePreview({ slide, index, draft, testData }: { slide: DefenceSlide; 
       <div className="absolute flex justify-between" style={{ left: geometry.marginX * 96, top: geometry.footerY * 96, width: (geometry.width - 2 * geometry.marginX) * 96, fontSize: geometry.footerFontSize * 96 / 72 }}><span>UHPAB Study{testData ? ' | TEST VERSION' : ''}{draft ? ' | WORKING DRAFT' : ''}</span><span>{index + 1} / 10</span></div>
     </div>
   </div>;
+}
+
+const factGroups = ['Identity', 'Study focus', 'Methods', 'Sources'] as const;
+
+function focusFact(key: DefenceFactKey) {
+  const field = document.getElementById('fact-' + key);
+  field?.focus({preventScroll:true});
+  field?.scrollIntoView({block:'center'});
+}
+
+function ProposalOutline() {
+  return <aside className="defence-panel defence-outline" aria-labelledby="defence-outline-title">
+    <h2 id="defence-outline-title" className="flex items-center gap-2 font-semibold"><Layers size={19} aria-hidden="true" />Your 10 slides</h2>
+    <ol className="my-3 divide-y text-sm">
+      {[
+        ['01', 'Title and candidate'],
+        ['02–03', 'Background and problem'],
+        ['04–06', 'Objectives, questions and literature'],
+        ['07–09', 'Methods and ethics'],
+        ['10', 'Closing and next steps'],
+      ].map(([range, label]) => <li className="flex items-baseline gap-2 py-2.5" key={range}>
+        <span className="w-12 shrink-0 font-semibold tabular-nums text-primary">{range}</span>{label}
+      </li>)}
+    </ol>
+    <p className="text-sm leading-6 text-muted-foreground">Follow your school’s required format where it differs.</p>
+  </aside>;
 }
 
 const timeLabel = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
@@ -142,6 +169,7 @@ export default function DefenceSlides() {
   const latestDeck = useRef<{ ownerId?: string; deck: DefenceDeck | null }>({ ownerId: user?.id, deck: null });
   if (workspaceOwner === user?.id) latestDeck.current = { ownerId: user?.id, deck };
   const proposals = useMemo(() => projects.filter(p => p.type === 'proposal'), [projects]);
+  const selectedProposal = proposals.find(p => p.id === projectId);
   const reports = projects.filter(p => p.type === 'report' && p.userId===user?.id);
   const reportId = new URLSearchParams(location.search).get('report');
   const reportMode = reportId !== null;
@@ -156,6 +184,15 @@ export default function DefenceSlides() {
   const draftable = missingDefenceDraftKeys(facts);
   const suggested = DEFENCE_FACT_FIELDS.filter(({ key }) => facts[key].draft);
   const selectedSlide = deck?.slides[slideIndex];
+  const sectionNav = useRef<HTMLElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    const nav = sectionNav.current;
+    // A long details form should not leave students halfway through the next screen.
+    if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({block:'start'});
+  }, [step]);
   const incomplete = deck ? defenceDeckIsWorkingDraft(deck) : true;
   const layoutIssues = useMemo(() => deck?.slides.flatMap((slide, i) => defenceSlideLayoutIssues(slide, i)) || [], [deck]);
   const contentIssues = useMemo(() => deck ? validateDefenceDeck(deck, { allowDraft: true, allowEditedNotes: true }) : [], [deck]);
@@ -466,18 +503,24 @@ export default function DefenceSlides() {
   };
 
   if (workspaceOwner !== user?.id) return <DashboardLayout><WorkspacePage><p role="status">Loading your presentation workspace...</p></WorkspacePage></DashboardLayout>;
-  return <DashboardLayout><WorkspacePage width="wide" className="space-y-6 pb-28">
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-      <div><p className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"><Presentation size={16} />Research presentations</p><h1 className="text-2xl font-bold sm:text-3xl">Defence slides</h1></div>
-      {!reportMode && deck && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground" role="status">{saveStatus}</span><Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setError(''); }}><FileText size={16} className="mr-2" />New presentation</Button></div>}
-    </header>
-    <div role="group" aria-label="Defence mode" className="flex w-fit gap-1 rounded-md bg-muted p-1">
-      <Button variant={reportMode ? 'ghost' : 'default'} aria-pressed={!reportMode} disabled={busy}
-        onClick={() => { if (reportMode) navigate('/defence-slides'); }}>Proposal</Button>
-      <Button variant={reportMode ? 'default' : 'ghost'} aria-pressed={reportMode} disabled={busy}
-        onClick={() => { if (!reportMode) navigate(reportRoute('')); }}>Report</Button>
-    </div>
-    {reportMode ? <section className="min-w-0 space-y-4" aria-label="Report defence">
+  return <DashboardLayout><WorkspacePage width="wide" className="defence-workspace space-y-4">
+    <WorkspacePageHeader
+      eyebrow="Research presentations"
+      icon={<Presentation size={18} />}
+      title="Defence slides"
+      description={reportMode
+        ? 'Build your report defence from reviewed findings.'
+        : step === 'source' ? 'Turn your proposal into 10 slides with speaker notes.'
+        : step === 'facts' ? 'Check your study details before creating the slides.'
+        : 'Refine each slide, check your sources and rehearse your presentation.'}
+      aside={<div role="group" aria-label="Defence mode" className="defence-mode">
+        <Button variant="ghost" aria-pressed={!reportMode} disabled={busy}
+          onClick={() => { if (reportMode) navigate('/defence-slides'); }}>Proposal</Button>
+        <Button variant="ghost" aria-pressed={reportMode} disabled={busy}
+          onClick={() => { if (!reportMode) navigate(reportRoute('')); }}>Report</Button>
+      </div>}
+    />
+    {reportMode ? <section className="defence-panel min-w-0 space-y-4" aria-label="Report defence">
       <div className="space-y-2">
         <Label htmlFor="defence-report">Report defence from reviewed responses</Label>
         <select id="defence-report" className="block min-h-11 w-full max-w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -486,9 +529,13 @@ export default function DefenceSlides() {
           {reports.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
         </select>
         {!isLoading && reportId && !report && <p role="alert">This report is unavailable. Choose one of your saved reports.</p>}
-        {!isLoading && !reports.length && <Link className="inline-block text-sm font-medium text-primary underline" to="/projects/new?type=report">Start a report</Link>}
+        {!isLoading && !reports.length && <div className="space-y-3 pt-2">
+          <p className="text-sm text-muted-foreground">You have no saved reports yet. Start one to add and review your findings.</p>
+          <Button asChild><Link to="/projects/new?type=report">Start a report<ArrowRight size={16} /></Link></Button>
+        </div>}
       </div>
       {report && <>
+        <h2 className="defence-title">{report.title}</h2>
         {simulated && <p role="status" className="border-l-2 border-warning pl-3 text-sm font-semibold text-warning">Simulated data only</p>}
         {!report.chapters._publishedData && <Button asChild className="h-auto min-h-11 max-w-full whitespace-normal">
           <Link to={'/projects/' + encodeURIComponent(report.id) + '/edit?section=chapter4&component=objectiveFindings#analyse-responses'}>
@@ -499,46 +546,103 @@ export default function DefenceSlides() {
           open={(section,component)=>navigate('/projects/'+encodeURIComponent(report.id)+'/edit?'+new URLSearchParams({section,component}))}/>
       </>}
     </section> : <>
-    <nav aria-label="Presentation steps" className="grid grid-cols-3 gap-1 border-b pb-3 sm:flex">
-      {(['source', 'facts', 'slides'] as Step[]).map((item, i) => <Button key={item} variant={step === item ? 'secondary' : 'ghost'} disabled={busy || (item === 'facts' && !source.name) || (item === 'slides' && !deck)} onClick={() => { setStep(item); setError(''); }} aria-current={step===item?'step':undefined} className="min-w-0 gap-1 px-1 text-xs sm:gap-2 sm:px-4 sm:text-sm"><span className="text-xs text-muted-foreground">{i + 1}.</span><span className="sm:hidden">{['Proposal','Details','Slides'][i]}</span><span className="hidden sm:inline">{['Choose proposal', 'Review study details', 'Edit slides'][i]}</span></Button>)}
-    </nav>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <nav ref={sectionNav} aria-label="Presentation steps" className="defence-steps">
+        {(['source', 'facts', 'slides'] as Step[]).map((item, i) =>
+          <Button key={item} variant="ghost" disabled={busy || (item === 'facts' && !source.name) || (item === 'slides' && !deck)}
+            onClick={() => { setStep(item); setError(''); }} aria-current={step === item ? 'step' : undefined}>
+            <span className="defence-step-index" aria-hidden="true">{i + 1}</span>
+            <span className="sm:hidden">{['Source','Details','Slides'][i]}</span>
+            <span className="hidden sm:inline">{['Choose source', 'Review study details', 'Edit slides'][i]}</span>
+          </Button>)}
+      </nav>
+      {deck && step !== 'source' && <Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setError(''); }}><FileText size={16} />New presentation</Button>}
+    </div>
     {error && <Alert variant="destructive"><AlertTitle>Something needs attention</AlertTitle><AlertDescription>{error}{/key|401|403|quota|billing/i.test(error) && <Link to="/settings" className="ml-2 font-medium underline">Open Settings</Link>}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => reportProblem(reportContext)}>Report this problem</Button></AlertDescription></Alert>}
     {storageWarning && <Alert className="border-amber-300"><AlertTitle>Device recovery needs attention</AlertTitle><AlertDescription>{storageWarning}</AlertDescription></Alert>}
     {recoveringDraft && <p role="status" className="text-sm text-muted-foreground">Checking saved draft progress...</p>}
-    {draftSession && !busy && !pendingDraft && step !== 'slides' && <section aria-label="Saved draft progress" className="space-y-4 border-y py-5">
+    {draftSession && !busy && !pendingDraft && step !== 'slides' && <section aria-label="Saved draft progress" className="defence-panel space-y-4">
       <div><h2 className="font-semibold">Saved draft progress</h2><p className="mt-1 break-words text-sm leading-6">{draftSession.checkpoint.inputFacts.topic.value}</p><p className="mt-1 text-xs text-muted-foreground">{draftSession.checkpoint.completedStages.length} of 4 stages kept. {storageWarning ? 'Available in this open page.' : 'Saved on this device.'} Your presentation has not been replaced.</p></div>
       <ul className="grid gap-2 text-sm sm:grid-cols-2">{DEFENCE_DRAFT_STAGES.map(stage => <li key={stage} className="flex items-center gap-2">{draftSession.checkpoint.completedStages.includes(stage) ? <Check size={16} className="shrink-0 text-emerald-700" /> : <span className="h-4 w-4 shrink-0 rounded-full border" aria-hidden="true" />}<span>{DEFENCE_DRAFT_STAGE_LABELS[stage]}</span></li>)}</ul>
       {retrySeconds > 0 && nextDefenceDraftStage(draftSession.checkpoint) && <p role="status" className="text-sm text-amber-900">Google asked us to wait. Retry available in {retrySeconds} seconds. No request will be sent automatically.</p>}
       <div className="flex flex-wrap gap-3"><Button className="gap-2" disabled={recoveringDraft || retrySeconds > 0 && Boolean(nextDefenceDraftStage(draftSession.checkpoint))} onClick={() => generate(draftSession)}><RotateCcw size={16} />{nextDefenceDraftStage(draftSession.checkpoint) ? 'Resume saved draft' : 'Review completed draft'}</Button><Button variant="ghost" onClick={() => discardProgress()}>Discard progress</Button></div>
     </section>}
 
-    {step === 'source' && <section className="max-w-3xl space-y-6">
+    {step === 'source' && <section className="defence-source">
+      <div className="defence-panel min-w-0 space-y-5">
+      <h2 className="defence-title">Choose your source</h2>
       {saved.length > 0 && <div className="space-y-2 border-b pb-6"><Label htmlFor="saved-defence">Continue a saved presentation</Label><select id="saved-defence" className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value="" onChange={e => resume(e.target.value)}><option value="">Choose a presentation</option>{saved.map(d => <option key={d.id} value={d.id}>{d.testData ? 'Test: ' : ''}{d.facts.topic.value} - {new Date(d.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</option>)}</select></div>}
-      <Tabs value={mode} onValueChange={v => { setMode(v as SourceMode); setError(''); }}><TabsList className="grid h-auto w-full grid-cols-3"><TabsTrigger value="project" className="min-h-10 whitespace-normal">Saved proposal</TabsTrigger><TabsTrigger value="upload" className="min-h-10">Upload</TabsTrigger><TabsTrigger value="topic" className="min-h-10">Topic only</TabsTrigger></TabsList></Tabs>
-      {mode === 'project' && <div className="space-y-3"><Label htmlFor="defence-project">Your research proposal</Label><select id="defence-project" className="flex h-12 w-full rounded-md border border-input bg-background px-3 text-sm" value={projectId} onChange={e => setProjectId(e.target.value)} disabled={isLoading}><option value="">{isLoading ? 'Loading proposals...' : 'Choose a saved proposal'}</option>{proposals.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>{!isLoading && !proposals.length && <p className="text-sm text-muted-foreground">No saved proposals yet. <Link className="font-medium text-primary underline" to="/projects/new?type=proposal">Start a proposal</Link>, upload an existing one, or use a topic.</p>}</div>}
+      <Tabs value={mode} onValueChange={v => { setMode(v as SourceMode); setError(''); }}><TabsList aria-label="Proposal source" className="grid h-auto w-full grid-cols-3"><TabsTrigger value="project" className="min-h-10 whitespace-normal">Saved proposal</TabsTrigger><TabsTrigger value="upload" className="min-h-10">Upload</TabsTrigger><TabsTrigger value="topic" className="min-h-10">Topic only</TabsTrigger></TabsList></Tabs>
+      {mode === 'project' && <div className="space-y-3"><Label htmlFor="defence-project">Your research proposal</Label><select id="defence-project" className="flex h-12 w-full rounded-md border border-input bg-background px-3 text-sm" value={projectId} onChange={e => setProjectId(e.target.value)} disabled={isLoading}><option value="">{isLoading ? 'Loading proposals...' : 'Choose a saved proposal'}</option>{proposals.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+        {selectedProposal && <p className="flex items-start gap-2 rounded-lg bg-secondary/60 p-3 text-sm leading-6"><Check className="mt-1 shrink-0 text-primary" size={16} aria-hidden="true" />{selectedProposal.title}</p>}
+        {!isLoading && !proposals.length && <p className="text-sm text-muted-foreground">No saved proposals yet. <Link className="font-medium text-primary underline" to="/projects/new?type=proposal">Start a proposal</Link>, upload an existing one, or use a topic.</p>}</div>}
       {mode === 'upload' && <div className="space-y-3"><Label htmlFor="defence-upload">Proposal document</Label><div className="rounded-md border border-dashed p-5"><Upload size={22} className="mb-3 text-muted-foreground" /><Input id="defence-upload" type="file" accept=".pdf,.docx,.txt" onChange={e => setFile(e.target.files?.[0] || null)} className="h-auto py-3" /><p className="mt-3 text-xs text-muted-foreground">PDF, DOCX or TXT. Up to 25 MB and 100 pages. Your document is read on this device.</p></div></div>}
       {mode === 'topic' && <div className="space-y-3"><Label htmlFor="defence-topic">Research topic</Label><Textarea id="defence-topic" rows={5} value={topic} onChange={e => setTopic(e.target.value)} placeholder="Enter your full research topic" /><p className="text-sm text-muted-foreground">You can add your objectives and planned methods in the next step.</p></div>}
-      <Button onClick={readSource} disabled={busy || isLoading || (mode === 'project' && !projectId) || (mode === 'upload' && !file) || (mode === 'topic' && !topic.trim())} className="gap-2">{busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}{busy ? 'Reading proposal...' : 'Review study details'}</Button>
-      <p className="border-t pt-4 text-sm leading-6 text-muted-foreground">Ten slides for a proposal defence. Follow your school's required format where it differs.</p>
+      <Button onClick={readSource} disabled={busy || isLoading || (mode === 'project' && !projectId) || (mode === 'upload' && !file) || (mode === 'topic' && !topic.trim())} className="w-full gap-2 sm:w-auto">{busy ? <><Loader2 size={16} className="animate-spin" />Reading proposal...</> : <>Review study details<ArrowRight size={16} /></>}</Button>
+      </div>
+      <ProposalOutline />
     </section>}
 
     {step === 'facts' && <section className="space-y-6" aria-busy={busy}>
       {draftProgress && <div className="space-y-3"><OperationProgress title="Drafting defence slides" stage={draftProgress.message} value={draftProgress.completed} activeStep={DEFENCE_DRAFT_STAGES.indexOf(draftProgress.stage)} steps={DEFENCE_DRAFT_STAGES.map(stage => DEFENCE_DRAFT_STAGE_LABELS[stage])} /><Button variant="outline" onClick={() => draftRequest.current?.abort()}>Stop and keep progress</Button></div>}
       {!draftProgress && <fieldset disabled={busy} className="min-w-0 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h2 className="text-xl font-semibold">Review your study details</h2><p className="mt-1 max-w-3xl break-words text-sm text-muted-foreground">{source.name}</p></div><div className="flex items-center gap-3"><Label htmlFor="defence-duration">Duration</Label><select id="defence-duration" className="h-10 rounded-md border bg-background px-3 text-sm" value={duration} onChange={e => setDuration(Number(e.target.value))}>{[5, 8, 10, 12, 15, 20].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></div></div>
-      <div className="flex items-center gap-3 border-b pb-4"><Checkbox id="defence-test-data" checked={testData} onCheckedChange={value => setTestData(value === true)} /><Label htmlFor="defence-test-data">Test presentation</Label></div>
-      {draftable.length > 0 && <div className="flex items-start gap-3 border-y py-4"><Checkbox id="defence-draft-missing" checked={draftMissing} onCheckedChange={value => setDraftMissing(value === true)} /><div className="space-y-2"><Label htmlFor="defence-draft-missing">Draft missing sections with Gemini</Label><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{draftable.length} sections can be drafted. Existing writing stays unchanged. New methods are suggestions for your review, not approved study facts. You can create slides without AI. {draftMissing && <Link to="/settings#ai" className="font-medium text-primary underline">Gemini key settings for AI drafting</Link>}</p></div></div>}
+      <div className="defence-facts">
+        <div className="defence-panel space-y-4">
+          <h2 className="defence-title">{source.name}</h2>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Clock size={16} className="text-primary" aria-hidden="true" />
+              <Label htmlFor="defence-duration">Duration</Label>
+              <select id="defence-duration" className="min-h-11 rounded-md border bg-background px-3 text-sm" value={duration} onChange={e => setDuration(Number(e.target.value))}>
+                {[5, 8, 10, 12, 15, 20].map(n => <option key={n} value={n}>{n} minutes</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox id="defence-test-data" checked={testData} onCheckedChange={value => setTestData(value === true)} />
+              <Label className="flex min-h-11 cursor-pointer items-center" htmlFor="defence-test-data">Test presentation</Label>
+            </div>
+          </div>
+          {draftable.length > 0 && <div className="flex items-start gap-2 rounded-xl bg-muted/60 px-3 pb-3">
+            <Checkbox className="mt-3.5" id="defence-draft-missing" checked={draftMissing} onCheckedChange={value => setDraftMissing(value === true)} />
+            <div>
+              <Label className="flex min-h-11 cursor-pointer items-center" htmlFor="defence-draft-missing">Draft missing sections with Gemini</Label>
+              <p className="text-sm leading-5 text-muted-foreground">Optional for {draftable.length} {draftable.length === 1 ? 'section' : 'sections'}. Your writing stays unchanged. Check suggested methods against your study plan before using them. {draftMissing && <Link to="/settings#ai" className="font-medium text-primary underline">Gemini key settings for AI drafting</Link>}</p>
+            </div>
+          </div>}
+        </div>
+        <aside className="defence-panel defence-outline" aria-labelledby="defence-checklist">
+          <h2 id="defence-checklist" className="flex items-center gap-2 font-semibold"><ClipboardCheck size={18} aria-hidden="true"/>Study checklist</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{missing.length
+            ? (missing.length === 1 ? '1 required detail missing.' : missing.length + ' required details missing.') + ' You can create a working draft.'
+            : 'All required fields have entries. Check each detail before presenting.'}</p>
+          <nav aria-label="Go to study details" className="defence-jumps mt-3">
+            {factGroups.map(group => {
+              const gaps = missing.filter(field => field.group === group);
+              const target = gaps[0] || DEFENCE_FACT_FIELDS.find(field => field.group === group);
+              return <button type="button" key={group} disabled={!target} onClick={() => target && focusFact(target.key)}>
+                {group}
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  {gaps.length ? gaps.length + ' missing' : 'View'}<ChevronRight size={14} aria-hidden="true" />
+                </span>
+              </button>;
+            })}
+          </nav>
+        </aside>
+      </div>
       {suggested.length > 0 && <p className="border-l-4 border-sky-500 bg-sky-50 p-4 text-sm text-sky-950">{suggested.length} suggested details still need your review. Confirm each only after checking it against your planned study and sources.</p>}
-      {missing.length > 0 && <Alert className="border-amber-300 bg-amber-50 text-amber-950"><AlertTitle>{missing.length} details still needed</AlertTitle><AlertDescription>{missing.map(f => f.label).join(', ')}. You can continue with a working draft.</AlertDescription></Alert>}
+      {missing.length > 0 && <details className="defence-gap-list">
+        <summary className="cursor-pointer font-semibold">Go to a missing detail ({missing.length})</summary>
+        <div className="flex flex-wrap gap-2 pb-3">{missing.map(field => <Button variant="outline" type="button" key={field.key} onClick={() => focusFact(field.key)}>{field.label}</Button>)}</div>
+      </details>}
       <RuleFindings findings={factFindings} onSuggestion={finding => { if (finding.suggestion) changeFact(finding.key, finding.suggestion); }} />
       <div className="space-y-7">
-        {(['Identity', 'Study focus', 'Methods', 'Sources'] as const).map(group => <section key={group} className="border-b pb-6">
-          <h3 className="mb-4 text-base font-semibold">{group}</h3>
+        {factGroups.map(group => <section key={group} className="defence-panel">
+          <h3 className="defence-title mb-5 border-b pb-3">{group}</h3>
           <div className="grid min-w-0 gap-x-6 gap-y-5 md:grid-cols-2">
             {DEFENCE_FACT_FIELDS.filter(f => f.group === group).map(field => <div key={field.key} className={cn('min-w-0 space-y-2', ['topic', 'objectives', 'questions', 'references'].includes(field.key) && 'md:col-span-2')}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor={`fact-${field.key}`}>{field.label}{field.required && <span className="ml-1 text-amber-700">*</span>}</Label>
-                <span className={cn('text-xs', facts[field.key].status === 'missing' ? 'text-amber-800' : 'text-muted-foreground')}>
+                <Label htmlFor={`fact-${field.key}`}>{field.label}{field.required && <span className="ml-1 text-amber-700 dark:text-amber-300" title="Required">*</span>}</Label>
+                <span className={cn('text-xs', facts[field.key].status === 'missing' ? 'text-amber-800 dark:text-amber-300' : 'text-muted-foreground')}>
                   {facts[field.key].draft ? 'Suggested draft' : facts[field.key].status === 'missing' ? facts[field.key].value.trim() ? 'Needs completion' : 'Not supplied' : facts[field.key].status === 'confirmed' ? 'Your entry' : 'From proposal'}
                 </span>
               </div>
@@ -550,7 +654,7 @@ export default function DefenceSlides() {
         </section>)}
       </div>
       <DefenceEvidenceReview key={`${user?.id}:${source.name}:${source.version || ''}`} facts={facts} records={evidence} onChange={(next, records) => { setFacts(next); setEvidence(records); }} onReview={field => { if (field) document.getElementById(`fact-${field}`)?.focus(); }} />
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background/95 p-4 shadow-lg backdrop-blur"><p className="text-sm text-muted-foreground">{missing.length || suggested.length ? 'Working draft for review' : 'Study details entered'}<span className="block text-xs">Slide wording still needs review after creation.</span><span className="block text-xs">{resumeMatches ? 'Completed stages will be reused.' : 'Saved on this device when slides are created.'}</span></p><Button className="gap-2" disabled={busy || recoveringDraft || draftMissing && draftable.length > 0 && retrySeconds > 0 && !(resumeMatches && draftSession && !nextDefenceDraftStage(draftSession.checkpoint))} onClick={() => generate()}>{busy ? <Loader2 size={16} className="animate-spin" /> : draftMissing && draftable.length ? <Sparkles size={16} /> : <Presentation size={16} />}{busy ? 'Drafting...' : draftMissing && draftable.length ? resumeMatches && draftSession ? nextDefenceDraftStage(draftSession.checkpoint) ? 'Resume draft' : 'Review completed draft' : 'Generate draft slides' : deck ? 'Create new version' : 'Create 10 slides'}</Button></div>
+      <div className="defence-dock"><p className="text-sm text-muted-foreground">{missing.length || suggested.length ? 'Working draft for review.' : 'Study details entered.'}<span className="block text-xs">Review the slides before presenting.</span><span className="block text-xs">{resumeMatches ? 'Completed stages will be reused.' : 'Slides are saved on this device.'}</span></p><Button className="gap-2" disabled={busy || recoveringDraft || draftMissing && draftable.length > 0 && retrySeconds > 0 && !(resumeMatches && draftSession && !nextDefenceDraftStage(draftSession.checkpoint))} onClick={() => generate()}>{busy ? <Loader2 size={16} className="animate-spin" /> : draftMissing && draftable.length ? <Sparkles size={16} /> : <Presentation size={16} />}{busy ? 'Drafting...' : draftMissing && draftable.length ? resumeMatches && draftSession ? nextDefenceDraftStage(draftSession.checkpoint) ? 'Resume draft' : 'Review completed draft' : 'Generate draft slides' : deck ? 'Create new version' : 'Create 10 slides'}</Button></div>
       </fieldset>}
     </section>}
 
@@ -561,19 +665,38 @@ export default function DefenceSlides() {
       {sourceUnavailable && <Alert className="border-amber-300"><AlertTitle>The linked proposal is unavailable</AlertTitle><AlertDescription>Your saved presentation and source fields are kept. Reopen the proposal or compare another version before updating the slides.</AlertDescription></Alert>}
       {incomplete && <div className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span>{Object.values(deck.facts).some(fact => fact.draft) ? 'Working draft: review and confirm the suggested study details and sources.' : missingDefenceFacts(deck.facts).length ? `Working draft: ${missingDefenceFacts(deck.facts).length} study details need completion.` : 'Working draft: review section findings and unresolved slide wording.'}</span><Button size="sm" variant="outline" onClick={() => { setFacts(deck.facts); setStep('facts'); }}>Review details</Button></div>}
       {deck.generationWarnings?.length ? <details className="border-b py-3 text-sm"><summary className="cursor-pointer font-semibold">Draft review notes</summary><ul className="mt-3 list-disc space-y-2 pl-5 leading-6">{deck.generationWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details> : null}
-      <DefenceConsistencyReview key={`consistency:${user?.id}:${deck.id}`} deck={deck} latest={latestProposalSnapshot} sourceUnavailable={sourceUnavailable} open={comparisonOpen} onOpenChange={setComparisonOpen} canUndo={Boolean(comparisonUndo)} onUndo={() => { if (!comparisonUndo) return; const previous = { ...comparisonUndo, updatedAt: new Date().toISOString() }; setDeck(previous); setFacts(previous.facts); setSource({ name: previous.sourceName, projectId: previous.projectId, version: previous.sourceVersion }); setComparisonUndo(null); toast.success('Comparison update undone'); }} onApply={next => { setComparisonUndo(deck); setUndo(null); setDeck(next); setFacts(next.facts); setSource({ name: next.sourceName, projectId: next.projectId, version: next.sourceVersion }); }} onEdit={index => { setSlideIndex(index); setEditorTab('content'); setComparisonOpen(false); window.setTimeout(() => document.getElementById('defence-slide-bullets')?.focus(), 0); }} />
-      <DefenceEvidenceReview key={`evidence:${user?.id}:${deck.id}`} facts={deck.facts} records={readDefenceEvidence(deck.evidence)} slides={deck.slides} onChange={(next, records) => { setComparisonUndo(null); setFacts(next); setEvidence(records); setDeck(current => current ? { ...current, facts: next, evidence: records, updatedAt: new Date().toISOString() } : current); }} onReview={(field, index) => { if (index !== undefined) { setSlideIndex(index); setEditorTab('content'); document.getElementById('defence-slide-bullets')?.focus(); } else { setFacts(deck.facts); setStep('facts'); window.setTimeout(() => document.getElementById(`fact-${field || 'references'}`)?.focus(), 0); } }} />
-      {visibleContentIssues.length > 0 && <Alert className="border-amber-300"><AlertTitle>Review these slides before downloading</AlertTitle><AlertDescription><ul className="list-disc pl-4">{visibleContentIssues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>Keep key points on the slide and move supporting detail to speaker notes.</AlertDescription></Alert>}
-      <RuleFindings findings={deckFindings.filter(finding => selectedSlide.sourceKeys.includes(finding.key))} />
-      {slidesNeedingRules.some(({ index }) => index !== slideIndex) && <div className="flex flex-wrap items-center gap-3 border-b pb-4 text-sm"><span>Before downloading, review:</span>{slidesNeedingRules.filter(({ index }) => index !== slideIndex).map(({ slide, index }) => <Button key={slide.id} size="sm" variant="outline" className="gap-2" onClick={() => { setSlideIndex(index); setEditorTab('content'); }}>Slide {index + 1}: {slide.title}<ArrowRight size={14} /></Button>)}</div>}
-      <DefenceDraftReadiness slides={slideReadiness} disabled={exporting} onEdit={(index, target) => { setSlideIndex(index); setEditorTab(target === 'notes' ? 'notes' : 'content'); window.setTimeout(() => document.getElementById(target === 'title' ? 'defence-slide-title' : target === 'notes' ? 'defence-slide-notes' : 'defence-slide-bullets')?.focus(), 0); }} />
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Button size="icon" variant="outline" aria-label="Previous slide" title="Previous slide" disabled={!slideIndex} onClick={() => setSlideIndex(i => i - 1)}><ChevronLeft size={18} /></Button><span className="w-24 text-center text-sm">Slide {slideIndex + 1} of 10</span><Button size="icon" variant="outline" aria-label="Next slide" title="Next slide" disabled={slideIndex === 9} onClick={() => setSlideIndex(i => i + 1)}><ChevronRight size={18} /></Button></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => { setRehearsing(true); setRunning(false); }} className="gap-2"><Play size={16} />Rehearse</Button><Button disabled={powerpointDisabled} onClick={() => exportFile('pptx')} className="gap-2">{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{incomplete ? 'Download draft PowerPoint' : 'Download PowerPoint'}</Button></div></div>
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[190px_minmax(0,1fr)]">
-        <nav aria-label="Slides" className="flex gap-2 overflow-x-auto pb-2 xl:flex-col xl:overflow-visible">{deck.slides.map((slide, i) => <button key={slide.id} aria-current={i === slideIndex ? 'step' : undefined} onClick={() => { setSlideIndex(i); setEditorTab('content'); }} className={cn('flex min-h-12 w-40 shrink-0 items-start gap-3 rounded-md border px-3 py-3 text-left text-sm xl:w-full', i === slideIndex ? 'border-primary bg-primary/5 font-medium' : 'border-transparent hover:bg-muted')}><span className="mt-0.5 w-5 shrink-0 text-xs text-muted-foreground">{String(i + 1).padStart(2, '0')}</span><span className="min-w-0 break-words">{i === 0 ? 'Title and candidate' : slide.title}</span></button>)}</nav>
+      <div id="defence-editor" className="defence-toolbar defence-panel" tabIndex={-1}>
+        <div>
+          <Button size="icon" variant="outline" aria-label="Previous slide" title="Previous slide" disabled={!slideIndex} onClick={() => setSlideIndex(i => i - 1)}><ChevronLeft size={18} /></Button>
+          <span aria-live="polite" className="w-24 text-center text-sm font-medium tabular-nums">Slide {slideIndex + 1} of 10</span>
+          <Button size="icon" variant="outline" aria-label="Next slide" title="Next slide" disabled={slideIndex === 9} onClick={() => setSlideIndex(i => i + 1)}><ChevronRight size={18} /></Button>
+        </div>
+        <div>
+          <Button variant="outline" onClick={() => document.getElementById('defence-checks-heading')?.focus()}>
+            <ClipboardCheck size={16} />Review checks
+          </Button>
+          <Button variant="outline" onClick={() => { setRehearsing(true); setRunning(false); }}><Play size={16} />Rehearse</Button>
+        </div>
+      </div>
+      {powerpointDisabled && !exporting && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        Resolve the flagged slide issues in <button className="font-semibold underline" onClick={() => document.getElementById('defence-checks-heading')?.focus()}>Presentation checks</button> to download PowerPoint.
+      </p>}
+      <div className="defence-studio">
+        <select className="defence-slide-picker w-full rounded-lg border bg-card px-3 text-sm" aria-label="Jump to slide" value={slideIndex}
+          onChange={event => {setSlideIndex(Number(event.target.value)); setEditorTab('content');}}>
+          {deck.slides.map((slide,i) => <option key={slide.id} value={i}>{i+1}. {i === 0 ? 'Title and candidate' : slide.title || 'Untitled'}</option>)}
+        </select>
+        <nav aria-label="Slides" className="defence-slides-nav defence-panel">
+          {deck.slides.map((slide, i) => <button key={slide.id} aria-current={i === slideIndex ? 'step' : undefined} onClick={() => { setSlideIndex(i); setEditorTab('content'); }}
+            className={cn('flex min-w-0 items-start gap-3 rounded-lg border text-left text-sm', i === slideIndex ? 'border-primary/30 bg-secondary font-semibold text-secondary-foreground' : 'border-transparent hover:bg-muted')}>
+            <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground">{String(i + 1).padStart(2, '0')}</span>
+            <span className="min-w-0 break-words">{i === 0 ? 'Title and candidate' : slide.title || 'Untitled'}</span>
+          </button>)}
+        </nav>
         <div className="min-w-0 space-y-5"><SlidePreview slide={selectedSlide} index={slideIndex} draft={incomplete} testData={deck.testData} />
           <div className="flex items-center justify-end gap-3"><Label htmlFor="defence-text-size">Text size</Label><select id="defence-text-size" className="h-10 rounded-md border bg-background px-3 text-sm" value={selectedSlide.bodyFontSize || 'auto'} onChange={e => editSlide({ bodyFontSize: e.target.value === 'auto' ? undefined : Number(e.target.value) as DefenceSlide['bodyFontSize'] })}><option value="auto">Auto ({defenceSlideLayout(selectedSlide, slideIndex).bodyFontSize} pt)</option>{[24, 22, 20, 18].map(size => <option key={size} value={size}>{size} pt</option>)}</select></div>
           {selectedRules.length > 0 && <details className="border-y py-4"><summary className="cursor-pointer text-sm font-semibold">Section requirements</summary><div className="mt-4 space-y-5">{selectedRules.map(({ key, rule }) => <section key={key}><h3 className="text-sm font-semibold">{DEFENCE_FACT_FIELDS.find(field => field.key === key)?.label}</h3><p className="mt-1 text-sm leading-6">{rule.purpose}</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{rule.requirements.map((requirement, i) => <li key={i}>{requirement}</li>)}</ul></section>)}</div></details>}
-          <section className="min-w-0 border-y py-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><Tabs value={editorTab} onValueChange={setEditorTab} className="w-full min-w-0 sm:w-auto"><TabsList className="grid h-auto w-full grid-cols-3"><TabsTrigger value="content" className="min-h-10 whitespace-normal px-2">Slide content</TabsTrigger><TabsTrigger value="notes" className="min-h-10 whitespace-normal px-2">Speaker notes</TabsTrigger><TabsTrigger value="source" className="min-h-10 whitespace-normal px-2">Source text</TabsTrigger></TabsList></Tabs><div className="flex gap-2">{undo?.index === slideIndex && <Button size="sm" variant="ghost" onClick={() => { editSlide(undo.slide); setUndo(null); }}>Undo slide change</Button>}<Button size="sm" variant="outline" onClick={resetSlide} className="gap-2"><RotateCcw size={14} />Restore slide</Button></div></div>
+          <section className="defence-panel"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><Tabs value={editorTab} onValueChange={setEditorTab} className="w-full min-w-0 sm:w-auto"><TabsList aria-label="Slide editor" className="grid h-auto w-full grid-cols-3"><TabsTrigger value="content" className="min-h-10 whitespace-normal px-2">Slide content</TabsTrigger><TabsTrigger value="notes" className="min-h-10 whitespace-normal px-2">Speaker notes</TabsTrigger><TabsTrigger value="source" className="min-h-10 whitespace-normal px-2">Source text</TabsTrigger></TabsList></Tabs><div className="flex min-w-0 flex-wrap gap-2">{undo?.index === slideIndex && <Button size="sm" variant="ghost" onClick={() => { editSlide(undo.slide); setUndo(null); }}>Undo slide change</Button>}<Button size="sm" variant="outline" onClick={resetSlide} className="gap-2"><RotateCcw size={14} />Restore slide</Button></div></div>
             {editorTab === 'content' && <div className="space-y-4">
               <div className="space-y-2"><Label htmlFor="defence-slide-title">Slide title</Label><Textarea id="defence-slide-title" rows={slideIndex === 0 ? 3 : 2} value={selectedSlide.title} onChange={e => editSlide({ title: e.target.value })} /></div>
               {['objectives', 'questions-scope'].includes(selectedSlide.role) && <div className="flex items-start gap-3 rounded-md border p-3">
@@ -587,12 +710,24 @@ export default function DefenceSlides() {
           </section>
         </div>
       </div>
-      <section className="border-b py-4"><h2 className="text-base font-semibold">Prepare for questions</h2><ul className="mt-3 grid gap-3 text-sm leading-6 md:grid-cols-2"><li>Why is this problem worth studying in your chosen setting?</li><li>How does each objective connect to your questions and data collection tools?</li><li>Why do the design, sample size and sampling method fit this study?</li><li>How will you protect participants and handle limitations?</li></ul></section>
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background/95 p-4 shadow-lg backdrop-blur"><div className="text-sm"><span className="font-medium">{incomplete ? 'Working draft' : 'Ten-slide presentation'}</span><span className="block text-xs text-muted-foreground">{deck.durationMinutes} minutes | {saveStatus || 'Saving...'}</span></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={exporting} onClick={() => exportFile('notes')} className="gap-2"><FileText size={16} />Speaker notes</Button><Button disabled={powerpointDisabled} onClick={() => exportFile('pptx')} className="gap-2">{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{incomplete ? 'Download draft PPTX' : 'Download PowerPoint'}</Button></div></div>
+      <section id="defence-checks" aria-labelledby="defence-checks-heading" className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="defence-checks-heading" tabIndex={-1} className="defence-title">Presentation checks</h2>
+          <Button variant="outline" onClick={() => document.getElementById('defence-editor')?.focus()}>Back to slides</Button>
+        </div>
+      <DefenceConsistencyReview key={`consistency:${user?.id}:${deck.id}`} deck={deck} latest={latestProposalSnapshot} sourceUnavailable={sourceUnavailable} open={comparisonOpen} onOpenChange={setComparisonOpen} canUndo={Boolean(comparisonUndo)} onUndo={() => { if (!comparisonUndo) return; const previous = { ...comparisonUndo, updatedAt: new Date().toISOString() }; setDeck(previous); setFacts(previous.facts); setSource({ name: previous.sourceName, projectId: previous.projectId, version: previous.sourceVersion }); setComparisonUndo(null); toast.success('Comparison update undone'); }} onApply={next => { setComparisonUndo(deck); setUndo(null); setDeck(next); setFacts(next.facts); setSource({ name: next.sourceName, projectId: next.projectId, version: next.sourceVersion }); }} onEdit={index => { setSlideIndex(index); setEditorTab('content'); setComparisonOpen(false); window.setTimeout(() => document.getElementById('defence-slide-bullets')?.focus(), 0); }} />
+      <DefenceEvidenceReview key={`evidence:${user?.id}:${deck.id}`} facts={deck.facts} records={readDefenceEvidence(deck.evidence)} slides={deck.slides} onChange={(next, records) => { setComparisonUndo(null); setFacts(next); setEvidence(records); setDeck(current => current ? { ...current, facts: next, evidence: records, updatedAt: new Date().toISOString() } : current); }} onReview={(field, index) => { if (index !== undefined) { setSlideIndex(index); setEditorTab('content'); document.getElementById('defence-slide-bullets')?.focus(); } else { setFacts(deck.facts); setStep('facts'); window.setTimeout(() => document.getElementById(`fact-${field || 'references'}`)?.focus(), 0); } }} />
+      {visibleContentIssues.length > 0 && <Alert className="border-amber-300"><AlertTitle>Review these slides before downloading</AlertTitle><AlertDescription><ul className="list-disc pl-4">{visibleContentIssues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>Keep key points on the slide and move supporting detail to speaker notes.</AlertDescription></Alert>}
+      <RuleFindings findings={deckFindings.filter(finding => selectedSlide.sourceKeys.includes(finding.key))} />
+      {slidesNeedingRules.some(({ index }) => index !== slideIndex) && <div className="flex flex-wrap items-center gap-3 border-b pb-4 text-sm"><span>Before downloading, review:</span>{slidesNeedingRules.filter(({ index }) => index !== slideIndex).map(({ slide, index }) => <Button key={slide.id} size="sm" variant="outline" className="gap-2" onClick={() => { setSlideIndex(index); setEditorTab('content'); }}>Slide {index + 1}: {slide.title}<ArrowRight size={14} /></Button>)}</div>}
+      <DefenceDraftReadiness slides={slideReadiness} disabled={exporting} onEdit={(index, target) => { setSlideIndex(index); setEditorTab(target === 'notes' ? 'notes' : 'content'); window.setTimeout(() => document.getElementById(target === 'title' ? 'defence-slide-title' : target === 'notes' ? 'defence-slide-notes' : 'defence-slide-bullets')?.focus(), 0); }} />
+      </section>
+      <section className="defence-panel defence-questions"><h2 className="text-base font-semibold">Prepare for questions</h2><ul className="mt-3 grid gap-3 text-sm leading-6 md:grid-cols-2"><li>Why is this problem worth studying in your chosen setting?</li><li>How does each objective connect to your questions and data collection tools?</li><li>Why do the design, sample size and sampling method fit this study?</li><li>How will you protect participants and handle limitations?</li></ul></section>
+      <div className="defence-dock"><div className="text-sm"><span className="font-medium">{incomplete ? 'Working draft' : 'Ten-slide presentation'}</span><span role="status" className="block text-xs text-muted-foreground">{deck.durationMinutes} minutes · {saveStatus || 'Saving...'}</span></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={exporting} onClick={() => exportFile('notes')} className="gap-2"><FileText size={16} />Speaker notes</Button><Button disabled={powerpointDisabled} onClick={() => exportFile('pptx')} className="gap-2">{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{incomplete ? 'Download draft PPTX' : 'Download PowerPoint'}</Button></div></div>
     </section>}
 
     <Dialog open={Boolean(pendingDraft && draftSession)} onOpenChange={open => { if (!open && !applyingDraft) setPendingDraft(null); }}>
-      <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-4xl overflow-y-auto">
         <DialogHeader><DialogTitle>Review your generated draft</DialogTitle></DialogHeader>
         {pendingDraft && <>
           <p className="text-sm leading-6 text-muted-foreground">Only missing sections were drafted. Your original details are unchanged. These suggestions are not confirmed research facts.</p>
@@ -613,7 +748,7 @@ export default function DefenceSlides() {
             <span className="text-sm text-muted-foreground">{duration}-minute presentation</span>
           </div>
           <SlidePreview slide={selectedSlide} index={slideIndex} draft={incomplete} testData={deck.testData} />
-          <div className="flex items-center justify-between gap-3"><Button variant="outline" disabled={!slideIndex} onClick={() => setSlideIndex(i => i - 1)}><ArrowLeft size={16} className="mr-2" />Previous</Button><span className="text-sm">{slideIndex + 1} / 10</span><Button variant="outline" disabled={slideIndex === 9} onClick={() => setSlideIndex(i => i + 1)}>Next<ArrowRight size={16} className="ml-2" /></Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><Button variant="outline" className="px-2" disabled={!slideIndex} onClick={() => setSlideIndex(i => i - 1)}><ArrowLeft size={16} className="mr-2" />Previous</Button><span className="text-sm">{slideIndex + 1} / 10</span><Button variant="outline" className="px-2" disabled={slideIndex === 9} onClick={() => setSlideIndex(i => i + 1)}>Next<ArrowRight size={16} className="ml-2" /></Button></div>
           <div className="border-t pt-4"><h3 className="mb-2 font-semibold">Speaker notes</h3><p className="whitespace-pre-wrap break-words text-sm leading-6">{selectedSlide.notes}</p></div>
         </div>}
       </DialogContent>

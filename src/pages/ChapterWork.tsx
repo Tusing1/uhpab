@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Download, FilePenLine, Loader2, Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -225,18 +226,22 @@ export default function ChapterWork() {
   };
 
   return <DashboardLayout><div className="chapter-workspace mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><Link to="/chapter-work" className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground"><BookOpen size={16} /> Chapter workspace</Link>
-        <h1 className="text-2xl font-semibold sm:text-3xl">{isList ? 'One chapter. Your next step.' : isNew ? 'What are you working on?' : draft ? chapterStructure(draft.documentType, draft.chapterKey).title.replace(/^CHAPTER (ONE|TWO|THREE): /, '') : 'Chapter workspace'}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{isList ? 'Start a chapter or pick up where you left off.' : isNew ? 'Choose only the work you need today.' : draft ? `${draft.documentType === 'report' ? 'Report' : 'Proposal'} · ${draft.chapterKey.replace('chapter', 'Chapter ')} · ${dirty ? 'Unsaved changes' : 'Saved'}` : ''}</p></div>
-      {isList ? <Button asChild><Link to="/chapter-work/new"><Plus size={16} className="mr-2" />Start a chapter</Link></Button> : draft ? <Button variant="outline" disabled={!!busy} onClick={download}><Download size={16} className="mr-2" />Download DOCX</Button> : null}
-    </header>
+    <WorkspacePageHeader
+      eyebrow="Chapter workspace"
+      icon={<BookOpen size={16} />}
+      title={isList ? 'My chapters' : isNew ? 'Start a chapter' : draft ? chapterStructure(draft.documentType, draft.chapterKey).title.replace(/^CHAPTER (ONE|TWO|THREE): /, '') : 'Chapter workspace'}
+      description={isList ? 'Start a chapter or pick up where you left off.' : isNew ? 'Choose a document type, then select a chapter or individual sections.' : draft ? `${draft.documentType === 'report' ? 'Report' : 'Proposal'} · ${draft.chapterKey.replace('chapter', 'Chapter ')} · ${dirty ? 'Unsaved changes' : 'Saved'}` : ''}
+      actions={<>
+        {!isList && <Button variant="outline" asChild><Link to="/chapter-work"><ArrowLeft size={16} className="mr-2" />My chapters</Link></Button>}
+        {isList ? <Button asChild><Link to="/chapter-work/new"><Plus size={16} className="mr-2" />Start a chapter</Link></Button> : draft && !isNew ? <Button variant="outline" disabled={!!busy} onClick={download}><Download size={16} className="mr-2" />Download DOCX</Button> : null}
+      </>}
+    />
     {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}{isList && <Button variant="link" onClick={() => window.location.reload()}>Retry</Button>}</div>}
     {loading ? <p role="status" className="flex items-center gap-2 py-12"><Loader2 className="animate-spin" size={18} />Loading chapter drafts...</p> : isList ? <>
-      {!saved.length && !error ? <section className="chapter-empty flex flex-col items-start gap-4 border-y py-10 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-xl"><FilePenLine size={30} className="mb-4 text-teal-700" /><h2 className="text-xl font-semibold">A focused place to write</h2><p className="mt-2 text-muted-foreground">Introduction, literature review or methodology. Keep your work here, then add it to a full project when you are ready.</p></div><Button variant="outline" asChild><Link to="/chapter-work/new">Choose a chapter<ArrowRight size={16} className="ml-2" /></Link></Button></section> : null}
+      {!saved.length && !error ? <section className="chapter-empty flex flex-col items-start gap-4 border-y py-10 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-xl"><FilePenLine size={30} className="mb-4 text-teal-700" /><h2 className="text-xl font-semibold">A focused place to write</h2><p className="mt-2 text-muted-foreground">Introduction, literature review or methodology. Keep your work here, then add it to a full project when you are ready.</p></div></section> : null}
       <div className="divide-y">{saved.map(w => <article key={w.id} className="flex min-w-0 flex-wrap items-center gap-4 py-5"><div className="min-w-0 flex-1"><p className="text-xs font-medium uppercase text-teal-700">{w.documentType} / {w.chapterKey.replace('chapter', 'Chapter ')}</p><Link to={`/chapter-work/${w.id}`} className="mt-2 block break-words text-lg font-semibold hover:underline">{w.topic}</Link><p className="mt-2 text-sm text-muted-foreground">{w.selectedSectionIds.filter(key => w.sections[key]?.status === 'reviewed').length} of {w.selectedSectionIds.length} sections reviewed · Saved {new Date(w.updatedAt).toLocaleDateString('en-GB')}</p></div><Button variant="outline" asChild><Link to={`/chapter-work/${w.id}`}>Continue<ArrowRight size={16} className="ml-2" /></Link></Button><Button size="icon" variant="ghost" title="Delete chapter draft" aria-label={`Delete ${w.topic}`} disabled={!!busy} onClick={async () => { if (!window.confirm('Permanently delete this chapter draft? Full projects will not be affected.')) return; setBusy('Deleting'); try { await deleteChapterWorkspace(w); setSaved(items => items.filter(item => item.id !== w.id)); } catch (e) { setError(errorText(e)); } finally { setBusy(''); } }}><Trash2 size={16} /></Button></article>)}</div>
       <p className="text-xs text-muted-foreground">{user && !/^[0-9a-f]{8}-/i.test(user.id) ? 'Demo drafts are saved in this browser only.' : 'Chapter drafts are private and remain saved until you delete them.'}</p>
-    </> : isNew ? <section className="max-w-3xl space-y-6 border-t pt-6">
+    </> : isNew ? <section className="chapter-setup space-y-6">
       <div className="grid gap-5 sm:grid-cols-2"><label className="space-y-2 text-sm font-medium">Document type<select className={selectClass} value={type} onChange={e => { setType(e.target.value as typeof type); setProjectId(''); setSelected([]); }}><option value="proposal">Proposal</option><option value="report">Report</option></select></label><label className="space-y-2 text-sm font-medium">Chapter<select className={selectClass} value={chapter} onChange={e => { setChapter(e.target.value as ChapterKey); setSelected([]); }}><option value="chapter1">Chapter One: Introduction</option><option value="chapter2">Chapter Two: Literature review</option><option value="chapter3">Chapter Three: Methodology</option></select></label></div>
       <label className="block space-y-2 text-sm font-medium">Use a project (optional)<select className={selectClass} disabled={projectsLoading} value={projectId} onChange={e => { setProjectId(e.target.value); const p = projects.find(p => p.id === e.target.value); if (p) setTopic(p.title); }}><option value="">Start with a topic</option>{projects.filter(p => p.type === type && p.userId === user?.id).map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
       <label className="block space-y-2 text-sm font-medium">Research topic<Textarea rows={3} value={topic} onChange={e => setTopic(e.target.value)} placeholder="Your research topic, including population and specific setting" /></label>

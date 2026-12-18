@@ -1,19 +1,21 @@
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import "@/components/home/public.css";
 import { Button } from "@/components/ui/button";
 
 const Privacy = () => (
-  <main className="min-h-screen bg-muted/30 px-4 py-10 sm:py-16">
-    <article className="mx-auto max-w-3xl rounded-lg border bg-card p-6 shadow-sm sm:p-10">
-      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <ShieldCheck className="h-5 w-5" />
-      </div>
-      <p className="mt-5 text-sm font-semibold text-primary">UHPAB Study</p>
-      <h1 className="mt-2 text-3xl font-bold">Privacy notice</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated: 17 December 2026</p>
+  <main className="public-study public-policy min-h-screen px-3 py-5 sm:py-10">
+    <article className="mx-auto max-w-3xl rounded-2xl border bg-card shadow-sm">
+      <header>
+        <Link to="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />UHPAB Study
+        </Link>
+        <h1>Privacy notice</h1>
+        <p className="mt-2 text-sm">Last updated: 17 December 2026</p>
+      </header>
 
-      <div className="mt-8 space-y-7 text-sm leading-7 text-muted-foreground">
+      <div className="policy-text mt-7 space-y-7 leading-7">
         <section>
           <h2 className="text-lg font-semibold text-foreground">Student registration</h2>
           <p className="mt-1">
