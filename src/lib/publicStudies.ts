@@ -42,12 +42,15 @@ const region=['Uganda','Kenya','Tanzania','Rwanda','Burundi','Ethiopia','South S
 export const paperRegion=(s:ChapterSource)=>region.findIndex(t=>norm(s.title+' '+s.notes).includes(norm(t)));
 function finding(text:string) {
   // Retain complete abstract sentences for inspection. A title alone is never a finding.
-  const parts=text.split(/\b(?:results?|findings|outcomes)\s*[:.]?\s+/i);
+  // "Health outcomes" in the background is not the start of the results.
+  const heading = /(?:^|\s)(?:results?|findings|outcomes)(?: and discussion)?\s*:\s*/i;
+  const parts = heading.test(text) ? text.split(heading) :
+    text.split(/(?:^|[.!?]\s+)(?:results?|findings|outcomes)(?: and discussion)?\.?\s+/i);
   const body=(parts.length>1?parts.slice(1).join(' '):text).split(/\b(?:conclusion[s]?|interpretation|trial registration|keywords)\s*[:.]/i)[0];
   const sentences=body.split(/(?<=[.?!])\s+(?=[A-Z0-9])/).filter(s=>s.length>=35&&s.length<550&&!/^(?:objectives?|background|methods?|aims?|trial registration)\b/i.test(s));
   const matches=sentences.filter(s=>!/(?:^|\s)(?:objectives?|aims?|protocol|will be|will evaluate|we propose|trial registration)\b/i.test(s)&&/\b(?:reported|observed|identified|showed|found|associated|barriers?|facilitators?|increased|decreased|experienced|revealed|indicated|determinants?|challenges?|predictors?|higher|lower)\b|\d\s*%/i.test(s));
   if(!matches.length) return '';
-  const best=matches.find(s=>!/\b(?:participants were enrolled|were interviewed|were recruited|response rate)\b/i.test(s))||matches[0];
+  const best=matches.find(s=>!/\b(?:were aged|response rate|participants were enrolled|were interviewed|were recruited)\b/i.test(s))||matches[0];
   const second=matches.find(s=>s!==best&&best.length+s.length<550);
   return [best,second].filter(Boolean).join(' ');
 }

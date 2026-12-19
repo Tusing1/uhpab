@@ -92,3 +92,47 @@ assert.equal(engine.sectionCitationPolicy('chapter1','specificObjectives'),'none
 assert.equal(engine.sectionCitationPolicy('chapter5','discussionOfFindings'),'evidence');
 assert(notes.notesPrompt(notes.proposalGroups[1],title,'notes').includes('APA'));
 console.log('PASS Phase 39: public queries, exclusions, author lists, abstracts, numbers, evidence, cost guard, old drafts, APA matching, references and duplicates.');
+
+// Phase 40. Synthetic summaries with the same numerical traps as the audit.
+// No network, real student records or paid provider calls.
+const {findingIssue}=await bundle('src/lib/findingCheck.ts');
+const {assertOpening}=await bundle('src/lib/literatureOpening.ts');
+const trials = [
+  {
+    outcome: 'Hand hygiene practices among nurses',
+    note: 'Knowledge scores rose from 45.0% to 76.0%. Hand hygiene compliance among health workers increased from 19.9% to 53.8%.',
+    right: 'Hand hygiene compliance among health workers rose from 19.9% to 53.8%',
+    wrong: ['Hand hygiene compliance among health workers rose from 45% to 76%', 'Hand hygiene compliance among health workers reached 91.7%', 'Hand hygiene compliance among health workers fell from 53.8% to 19.9%']
+  },
+  {
+    outcome: 'Antenatal care attendance among mothers',
+    note: 'Most women were aged 20–34 years (73.5%). Of the postnatal mothers, 23.5% completed at least eight antenatal care contacts in Eastern Uganda.',
+    right: 'In Eastern Uganda, 23.5% of postnatal mothers completed at least eight antenatal care contacts',
+    wrong: ['In Eastern Uganda, 73.5% of postnatal mothers completed at least eight antenatal care contacts', 'In Eastern Uganda, 99.1% of postnatal mothers completed at least eight antenatal care contacts', 'In all of Uganda, 23.5% of mothers completed at least eight antenatal care contacts']
+  },
+  {
+    outcome: 'Uptake of cervical cancer screening among women',
+    note: 'Among women, 35 % had undergone cervical cancer screening. Willingness to attend cervical cancer screening if free was 93.7%.',
+    right: 'Among women interviewed, 35% had undergone cervical cancer screening',
+    wrong: ['Among women interviewed, 93.7% had undergone cervical cancer screening','Among women interviewed, 99.3% had undergone cervical cancer screening','Among women interviewed, 35% had never undergone cervical cancer screening']
+  }
+];
+for (const {outcome,note,right,wrong} of trials) {
+  const paper={...s,notes:note,title:outcome};
+  const rendered=claim=>'<p>'+outcome+' was the focus of the study. '+claim+' '+paper.citationText+'.</p>';
+  const check=claim=>assertOpening(rendered(claim),{projectTitle:outcome,knownSources:[paper]});
+  assert.equal(findingIssue(right,note),'');
+  check(right);
+  assert.equal(apa.checkedAttribution(rendered(right),[paper]).length,1);
+  for (const claim of wrong) {
+    assert.ok(findingIssue(claim,note),claim);
+    assert.throws(()=>check(claim));
+    assert.throws(()=>apa.checkedAttribution(rendered(claim),[paper]),/withheld/);
+  }
+}
+const anc=pub.publishedStudy({...fixture,title:trials[1].outcome,abstractText:'Background: Health outcomes are affected by many factors. Data were collected to identify associated factors in Uganda. Results: '+trials[1].note},['antenatal care']);
+assert.match(anc.notes,/23\.5%/);
+assert.equal(findingIssue('Water shortages were reported on 30 per cent of shifts.', 'Water shortages limited handwashing on 30 % of shifts.'),'');
+assert.ok(findingIssue('Compliance rose from 35% to 70%.','Compliance was 35%. Knowledge was 70%.'));
+assert.ok(findingIssue('Compliance rose from 70% to 35%.','Compliance rose from 35% to 70%.'));
+console.log('PASS Phase 40: checks on three outcomes, scope, negation, direction, swapped figures and result extraction.');
