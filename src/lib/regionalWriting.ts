@@ -8,7 +8,7 @@ export const previews: Record<string, { words?:string; chars?:string; task:strin
     check:'Does this introduce the chapter rather than summarise the proposed study?'
   },
   chapter2: {
-    task:'Start with an overview of the outcome being studied in the relevant population. Explain what other scholars found about it, with the actual authors and years. You may briefly link the review to the specific objectives. Keep within half a page.',
+    task:'Start with an overview of the outcome being studied in the relevant population. Explain what other scholars found about it, with the actual authors and years. Briefly name the review themes in the order of the saved objectives. Keep the opening short and use plain language. Keep within half a page.',
     check:'Have you introduced the outcome and accurately reported what the cited studies found within half a page?'
   },
   chapter3: {

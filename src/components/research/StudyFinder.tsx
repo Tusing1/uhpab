@@ -1,3 +1,4 @@
+import {findingIssue} from '@/lib/findingCheck';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpenCheck, ExternalLink, Search} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -62,7 +63,7 @@ export function StudyFinder({title,html,saved,disabled,apply}:{title:string;html
       const results=await searchStudies(query.trim()===terms[0]?terms:[query.trim()],fetch,controller.signal);
       if(!controller.signal.aborted){
         setFound(results);
-        notify(results.length?'Check the study group, actual finding and figures before citing.':'No suitable abstract found. Try a shorter term or add your own source.');
+        notify(results.length?'Check the group, what was measured and the figures before citing.':'No suitable abstract found. Try a shorter term or add your own source.');
       }
     }catch(e){if(!controller.signal.aborted)notify((e as Error).message)}
     finally{if(!controller.signal.aborted)setBusy(false)}
@@ -80,7 +81,7 @@ export function StudyFinder({title,html,saved,disabled,apply}:{title:string;html
           </select>
         </label>
         <p className="break-words leading-6">{claim?.text}</p>
-        <p className="text-xs text-muted-foreground">Suggestions share words with the sentence. Only cite a paper if it supports the whole claim.</p>
+        <p className="text-xs text-muted-foreground">Suggestions share words with your sentence. Read the finding and check the group, outcome and figures before citing.</p>
       </div>}
       <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();if(!busy&&!disabled&&query.trim())void search()}}>
         <label className="min-w-0 flex-1 basis-48 font-medium">Public topic
@@ -93,14 +94,13 @@ export function StudyFinder({title,html,saved,disabled,apply}:{title:string;html
         {candidates.map(s=>{
           const existing=saved.find(v=>v.id===s.id||v.apaReference&&workId(s)===workId(v));
           const clash=saved.some(v=>v.citationText===s.citationText&&v!==existing);
-          const numbers=(text:string):string[]=>text.match(/\d+(?:[.,]\d+)*%?/g)||[];
-          const mismatch=claim&&numbers(claim.text).some(n=>!numbers(s.notes).includes(n));
+          const mismatch=claim ? findingIssue(claim.text, s.notes) : '';
           return <article className="space-y-2 py-4" key={s.id}>
             <StudyDetails study={s}/>
             {clash?<p>Another study has the same author and year. Resolve the two references in Sources first.</p>:
             <div className="flex flex-wrap items-center gap-2">
               <Button className="min-h-11" type="button" variant="outline" disabled={disabled||!!existing} onClick={()=>{apply(s);notify('Study added. Save your work to keep it.')}}>{existing?'In your sources':'Use for drafting'}</Button>
-              {mismatch&&<p className="text-sm">A figure in this sentence is missing from the finding. Check the original paper.</p>}
+              {mismatch&&<p className="text-sm">{mismatch}</p>}
               {claim&&!mismatch&&<Button type="button" className="min-h-11"  disabled={disabled} variant={confirm===s.id?'default':'outline'} onClick={()=>{
                 if(confirm!==s.id){choose(s.id);return}
                 const before=html.slice(0,claim.start);
