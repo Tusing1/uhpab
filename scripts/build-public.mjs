@@ -27,9 +27,12 @@ if (browserKey.split('.').length === 3) {
 }
 
 // Check the draft preview using public fixtures. Keep the output outside dist.
-if (process.env.CF_PAGES_BRANCH === 'codex/phase-40-academic-checks') {
+const auditPreview = process.env.CF_PAGES_BRANCH === 'codex/phase-40-academic-checks';
+process.env.VITE_PHASE40_AUDIT = auditPreview ? 'yes' : 'no';
+if (auditPreview) {
   await import('./test-phase40.mjs');
 }
+let reviewIncluded = false;
 
 const profiling = process.argv.includes('--profile');
 const outputIndex = process.argv.indexOf('--out-dir');
@@ -46,6 +49,7 @@ async function inspect(directory) {
     if (entry.isDirectory()) await inspect(path);
     else if (/\.(?:js|mjs|html|css|json|map)$/.test(entry.name)) {
       const text = await readFile(path, 'utf8');
+      if (text.includes('phase40-audit-only')) reviewIncluded = true;
       if (!privateProposalPreview && ['private-proposal-drafts-1', 'research-proposal-draft'].some(marker => text.includes(marker))) throw new Error('The private proposal drafting connection entered a public build. Do not publish this output.');
       if (text.includes('native-editorial-receipt-1')) throw new Error('The private native review receipt entered the public build. Do not publish this output.');
       if (text.includes('disabled-native-editorial-backup-1') || text.includes('research_native_editorial_receipts')) throw new Error('The disabled native receipt backup entered the public build. Do not publish this output.');
@@ -114,6 +118,7 @@ async function inspect(directory) {
   }
 }
 await inspect(outputDirectory);
+if (reviewIncluded !== auditPreview) throw new Error('Phase 40 review page does not match the selected build.');
 console.log(`${privateProposalPreview ? 'Private preview' : 'Public build'} verified: local AI keys excluded; demo login and browser OpenAI disabled.`);
 
 

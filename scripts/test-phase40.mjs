@@ -13,8 +13,8 @@ const outfile=resolve(out,'academic.mjs');
 await build({
   stdin:{resolveDir:process.cwd(),contents:[
     "export {assistedChapterDraft} from '@/lib/assistedChapterDraft';",
-    "export {newChapterWorkspace} from '@/lib/chapterWorkspace';",
-    "export {mergeActiveWriting,updateProjectStudyWorkspace} from '@/lib/projectWritingFlow';",
+    "export {exampleWorkspace,exampleManuscript} from './scripts/phase40-fixture';",
+    "export {mergeActiveWriting} from '@/lib/projectWritingFlow';",
     "export {buildTemplateDocx} from '@/lib/api';",
     "export {dataset,summarise} from '@/lib/studyData';",
     "export {fitsOpeningPage} from '@/lib/manuscriptPdfRuntime';",
@@ -38,16 +38,8 @@ const examples=JSON.parse(readFileSync('scripts/phase40-cases.json','utf8'));
 assert.equal(examples.length,3);
 
 for(const example of examples){
-  const {key,title,pmid,doi,citation,notes,reference,opening,objectives,rate,journal,volume}=example;
-  const workspace=app.newChapterWorkspace('phase40','proposal','chapter2',title,['introduction','body']);
-  workspace.context.objectiveCount='2';
-  workspace.context.objectives=objectives.join('\n');
-  workspace.sources=[{
-    id:'pubmed-'+pmid,pmid,notes,authors:reference.split(' (')[0],year:citation.match(/\d{4}/)[0],
-    title:reference.split(/\(\d{4}\)\. /)[1].split('. '+journal)[0],
-    journal,volume,location:'Abstract',intendedUse:'introduction',citationText:citation,
-    apaReference:reference+' https://doi.org/'+doi,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/'
-  }];
+  const {key,pmid,doi,citation,opening,rate}=example;
+  const workspace=app.exampleWorkspace(example);
   const before=JSON.stringify(workspace);
   const noNetwork=async()=>{throw Error('Unexpected network request in offline checks')};
   const run=answer=>app.assistedChapterDraft(workspace,'introduction','draft',{
@@ -67,9 +59,8 @@ for(const example of examples){
   }
   await assert.rejects(run(opening.replace(citation,'[citation needed]')),/unsupported|citation|evidence/i);
   assert.equal(JSON.stringify(workspace),before,'A rejected draft changed saved work');
-  const accepted=app.updateProjectStudyWorkspace({title,chapters:{},progress:{}},draft.workspace);
-  const save=form=>app.mergeActiveWriting(form,'proposal','chapter2','introduction',draft.text,false);
-  const saved=save(save(accepted));
+  const accepted=app.exampleManuscript(draft);
+  const saved=app.mergeActiveWriting(accepted,'proposal','chapter2','introduction',draft.text,false);
   const doc=await app.buildTemplateDocx('proposal',saved);
   const bytes=new Uint8Array(await doc.arrayBuffer());
   const zip=await JSZip.loadAsync(bytes);

@@ -47,6 +47,7 @@ const SupervisorStudentReview = lazy(() => import("./pages/SupervisorStudentRevi
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Feedback = lazy(() => import("./pages/Feedback"));
+const Phase40Review = import.meta.env.VITE_PHASE40_AUDIT === 'yes' ? lazy(() => import("./pages/Phase40Review")) : null;
 const ProjectProvider = lazy(() => import("./contexts/ProjectContext").then(module => ({ default: module.ProjectProvider })));
 
 const privateRoute = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
@@ -82,6 +83,7 @@ const AppRoutes = () => (
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/school-signup" element={<SchoolSignup />} />
       <Route path="/contact-sales" element={<ContactSales />} />
+      {Phase40Review && <Route path="/phase40-review" element={privateRoute(<Phase40Review />)} />}
       <Route element={<ProjectProvider><Outlet /></ProjectProvider>}>
       <Route path="/dashboard" element={researcherRoute(<Dashboard />)} />
       <Route path="/getting-started" element={privateRoute(<GettingStarted />)} />
