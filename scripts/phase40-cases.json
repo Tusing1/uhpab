@@ -1,0 +1,108 @@
+[
+  {
+    "key": "hand-hygiene",
+    "title": "Hand hygiene practices among nurses in the wards of Test Hospital A, Uganda",
+    "objectives": [
+      "To determine hand hygiene compliance among nurses.",
+      "To assess the availability of hand hygiene supplies in the wards."
+    ],
+    "citation": "(Kasujja et al., 2024)",
+    "pmid": "39502813",
+    "doi": "10.3389/fpubh.2024.1465439",
+    "journal": "Frontiers in Public Health",
+    "volume": "12",
+    "reference": "Kasujja, H., Waswa, J. P., Kiggundu, R., Murungi, M., Kwikiriza, G., Bahatungire, R., Kajumbula, H., Alombah, F., Joshi, M. P., & Konduri, N. (2024). Enhancing infection prevention and control through hand hygiene compliance in six Ugandan hospitals using quality improvement approaches. Frontiers in Public Health, 12, Article 1465439.",
+    "notes": "In six Ugandan hospitals, health workers improved their knowledge scores from 45% to 76%. Observed hand hygiene compliance rose from 19.9% to 53.8% of opportunities.",
+    "opening": "Hand hygiene among nurses is assessed by observing whether they clean their hands when required. In six Ugandan hospitals, hand hygiene compliance among health workers rose from 19.9% to 53.8% (Kasujja et al., 2024). This chapter reviews compliance among nurses and the availability of hand hygiene supplies in the wards.",
+    "rate": "53.8%",
+    "bad": [
+      "76%"
+    ],
+    "groups": [
+      [
+        48,
+        80,
+        60
+      ],
+      [
+        12,
+        15,
+        80
+      ]
+    ]
+  },
+  {
+    "key": "antenatal-care",
+    "title": "Partner support and antenatal care attendance among postnatal mothers at Test Hospital B, Uganda",
+    "objectives": [
+      "To establish the proportion of mothers who completed at least eight antenatal care contacts.",
+      "To compare completion by reported partner support."
+    ],
+    "citation": "(Lee et al., 2024)",
+    "pmid": "39018658",
+    "doi": "10.1016/j.ejogrb.2024.07.028",
+    "journal": "European Journal of Obstetrics & Gynecology and Reproductive Biology",
+    "volume": "300",
+    "reference": "Lee, S., Nantale, R., Wani, S., Kasibante, S., & Kanyike, A. M. (2024). Influence of women’s decision-making autonomy and partner support on adherence to the 8 antenatal care contact model in Eastern Uganda: A multicenter cross-sectional study. European Journal of Obstetrics & Gynecology and Reproductive Biology, 300, 175–181.",
+    "notes": "In Eastern Uganda 73.5% of the women were aged 20 to 34 years. Of 1,077 postnatal mothers in four facilities, 253 (23.5%) adhered to at least eight ANC contacts.",
+    "opening": "Antenatal care attendance is assessed using the number of contacts mothers had during pregnancy. In Eastern Uganda, 23.5% of the postnatal mothers adhered to the schedule of at least eight ANC contacts (Lee et al., 2024). The review covers completion of at least eight contacts and its relationship with partner support.",
+    "rate": "23.5%",
+    "bad": [
+      "73.5%"
+    ],
+    "groups": [
+      [
+        8,
+        32,
+        25
+      ],
+      [
+        6,
+        16,
+        37.5
+      ],
+      [
+        2,
+        16,
+        12.5
+      ]
+    ]
+  },
+  {
+    "key": "cervical-screening",
+    "title": "Knowledge and uptake of cervical cancer screening among women attending Test Health Centre IV, Uganda",
+    "objectives": [
+      "To determine the proportion of women ever screened for cervical cancer.",
+      "To compare uptake by knowledge category."
+    ],
+    "citation": "(Baik et al., 2025)",
+    "pmid": "39740540",
+    "doi": "10.1016/j.puhe.2024.12.005",
+    "journal": "Public Health",
+    "volume": "238",
+    "reference": "Baik, D., Kim, B.-W., Ha, Y., Oh, J.-K., Niyonzima, N., Mpamani, C., Asasira, J., Origa, M., Orem, J., Ki, M., & Jatho, A. (2025). Awareness, knowledge, and attitude toward cervical cancer screening and prevention in Uganda. Public Health, 238, 310–316.",
+    "notes": "Among female respondents, 35% had undergone cervical cancer screening. Willingness to attend free cervical cancer screening was reported by 93.7% of women.",
+    "opening": "Uptake of cervical cancer screening is assessed by asking women whether they have ever been screened. Among female respondents, 35% had undergone cervical cancer screening (Baik et al., 2025). This chapter reviews uptake and its relationship with women’s knowledge of screening.",
+    "rate": "35%",
+    "bad": [
+      "93.7%"
+    ],
+    "groups": [
+      [
+        12,
+        40,
+        30
+      ],
+      [
+        9,
+        21,
+        42.9
+      ],
+      [
+        3,
+        19,
+        15.8
+      ]
+    ]
+  }
+]

@@ -7,6 +7,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "test:phase40": "node scripts/check-phase40.mjs",
     "dev": "vite",
     "sync:guidelines": "node scripts/sync-guidelines.mjs",
     "test:guidelines": "node scripts/test-guideline-reconciliation.mjs",

@@ -18,6 +18,12 @@ const national = /\b(?:nationwide|nationally|national (?:rate|sample|survey|esti
 const negative = /\b(?:never|neither|not(?! only)|didn't|hadn't|weren't|wasn't|no (?:evidence|significant|association|difference|increase|decrease))\b/;
 const rising = /\b(?:rose|risen|rising|increas\w*|improv\w*|grew|doubled|higher)\b/;
 const falling = /\b(?:fell|fallen|falling|decreas\w*|declin\w*|dropp\w*|reduc\w*|lower)\b/;
+// Scope checks are deliberately narrow. Do not generalise a subgroup to
+// everyone, or count a procedure as the number of people receiving it.
+const allSubjects = /\b(?:all|the entire|the whole)\s+(?:study\s+)?(?:respondents|participants|sample|population)\b/;
+const subgroup = /\b(?:among|of|in)\s+(?:the\s+)?(?:female|male|adolescent|pregnant|postnatal|rural|urban)\b/;
+const peopleRate = /%\s+of\s+(?:the\s+)?(?:nurses|women|mothers|midwives|patients|health workers|respondents|participants)\b/;
+const eventsRate = /%\s+of\s+(?:the\s+)?(?:observed\s+)?(?:opportunities|shifts|visits|procedures|occasions)\b/;
 const percent = (s: string) => findingNumbers(s).filter(v => v.endsWith('%'));
 
 function consistent(claim: string, passage: string) {
@@ -25,6 +31,9 @@ function consistent(claim: string, passage: string) {
   if ((rising.test(claim) && falling.test(passage)) ||
       (falling.test(claim) && rising.test(passage))) return false;
   const rates = percent(claim);
+  if (allSubjects.test(claim) && subgroup.test(passage) && !allSubjects.test(passage)) return false;
+  if ((peopleRate.test(claim) && eventsRate.test(passage)) ||
+      (eventsRate.test(claim) && peopleRate.test(passage))) return false;
   if (rates.length > 1) {
     // A list without clear pairing (including "respectively") needs human review.
     const pair = /\bfrom\s+(\d+(?:\.\d+)?%)\s+to\s+(\d+(?:\.\d+)?%)/;
@@ -42,10 +51,21 @@ export function findingIssue(sentence: string, notes: string) {
   const numbers = findingNumbers(claim);
   if (national.test(claim) && !national.test(source))
     return 'Check the study area. The finding does not establish a national estimate.';
-  if (!numbers.length) return '';
+  if (!numbers.length) {
+    // An exact statement with only its polarity reversed is not a paraphrase.
+    // Leave other non-numerical paraphrases to the reviewer.
+    const phrase = (v: string) => v.replace(/\b(?:not|never)\b/g, ' ')
+      .replace(/[^a-z]+/g, ' ').trim();
+    const key = phrase(claim);
+    if (key.split(' ').length >= 5 &&
+        source.split(/[.!?]\s+|\n+/).some(s => phrase(s) === key &&
+          negative.test(s) !== negative.test(claim)))
+      return 'This sentence reverses the finding. Check whether the event occurred.';
+    return '';
+  }
   const possible = source.split(/(?<!\bet al)[.!?]\s+|\n+|;\s+(?!\d+(?:\.\d+)?%\))/)
     .flatMap(line => percent(line).length < 2 ? [line] :
-      line.split(/,\s+(?=(?:(?:and|but|while|whereas)\s+)?(?:only\s+)?\d+(?:\.\d+)?%)/))
+      line.split(/(?:,\s+|\s+(?:and|but|while|whereas)\s+)(?=(?:(?:and|but|while|whereas)\s+)?(?:only\s+)?\d+(?:\.\d+)?%)/))
     .filter(passage => {
       const saved = findingNumbers(passage);
       return numbers.every(n => saved.includes(n));

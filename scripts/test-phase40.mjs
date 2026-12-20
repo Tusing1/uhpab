@@ -1,0 +1,109 @@
+// Phase 40. Fixed review examples, never submitted as model generations.
+// Test only. No account, network calls, student projects or provider credits.
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import JSZip from 'jszip';
+import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const out=resolve('tmp/phase40');
+mkdirSync(out,{recursive:true});
+const outfile=resolve(out,'academic.mjs');
+await build({
+  stdin:{resolveDir:process.cwd(),contents:[
+    "export {assistedChapterDraft} from '@/lib/assistedChapterDraft';",
+    "export {newChapterWorkspace} from '@/lib/chapterWorkspace';",
+    "export {mergeActiveWriting,updateProjectStudyWorkspace} from '@/lib/projectWritingFlow';",
+    "export {buildTemplateDocx} from '@/lib/api';",
+    "export {dataset,summarise} from '@/lib/studyData';",
+    "export {fitsOpeningPage} from '@/lib/manuscriptPdfRuntime';",
+    "export {findingIssue} from '@/lib/findingCheck';"
+  ].join('\n')},
+  bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},
+  define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
+});
+const app=await import(pathToFileURL(outfile));
+const {findingIssue}=app;
+const styles=['normal','bold','italics','bolditalics'];
+const fonts=paths=>Object.fromEntries(paths.map((file,i)=>[styles[i],new Uint8Array(readFileSync(file))]));
+const tinos=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'].map(s=>
+  resolve('node_modules/@expo-google-fonts/tinos',s,'Tinos_'+s+'.ttf'));
+const times=['times','timesbd','timesi','timesbi'].map(s=>resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',s+'.ttf'));
+const families=[['Tinos',fonts(tinos)]];
+if(times.every(path=>existsSync(path))) families.push(['Times New Roman',fonts(times)]);
+else console.log('Times New Roman unavailable. Only the bundled Tinos layout will be checked.');
+const paragraph=text=>({runs:[{text}],spaceAfter:6,single:false,alignment:'justify'});
+const examples=JSON.parse(readFileSync('scripts/phase40-cases.json','utf8'));
+assert.equal(examples.length,3);
+
+for(const example of examples){
+  const {key,title,pmid,doi,citation,notes,reference,opening,objectives,rate,journal,volume}=example;
+  const workspace=app.newChapterWorkspace('phase40','proposal','chapter2',title,['introduction','body']);
+  workspace.context.objectiveCount='2';
+  workspace.context.objectives=objectives.join('\n');
+  workspace.sources=[{
+    id:'pubmed-'+pmid,pmid,notes,authors:reference.split(' (')[0],year:citation.match(/\d{4}/)[0],
+    title:reference.split(/\(\d{4}\)\. /)[1].split('. '+journal)[0],
+    journal,volume,location:'Abstract',intendedUse:'introduction',citationText:citation,
+    apaReference:reference+' https://doi.org/'+doi,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/'
+  }];
+  const before=JSON.stringify(workspace);
+  const noNetwork=async()=>{throw Error('Unexpected network request in offline checks')};
+  const run=answer=>app.assistedChapterDraft(workspace,'introduction','draft',{
+    search:noNetwork,research:noNetwork,
+    generate:async prompt=>{
+      assert.match(prompt,/UHPAB p\. 40/);
+      assert.match(prompt,/half a page/i);
+      assert.ok(prompt.includes(citation),key+' source missing in prompt');
+      return '<p>'+answer+'</p>';
+    }
+  });
+  const draft=await run(opening);
+  assert.equal(draft.cited.length,1);
+  assert.equal(draft.cited[0].pmid,pmid);
+  for(const swap of example.bad){
+    await assert.rejects(run(opening.replace(rate,swap)),/figur|finding|measure/i);
+  }
+  await assert.rejects(run(opening.replace(citation,'[citation needed]')),/unsupported|citation|evidence/i);
+  assert.equal(JSON.stringify(workspace),before,'A rejected draft changed saved work');
+  const accepted=app.updateProjectStudyWorkspace({title,chapters:{},progress:{}},draft.workspace);
+  const save=form=>app.mergeActiveWriting(form,'proposal','chapter2','introduction',draft.text,false);
+  const saved=save(save(accepted));
+  const doc=await app.buildTemplateDocx('proposal',saved);
+  const bytes=new Uint8Array(await doc.arrayBuffer());
+  const zip=await JSZip.loadAsync(bytes);
+  const xml=await zip.file('word/document.xml').async('string');
+  const plain=xml.replace(/<[^>]+>/g,'').replaceAll('&amp;','&');
+  assert.ok(plain.includes(citation)&&plain.includes(rate),key+' citation or result missing in DOCX');
+  assert.equal(plain.split(doi).length-1,1,key+' should export one reference after two saves');
+  assert.doesNotMatch(plain,/citation needed|verify local statistic/i);
+  writeFileSync(resolve(out,key+'-review-only.docx'),bytes);
+
+  for(const [name,family] of families){
+    assert.equal(await app.fitsOpeningPage([paragraph(opening)],family),true,key+' overflow in '+name);
+    assert.equal(await app.fitsOpeningPage([paragraph((opening+' ').repeat(12))],family),false,name+' failed to flag overflow');
+  }
+  // Synthetic aggregates only. Keep each subgroup denominator separate.
+  for(const [yes,total,expected] of example.groups){
+    const data=app.dataset([['Q1'],...Array.from({length:total},(_,i)=>[i<yes?'Yes':'No'])]);
+    const result=app.summarise(data,0,false,'',['Yes','No']);
+    assert.equal(result.valid,total);
+    assert.equal(result.rows[0].frequency,yes);
+    assert.equal(result.rows[0].percentage,expected);
+  }
+  console.log('PASS',key,'| 2.0 | DOCX reference | half-page layout | subgroup counts');
+}
+
+const extra=[
+  ['35% of all respondents were screened.', 'Among female respondents, 35% were screened.'],
+  ['53.8% of nurses washed their hands.', 'Hands were cleaned on 53.8% of opportunities.'],
+  ['35% of opportunities were missed.', '35% of nurses were absent.'],
+  ['Women had never undergone cervical cancer screening.', 'Women had undergone cervical cancer screening.'],
+  ['Women had undergone cervical cancer screening.', 'Women had never undergone cervical cancer screening.'],
+  ['93.7% had undergone screening.', '35% had undergone screening and 93.7% were willing to attend.']
+];
+for(const [claim,note] of extra) assert.ok(findingIssue(claim,note),claim);
+assert.equal(findingIssue('Among female respondents, 35% were screened.',extra[0][1]),'');
+assert.equal(findingIssue('35% had undergone screening.',extra[5][1]),'');
+console.log('PASS group, unit and meaning checks. Layout fonts:',families.map(([s])=>s).join(', '));

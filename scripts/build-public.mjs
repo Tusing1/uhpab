@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 
 const configuration = loadEnv('production', process.cwd(), 'VITE_');
-process.env.UHPAB_APP_RELEASE = 'uhpab-2026.12.18-phase39';
+process.env.UHPAB_APP_RELEASE = 'uhpab-2026.12.20-phase40';
 if (!configuration.VITE_SUPABASE_URL?.startsWith('https://') || !configuration.VITE_SUPABASE_ANON_KEY) throw new Error('Set public Supabase URL and anon key before building.');
 const privateFields = ['VITE_GOOGLE_AI_API_KEY', 'VITE_GEMINI_API_KEY', 'VITE_OPENAI_API_KEY', 'VITE_DEEPSEEK_API_KEY'];
 const privateValues = privateFields.map(name => configuration[name]).filter(value => value?.length >= 8);
@@ -24,6 +24,11 @@ if (browserKey.split('.').length === 3) {
   try { role = JSON.parse(Buffer.from(browserKey.split('.')[1], 'base64url').toString('utf8')).role; }
   catch { throw new Error('The browser database credential could not be validated.'); }
   if (role !== 'anon') throw new Error('The browser database credential must have the public anon role.');
+}
+
+// Check the draft preview using public fixtures. Keep the output outside dist.
+if (process.env.CF_PAGES_BRANCH === 'codex/phase-40-academic-checks') {
+  await import('./test-phase40.mjs');
 }
 
 const profiling = process.argv.includes('--profile');
