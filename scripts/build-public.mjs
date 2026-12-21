@@ -30,7 +30,10 @@ if (browserKey.split('.').length === 3) {
 const auditPreview = process.env.CF_PAGES_BRANCH === 'codex/phase-40-academic-checks';
 process.env.VITE_PHASE40_AUDIT = auditPreview ? 'yes' : 'no';
 if (auditPreview) {
-  await import('./test-phase40.mjs');
+  // The suite builds a second, public-only bundle with CF_PAGES_BRANCH unset.
+  // Run in a child so the test build cannot change the preview environment.
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['scripts/check-phase40.mjs'], { stdio: 'inherit' });
 }
 let reviewIncluded = false;
 

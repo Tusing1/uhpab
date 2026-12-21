@@ -68,7 +68,16 @@ for(const example of examples){
   const plain=xml.replace(/<[^>]+>/g,'').replaceAll('&amp;','&');
   assert.ok(plain.includes(citation)&&plain.includes(rate),key+' citation or result missing in DOCX');
   assert.equal(plain.split(doi).length-1,1,key+' should export one reference after two saves');
-  assert.doesNotMatch(plain,/citation needed|verify local statistic/i);
+  const paragraphs = xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+  const readable = node => node.replace(/<[^>]+>/g,'').replaceAll('&amp;','&').replaceAll('&apos;',"'").replace(/\s+/g,' ').trim();
+  const body = paragraphs.map(readable);
+  const at = body.findIndex(text=>text.includes(citation) && text.includes(rate));
+  const refs = body.findIndex(text=>text==='REFERENCES');
+  const entry = body.findIndex(text=>text.includes(doi));
+  assert.ok(at>=0 && refs>at && entry>refs,key+' needs one cited finding before the reference list');
+  assert.ok(body[entry].includes(example.reference) && body[entry].includes('https://doi.org/'+doi),
+    key+' incomplete author list, title, journal details or DOI in the Word reference');
+  assert.doesNotMatch(plain,/citation needed|verify local statistic|Missing reference for/i);
   writeFileSync(resolve(out,key+'-review-only.docx'),bytes);
 
   for(const [name,family] of families){
