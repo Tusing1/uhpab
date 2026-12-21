@@ -1,4 +1,6 @@
-import {prepareStudies,addStudies,citedStudies,evidencePrompt,checkedAttribution} from '@/lib/apaEvidence';
+import {prepareStudies,addStudies,citedStudies} from '@/lib/apaEvidence';
+import {planEvidenceRepair} from '@/lib/evidenceRepair';
+import {proposalBatches,reviewBatch,literatureCoverage,type ProposalBatch} from '@/lib/proposalBatches';
 import {appendCitedReferences} from '@/lib/apaReferences';
 import {StudyList} from '@/components/research/StudyFinder';
 import type {ChapterSource} from '@/lib/chapterWorkspace';
@@ -8,7 +10,7 @@ import {managedWriting} from '@/lib/studentWriting';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
-import {proposalGroups,notesPrompt,readNotesDraft} from '@/lib/proposalNotes';
+import {proposalGroups,readNotesDraft} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
 import {SectionCorrection} from './SectionCorrection';
 import {draftQuality} from '@/lib/draftQuality';
@@ -24,6 +26,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const [selected,setSelected]=useState<string[]>([]);
   const [preview,setPreview]=useState<{papers:ChapterSource[];items:Array<{id:string;html:string;review:ReturnType<typeof draftQuality>}>;context:string}>();
   const group=proposalGroups[index];
+  const [series,setSeries]=useState<{context:string;tasks:ProposalBatch[];parts:string[];opening?:string;notice:string}>();
   // Inserting one selection may change only those fields. All other context
   // must still match the original request before more items can be inserted.
   const snapshot=(inserted: ReturnType<typeof readNotesDraft> = [], added:ChapterSource[]=[])=>{
@@ -37,25 +40,60 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const step=(id:string)=>plan.steps.find(s=>s.section===group.section&&s.component===id);
   const available=preview?.items.filter(x=>step(x.id)?.status==='Empty')||[];
   const chosen=available.filter(item=>selected.includes(item.id));
-  const generate=async()=>{
-    if(loading||disabled||preview)return;
+  const [repair,setRepair]=useState<{context:string;raw:string;tasks:ProposalBatch[];plan:NonNullable<ReturnType<typeof planEvidenceRepair>>}>();
+  const generate=async(correct=false)=>{
+    if(loading||disabled||preview||(repair&&repair.context!==snapshot())||(series&&series.context!==snapshot()))return;
     setLoading(true);busy(true);setError('');
     try{
       const known:ChapterSource[]=Array.isArray(sources)?sources:[];
-      const base=notesPrompt(group,title,notes);
-      const studies=['chapter1','chapter2'].includes(group.section)?await prepareStudies(title,group.section==='chapter2'?'body':'background',known):[];
-      const pack=studies.length?evidencePrompt(studies,31800-base.length):null;
-      const papers=pack?.included||[];
-      const prompt=base+(pack?'\n'+pack.text:'');
-      const raw=lite && !managedWriting && !hasPersonalDeepSeek()
+      const literature=group.section==='chapter2';
+      const objectives=plan.steps.find(s=>s.section==='chapter1'&&s.component==='specificObjectives')?.text||'';
+      const tasks=repair?.tasks??series?.tasks??proposalBatches(index,title,notes,objectives,
+        literature||group.section==='chapter1'?await prepareStudies(title,literature?'body':'background',known):known);
+      const parts=series?.parts??[];
+      const task=tasks[parts.length];
+      const papers=tasks.flatMap(b=>b.papers);
+      const prompt=repair?.plan.prompt??task.prompt;
+      const ask=async()=>lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
-      const items=readNotesDraft(group,raw,refs,pack?papers:known,title).map(item=>{
-        if(pack&&(group.section==='chapter2'||['background','statementOfProblem'].includes(item.id)))checkedAttribution(item.html,papers);
-        return {...item,review:draftQuality(group.section,item.id,item.html,notes,refs)};
-      });
-      const opening=group.section==='chapter2' && items.find(item=>item.id==='introduction');
-      if(opening && await requireOpeningFit(opening.html)==='unknown') opening.review.issues.push(checkManually);
+      const raw=repair?(correct?repair.plan.merge(await ask()):repair.raw):await ask();
+      if(!repair){
+        const plan=planEvidenceRepair(task,raw);
+        if(plan){setRepair({context:snapshot(),tasks,plan,raw});return;}
+      }
+      const result=reviewBatch(task,raw,refs,title,notes+'\n'+objectives);
+      setRepair(undefined);
+      const problems=[series?.notice,...result.problems].filter(Boolean);
+      const sections=result.items.filter(item=>!literature||item.id!=='body');
+      if(literature){
+        const body=result.items.find(x=>x.id==='body');
+        const opening=series?.opening||sections.find(x=>x.id==='introduction')?.html;
+        if(body&&parts.length+1<tasks.length){
+          setSeries({tasks,parts:[...parts,body.html],opening,notice:problems.join(' '),context:snapshot()});
+          return;
+        }
+        if(series&&!body){setError(problems.join(' '));return;}
+        if(series?.opening)sections.unshift({id:'introduction',html:series.opening});
+        if(body)sections.push({id:'body',html:[...parts,body.html].join('')});
+        setSeries(undefined);
+      }
+      const items=[];
+      for(const item of sections){
+        const review=draftQuality(group.section,item.id,item.html,notes,refs);
+        if(literature&&item.id==='introduction'){
+          try{if(await requireOpeningFit(item.html)==='unknown')review.issues.push(checkManually)}
+          catch(e){problems.push(e instanceof Error?e.message:'Check the length of 2.0.');continue}
+        }
+        if(literature&&item.id==='body'){
+          if(problems.length)review.issues.push('Check any withheld paragraphs and revise the synthesis before using this theme.');
+          const warning=literatureCoverage(item.html,papers);
+          if(warning)review.issues.push(warning);
+        }
+        items.push({...item,review});
+      }
+      setError(problems.join(' '));
+      if(!items.length)return;
       setSelected(items.filter(item=>!item.review.issues.length).map(item=>item.id));
       setPreview({papers,items,context:snapshot()});
     }catch(e){
@@ -66,12 +104,12 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
     <summary className="cursor-pointer font-medium text-primary">Draft from study notes</summary>
     <div className="my-3 max-w-3xl space-y-3">
       <label className="block">Proposal sections
-        <select className="mt-1 block w-full rounded border p-2" disabled={loading||!!preview} value={index} onChange={e=>{select(Number(e.target.value));setError('')}}>
+        <select className="mt-1 block w-full rounded border p-2" disabled={loading||!!preview||!!repair||!!series} value={index} onChange={e=>{select(Number(e.target.value));setError('')}}>
           {proposalGroups.map((g,i)=><option key={g.label} value={i}>{g.label}</option>)}
         </select>
       </label>
       <label className="block">Objectives, study decisions and evidence with author and year
-        <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||loading} value={notes} onChange={e=>setNotes(e.target.value)}/>
+        <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||!!repair||loading||!!series} value={notes} onChange={e=>setNotes(e.target.value)}/>
       </label>
       {['chapter1','chapter2'].includes(group.section)&&<p>Drafting can look up studies in Europe PMC using public topic terms. Review the abstracts and APA references before inserting the draft.</p>}
       <p>Your title, notes and selected evidence go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Notes and previews are temporary.</p>
@@ -80,7 +118,22 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
           <option value="default">Default</option><option value="lite">3.1 Flash-Lite</option>
         </select>
       </label>}
-      {!preview && <Button disabled={disabled||loading||!notes.trim()||!Object.keys(group.fields).some(id=>step(id)?.status==='Empty')} onClick={generate}>{loading?'Preparing draft...':'Generate section preview'}</Button>}
+      {!preview&&group.section==='chapter2'&&<p>Each objective uses one request. Review the combined draft before inserting it.</p>}
+      {series&&<>
+        <p role="status">{series.parts.length} of {series.tasks.length} themes ready in this tab. {series.notice}</p>
+        {series.parts.map((html,i)=><details key={i}><summary>Preview theme {i+1}</summary><div className="prose max-h-72 overflow-auto" dangerouslySetInnerHTML={{__html:html}}/></details>)}
+        {series.context!==snapshot()&&<p role="alert">The manuscript changed. Start a new preview.</p>}
+        <Button variant="outline" disabled={loading||!!repair} onClick={()=>{setSeries(undefined);setError('')}}>Discard themes</Button>
+      </>}
+      {repair&&<div className="space-y-2 border-l-2 border-amber-500 pl-3">
+        <p role="status">Paragraphs to check: {repair.plan.count}. Only flagged paragraphs and their study notes will be sent for correction.</p>
+        {repair.context===snapshot()?<div className="flex flex-wrap gap-2">
+          <Button disabled={loading||disabled} onClick={()=>generate(true)}>Check corrections (1 request)</Button>
+          <Button variant="outline" disabled={loading||disabled} onClick={()=>generate(false)}>Keep valid sections only</Button>
+        </div>:<p>The manuscript changed. Discard the pending correction.</p>}
+        <Button variant="ghost" disabled={loading} onClick={()=>{setRepair(undefined);setError('')}}>Discard request</Button>
+      </div>}
+      {!preview && !repair && <Button disabled={disabled||loading||!notes.trim()||!!series&&series.context!==snapshot()||!Object.keys(group.fields).some(id=>step(id)?.status==='Empty')} onClick={()=>generate()}>{loading?'Preparing draft...':series?'Draft objective '+(series.parts.length+1):'Generate section preview'}</Button>}
       {loading && <p role="status">Waiting for the writing service. Keep this page open. No request will be retried automatically.</p>}
       {error&&<p role="alert" className="text-destructive">{error}</p>}
       {preview&&<>

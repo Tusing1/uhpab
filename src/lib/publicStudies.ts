@@ -48,7 +48,7 @@ function finding(text:string) {
     text.split(/(?:^|[.!?]\s+)(?:results?|findings|outcomes)(?: and discussion)?\.?\s+/i);
   const body=(parts.length>1?parts.slice(1).join(' '):text).split(/\b(?:conclusion[s]?|interpretation|trial registration|keywords)\s*[:.]/i)[0];
   const sentences=body.split(/(?<=[.?!])\s+(?=[A-Z0-9])/).filter(s=>s.length>=35&&s.length<550&&!/^(?:objectives?|background|methods?|aims?|trial registration)\b/i.test(s));
-  const matches=sentences.filter(s=>!/(?:^|\s)(?:objectives?|aims?|protocol|will be|will evaluate|we propose|trial registration)\b/i.test(s)&&/\b(?:reported|observed|identified|showed|found|associated|barriers?|facilitators?|increased|decreased|experienced|revealed|indicated|determinants?|challenges?|predictors?|higher|lower)\b|\d\s*%/i.test(s));
+  const matches=sentences.filter(s=>!/(?:^|\s)(?:objectives?|aim(?:s|ed)?|sought to|designed to|purpose (?:of|was)|we (?:investigated|examined|assessed|explored)|protocol|will be|will evaluate|we propose|trial registration)\b/i.test(s)&&/\b(?:reported|observed|identified|showed|found|associated|barriers?|facilitators?|increased|decreased|experienced|revealed|indicated|determinants?|challenges?|predictors?|higher|lower)\b|\d\s*%/i.test(s));
   if(!matches.length) return '';
   const best=matches.find(s=>!/\b(?:were aged|response rate|participants were enrolled|were interviewed|were recruited)\b/i.test(s))||matches[0];
   const second=matches.find(s=>s!==best&&best.length+s.length<550);
@@ -95,7 +95,7 @@ export async function searchStudies(phrases:string[],request:typeof fetch=fetch,
   const locations=['TITLE_ABS:Uganda',choice(region.slice(1).map(t=>'TITLE_ABS:"'+t+'"')),''];
   const parts=await Promise.allSettled(locations.map(async location=>{
     const query=['SRC:MED','HAS_ABSTRACT:y','PUB_YEAR:['+(year-10)+' TO '+year+']',focus,location].filter(Boolean).join(' AND ');
-    const params=new URLSearchParams({query,format:'json',resultType:'core',pageSize:location?'10':'8'});
+    const params=new URLSearchParams({query,format:'json',resultType:'core',pageSize:'30'});
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     if(signal?.aborted)cancel();
@@ -119,6 +119,6 @@ export async function searchStudies(phrases:string[],request:typeof fetch=fetch,
     if(seen.has(s.url)||seen.has(title)||seen.has(s.id))return false;
     seen.add(s.url);seen.add(title);seen.add(s.id);return true;
   });
-  const rank=(s:ChapterSource)=>{const r=paperRegion(s);return (r<0?3:r===0?0:r===8?2:1)*10+(terms.some(t=>norm(s.title).includes(norm(t)))?0:2)};
+  const rank=(s:ChapterSource)=>{const r=paperRegion(s);return (r<0?3:r===0?0:r===8?2:1)*10+(terms.some(t=>norm(s.title).includes(norm(t)))?0:40)};
   return unique.sort((a,b)=>rank(a)-rank(b)||Number(b.year)-Number(a.year));
 }

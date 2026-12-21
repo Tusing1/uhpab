@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import JSZip from 'jszip';
+import {DOMParser} from '@xmldom/xmldom';
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -18,7 +19,12 @@ await build({
     "export {buildTemplateDocx} from '@/lib/api';",
     "export {dataset,summarise} from '@/lib/studyData';",
     "export {fitsOpeningPage} from '@/lib/manuscriptPdfRuntime';",
-    "export {findingIssue} from '@/lib/findingCheck';"
+    "export {findingIssue} from '@/lib/findingCheck';",
+    "export {proposalBatches,reviewBatch} from '@/lib/proposalBatches';",
+    "export {planEvidenceRepair} from '@/lib/evidenceRepair';",
+    "export {questionFocus,questionsFromSpecificObjectives} from '@/lib/researchFormulation';",
+    "export {citationAudit} from '@/lib/studentPlan';",
+    "export {majorityLabel,reasoningIssue,withoutProtocolBounds} from '@/lib/reportReasoning';",
   ].join('\n')},
   bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
@@ -68,8 +74,8 @@ for(const example of examples){
   const plain=xml.replace(/<[^>]+>/g,'').replaceAll('&amp;','&');
   assert.ok(plain.includes(citation)&&plain.includes(rate),key+' citation or result missing in DOCX');
   assert.equal(plain.split(doi).length-1,1,key+' should export one reference after two saves');
-  const paragraphs = xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
-  const readable = node => node.replace(/<[^>]+>/g,'').replaceAll('&amp;','&').replaceAll('&apos;',"'").replace(/\s+/g,' ').trim();
+  const paragraphs = Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagName('w:p'));
+  const readable = node => (node.textContent||'').replace(/\s+/g,' ').trim();
   const body = paragraphs.map(readable);
   const at = body.findIndex(text=>text.includes(citation) && text.includes(rate));
   const refs = body.findIndex(text=>text==='REFERENCES');
@@ -120,3 +126,48 @@ for(const [claim,note] of extra) assert.ok(findingIssue(claim,note),claim);
 assert.equal(findingIssue('Among female respondents, 35% were screened.',extra[0][1]),'');
 assert.equal(findingIssue('35% had undergone screening.',extra[5][1]),'');
 console.log('PASS group, unit and meaning checks. Layout fonts:',families.map(([s])=>s).join(', '));
+
+const goals=['To determine the proportion of nurses reporting barriers in March 2027.',
+  'To determine the proportion of nurses reporting handwashing in March 2027.'];
+const [question]=app.questionsFromSpecificObjectives(goals);
+assert.match(question,/^What is the proportion/);
+assert.equal(app.questionFocus(question),app.questionFocus('What proportion of nurses report barriers in March 2027?'));
+for(const variant of ['women reporting barriers','nurses reporting no barriers','nurses reporting attendance']){
+  assert.notEqual(app.questionFocus(question),app.questionFocus(question.replace('nurses reporting barriers',variant)));
+}
+const [first,second]=examples;
+const refs=first.reference+'\n'+second.reference;
+assert.equal(app.citationAudit(first.citation+' '+first.citation,refs).matchedCount,1);
+assert.equal(app.citationAudit(first.citation,refs+'\n'+first.reference).matchedCount,0);
+assert.equal(app.withoutProtocolBounds('by 12 completed weeks','by 12 completed weeks.'),'by ');
+assert.match(app.withoutProtocolBounds('by 12 completed weeks','by 112 completed weeks'),/12/);
+assert.match(app.withoutProtocolBounds('by 12%','12 completed weeks'),/12%/);
+const lead=app.majorityLabel(29,[{frequency:17,label:'Yes'},{frequency:12,label:'No'}]);
+assert.equal(app.reasoningIssue('Over half answered Yes without assuming cause.',lead,false),'');
+assert.ok(app.reasoningIssue('Over half answered No.',lead,false));
+assert.ok(app.reasoningIssue('Without assuming cause, this causes delays.',lead,true));
+const comparisonSource='Most women were aware of screening, while high knowledge about screening was reported by just over half (Example, 2025).';
+const citedClaim='The cited study reported awareness of screening, while high knowledge was reported by just over half.';
+assert.equal(app.reasoningIssue(citedClaim,lead,true,comparisonSource),'');
+for(const changed of [citedClaim.replace('high','low'),citedClaim.replace('screening','attendance'),
+  citedClaim.replace('just over','more than'),citedClaim+' Over half answered No.',citedClaim+' This causes delays.']){
+  assert.ok(app.reasoningIssue(changed,lead,true,comparisonSource));
+}
+assert.ok(app.reasoningIssue(citedClaim,lead,false,comparisonSource));
+const sources=examples.map(e=>app.exampleWorkspace(e).sources[0]);
+const theme=app.proposalBatches(1,first.title,'Study plan',goals.join('\n'),sources);
+assert.equal(theme.length,2);
+assert.equal(new Set(theme.flatMap(t=>t.papers)).size,sources.length);
+const batch=app.proposalBatches(0,first.title,'Study plan',goals.join('\n'),sources)[0];
+const raw=JSON.stringify({introduction:'This chapter introduces the proposal.',background:[{source:1,finding:'Hand hygiene compliance reached 999%.'}]});
+const result=app.reviewBatch(batch,raw,'',first.title,'');
+assert.deepEqual(result.items.map(i=>i.id),['introduction']);
+assert.ok(result.problems.length);
+assert.throws(()=>app.reviewBatch(batch,'{"background":','',first.title,''));
+const repair=app.planEvidenceRepair(batch,raw);
+assert.equal(repair.count,1);
+assert.throws(()=>repair.merge('[]'));
+const modified=JSON.parse(repair.merge(JSON.stringify([{index:0,source:2,lead:'',finding:'Hand hygiene compliance increased in the hospitals.',analysis:''}])));
+assert.equal(modified.background[0].source,1);
+assert.equal(modified.introduction,JSON.parse(raw).introduction);
+console.log('PASS question alignment, unique references, majority, timing and isolated paragraph repair');

@@ -5,7 +5,7 @@ import {BookOpenCheck, ChevronDown} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {comparisonChoices} from '@/lib/objectiveWriting';
 import {reviewObjectives} from '@/lib/literatureNotes';
-import {assembleReport,reportPrerequisites,reportRequest,fields,readReportText,needsReportWriting,type ReportText} from '@/lib/fullReport';
+import {assembleReport,reportPrerequisites,reportRequest,reportRevisionPrompt,fields,readReportText,needsReportWriting,type ReportText} from '@/lib/fullReport';
 import {paragraphs,resultSentence,selectedSentence} from '@/lib/researchSynthesis';
 import {comparisonIssue,reportReadiness,simulationRequired,type Comparison,type ReportContext} from '@/lib/fullReport';
 import {currentAnalysis} from '@/lib/responseAnalysis';
@@ -67,10 +67,11 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
       status(draft.changes.length?'':'All sections already contain text.');
     }catch(e){status((e instanceof Error?e.message:'Review the wording.')+' Nothing saved.')}
   }
-  async function run(){
+  async function run(revise=false){
     setBusy(true);status('Preparing the report from reviewed results...');
     try{
-      const response=await studentWriting(reportRequest(title,chapters,mode==='simulation',selected,project));
+      const request=reportRequest(title,chapters,mode==='simulation',selected,project);
+      const response=await studentWriting(revise?reportRevisionPrompt(request,message):request);
       const input={text:readReportText(response.text!,objectives.length),basis,provider:response.provider||'Writing service'};
       setEdit(input);
       validate(input);
@@ -190,18 +191,20 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
       {edit&&!preview?<div className="space-y-3">
         <strong>{edit.provider} · Review wording</strong>
         <p role="alert">{basis!==edit.basis?'Project changed. Discard this draft.':message}</p>
-        <label className="block">Aim<textarea className="block w-full rounded border p-2" rows={3} value={edit.text.aim} onChange={e=>setEdit({...edit,text:{...edit.text,aim:e.target.value}})}/></label>
+        <label className="block">Aim<textarea disabled={busy} className="block w-full rounded border p-2" rows={3} value={edit.text.aim} onChange={e=>setEdit({...edit,text:{...edit.text,aim:e.target.value}})}/></label>
         {edit.text.objectives.map((item,i)=>fields.map(k=><label className="block capitalize" key={i+k}>{k} {i+1}
-          <textarea rows={k==='discussion'?5:3} className="block w-full rounded border p-2 normal-case" value={item[k]} onChange={e=>{
+          <textarea disabled={busy} rows={k==='discussion'?5:3} className="block w-full rounded border p-2 normal-case" value={item[k]} onChange={e=>{
             const items=edit.text.objectives.slice();items[i]={...item,[k]:e.target.value};setEdit({...edit,text:{...edit.text,objectives:items}});
           }}/>
         </label>))}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={disabled||basis!==edit.basis} onClick={()=>validate(edit)}>Check edits for free</Button>
-          <Button type="button" variant="outline" onClick={()=>{setEdit(null);confirm('');status('')}}>Discard draft</Button>
+          <Button type="button" disabled={disabled||busy||basis!==edit.basis} onClick={()=>validate(edit)}>Check edits for free</Button>
+          <Button type="button" variant="outline" disabled={disabled||busy||approved!==basis||!message||basis!==edit.basis||!ready} onClick={()=>run(true)}>Replace preview (1 request)</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={()=>{setEdit(null);confirm('');status('')}}>Discard draft</Button>
         </div>
-      </div>:!preview?<Button type="button" disabled={busy||disabled||approved!==basis||!ready} onClick={run}>Generate report preview</Button>:<>
+      </div>:!preview?<Button type="button" disabled={busy||disabled||approved!==basis||!ready} onClick={()=>run()}>Generate report preview</Button>:<>
         <strong className="block">{preview.provider} · {preview.draft.changes.length} new sections</strong>
+        {preview.draft.notices.map(note=><p key={note} className="text-sm text-amber-900">{note}</p>)}
         {preview.draft.changes.map(({section,key,body})=><details key={section+key} className="border-b py-2">
           <summary className="cursor-pointer capitalize">{section.replace(/([a-z])([A-Z0-9])/g,'$1 $2')} · {key.replace(/([a-z])([A-Z])/g,'$1 $2')}</summary>
           {paragraphs(body).map((p,i)=><p key={i} className="my-2">{p}</p>)}

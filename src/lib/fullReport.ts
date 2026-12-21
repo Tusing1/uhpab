@@ -5,7 +5,7 @@ import { currentAnalysis,isSimulatedResponseData } from './responseAnalysis';
 import { comparisonChoices } from './objectiveWriting';
 import { reviewObjectives } from './literatureNotes';
 import { paragraphs, resultSentence, selectedSentence } from './researchSynthesis';
-import { reasoningIssue } from './reportReasoning';
+import { reasoningIssue, majorityLabel, withoutProtocolBounds } from './reportReasoning';
 import { extractResearchCitations } from './researchCitations';
 import {getDocumentMarkingGuide} from '../data/markingGuide';
 import {sectionReviewed} from './projectWritingFlow';
@@ -114,6 +114,7 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
   if(sources.length!==objectives.length||objectives.some((_,i)=>!choices.some(x=>x.sentence===(typeof sources[i]==='string'?sources[i]:sources[i]?.sentence))))
     throw Error('Select one matching literature statement per objective.');
   const results=currentAnalysis(c);
+  const withoutByline=(sentence:string)=>extractResearchCitations(sentence).reduce((s,c)=>s.replace(c.text,'').trim(),sentence);
   const evidence=objectives.map((objective,i)=>{
     const source=sources[i],items=results.filter(f=>f.number===i+1);
     const lead=typeof source==='string'?(items.length===1?items[0]:undefined):items.find(f=>f.code===source.code);
@@ -132,10 +133,11 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
       if(source.response&&!lead.rows.some(r=>r.label===source.response))
         throw Error('Objective '+(i+1)+': choose a current response category.');
     }
-    return {objective,comparison,year,mainMeasure:lead.code,
+    const pattern=lead.rows.map(row=>({label:row.label,share:row.frequency===0?'none':row.frequency===lead.valid?'all':row.frequency*2===lead.valid?'exactly half':row.frequency*2>lead.valid?'above half':'below half'}));
+    return {objective,pattern,comparison:withoutByline(comparison),year,mainMeasure:lead.code,
       ...(typeof source!=='string'&&source.response?{focusResponse:source.response}:{}),
       ...(typeof source!=='string'&&source.second?{secondStudy:{
-        comparison:source.second.sentence,population:source.second.population,
+        comparison:withoutByline(source.second.sentence),population:source.second.population,
         sourceMeasure:source.second.measure,rationale:source.second.rationale
       }}:{}),
       ...(typeof source==='string'?{}:{population:source.population,sourceMeasure:source.measure,rationale:source.rationale}),
@@ -151,13 +153,27 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
     ...['discussionOfFindings','recommendations','conclusions','implicationsToNursingPractice'].map(key=>sectionInstruction('chapter5',key)),
     'Use natural diploma-level Ugandan research prose. Use reported for questionnaire data. Avoid generic phrases such as underscores the importance, delving into or resonates with. Do not repeat the questionnaire, author sentence or objective. Write one distinct recommendation per objective grounded in the specific result, including who, what, how and when.',
     simulation?'Only artificial records. Never suggest fieldwork occurred. Refer to this simulation, not actual participants.':'Use only the reviewed aggregate results. Do not assume a response rate, demographic information, permissions or unreported procedures.',
-    'Return only JSON: {"aim":"...","objectives":[{"discussion":"...","conclusion":"...","recommendation":"...","implication":"..."}]}. One object per objective in order.',
-    'Aim: one sentence, up to 28 words. Discussion: two or three concise paragraphs per objective, usually 160 to 260 words when supported. Interpret the pattern across items and any ties or missing responses. Explain a specific similarity or difference with the supplied statement, how population, scale or setting limits comparison, your considered interpretation and what remains unknown locally. Do not repeat the supplied sentence, pad thin evidence or invent explanations.',
+    'Return only JSON: {"aim":"...","objectives":[{"discussion":{"interpretation":"...","comparison":"...","explanation":"...","limitations":"..."},"conclusion":"...","recommendation":"...","implication":"..."}]}. One object per objective in order.',
+    'Each discussion field must be a distinct paragraph of 55-80 words. Interpretation: use the calculated pattern for the focus label. Comparison: contrast the local item with the specific published measure. Explanation: plausible interpretations, clearly labelled as possibilities. Limitations: identify missing information, population boundary and a concrete question to investigate. Never infer the cause. Do not paraphrase counts in words.',
+    'Aim: one sentence, up to 28 words. Discussion: four connected paragraphs per objective, usually 280 to 360 words when supported. Interpret the pattern across items and any ties or missing responses. Explain a specific similarity or difference with the supplied statement, how population, scale or setting limits comparison, your considered interpretation and what remains unknown locally. Do not repeat the supplied sentence, pad thin evidence or invent explanations.',
     'Conclusions: around half a page across all objectives, about 90 to 120 words in total. For each, start with one standalone answer of at most 16 words for the abstract, then explain its limits. Recommendation: link a local actor and action to a finding, stating how and when to implement and evaluate it in up to 28 words. Implication: feasible course-specific use and limitation in up to 22 words.',
     'No numbers, digits, citations, author names, headings or formatting: exact results and the cited statement are inserted separately. Never rank studies or scales, use majority language, infer reasons or causation, promise outcomes or generalise. Avoid higher, lower, more than, less than, greater than and causal terms even in caveats. Focus on what each measure captures.',
+    'The app prints the original cited finding just before your discussion. Do not refer to it by author, year or statistics. Never repeat it. The discussion must interpret the specific answer, compare the actual measures and populations, explain plausible alternative interpretations as uncertainties, and end with a practice implication and a limit. Avoid stock text. No numerical paraphrases (fractions, ratios, percentages, counts in words). Use early attendance, the study age group or the defined period rather than repeating numbers. A negative answer to early attendance may include no attendance. Cost is not travel time. Awareness, knowledge and uptake are different. Self-report is not observation. Do not call simulated answers participants or infer a working facility. Use a balanced account of ties. No heading or result label.',
+    'For a simulation, describe records and item responses, never the behaviour of actual people. Course is the author’s programme, not a characteristic of respondents. Name the response label exactly (for example Yes or No) when describing the pattern. Do not say most, half, minority or majority. Do not mention a comparison statement, supplied material, or mode. Explain the comparison naturally.',
     JSON.stringify({title,course:project?.course?.trim()||'Health profession practice',evidence})
   ].join('\n');
   if(prompt.length>32000)throw Error('The reviewed evidence exceeds the full report request limit. Draft each objective separately.');
+  return prompt;
+}
+
+export function reportRevisionPrompt(request:string,issue:string){
+  const instructions=[
+    'A previous draft failed this check: '+issue.slice(0,300),
+    'Produce a fresh JSON response to the original request. Never repeat an unsupported assertion. Use no digits, amounts, fractions, proportions in words, or rankings in ANY field. Exact statistics are already displayed. Describe the meaning and limits of the item responses only.',
+    'Start each discussion with the interpretation of the selected answer, not its frequency. Say what can and cannot be inferred, then compare what the cited study actually measured. For simulations use language such as "In the simulated records". Do not imply participants were contacted. Avoid stock phrases, including complex, typically and underscores. Keep the final recommendation concrete and feasible.'
+  ].join('\n');
+  const prompt=request+'\n'+instructions;
+  if(prompt.length>32000)throw Error('The evidence is too long for another draft. Check the highlighted wording manually.');
   return prompt;
 }
 
@@ -167,7 +183,13 @@ export function readReportText(raw:string,count:number):ReportText{
   const data=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
   if(!Array.isArray(data?.objectives)||data.objectives.length!==count)throw Error('The draft did not cover every objective.');
   const text=(s:unknown)=>typeof s==='string'?s.trim():'';
-  return {aim:text(data.aim),objectives:data.objectives.map((item:any)=>Object.fromEntries(fields.map(k=>[k,text(item?.[k])])))};
+  const discussion=(d:unknown)=>{
+    if(!d||typeof d!=='object')return text(d);
+    const parts=['interpretation','comparison','explanation','limitations'].map(k=>text((d as Record<string,unknown>)[k]));
+    if(parts.some(p=>p.split(/\s+/).length<15))throw Error('Discussion incomplete. Check interpretation, study comparison, possible explanations and limitations.');
+    return parts.join('\n\n');
+  };
+  return {aim:text(data.aim),objectives:data.objectives.map((item:any)=>Object.fromEntries(fields.map(k=>[k,k==='discussion'?discussion(item?.[k]):text(item?.[k])])))};
 }
 
 export function assembleReport(title:string,c:Chapters,simulation:boolean,sources:Sources,raw:string,methods='',project?:ReportContext){
@@ -179,12 +201,16 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     for (const field of fields) checkLocalWording('chapter5',field,item[field],title);
   }
   const years=new Set([title,...objectives].join(' ').match(/\b(?:19|20)\d\d\b/g));
-  function check(value:unknown,field:string){
+  function check(value:unknown,field:string,lead?:ReturnType<typeof currentAnalysis>[number],objective='',comparison=''){
     if(typeof value!=='string')throw Error('Missing '+field);
-    const checked=field==='Aim'?value.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):value;
-    if(value.trim().length<15||value.length>(field.startsWith('Discussion')?3000:1300)||/[\d%<>{}#*_\[\]]|https?:|et al\b|\b(?:guarantees?|proves?|will improve|will reduce|significantly)\b/i.test(checked)||extractResearchCitations(value).length)
+    const prose=withoutProtocolBounds(value,[title,objective,lead?.measure,...(field==='Aim'?objectives:[])].join(' '));
+    const checked=field==='Aim'?prose.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):prose;
+    if(/\b(?:(?:a|one|two|three|four)\s+(?:in\s+\w+|quarters?|thirds?|fifths?|tenths?)|half of|per cent|percent)\b/i.test(checked))
+      throw Error(field+': use the exact results supplied by the table rather than a verbal estimate.');
+    if(extractResearchCitations(value).length)throw Error(field+': the selected citation is inserted automatically. Remove author names and years from this response.');
+    if(value.trim().length<15||value.length>(field.startsWith('Discussion')?3000:1300)||/[\d%<>{}#*_\[\]]|https?:|et al\b|\b(?:guarantees?|proves?|will improve|will reduce|significantly)\b/i.test(checked))
       throw Error('Check the AI response for '+field+': missing or unsupported wording.');
-    const issue=reasoningIssue(value,undefined,field.startsWith('Discussion'));
+    const issue=reasoningIssue(value,lead?majorityLabel(lead.valid,lead.rows):undefined,field.startsWith('Discussion'),comparison);
     if(issue)throw Error(field+': '+issue);
     return value.trim();
   }
@@ -195,20 +221,49 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     changes.push({section,key,body});
   }
   const notice=simulation?'SIMULATED DATA ONLY. No fieldwork took place. ':'';
+  const notices:string[]=[];
   const grouped=objectives.map((objective,i)=>{
     const rows=results.filter(f=>f.number===i+1), item=data.objectives[i];
     const source=sources[i];
     const lead=typeof source==='string'?rows[0]:rows.find(f=>f.code===source.code)!;
     const focus=typeof source!=='string'&&source.response?selectedSentence(lead,source.response,simulation):'';
+    const response=typeof source==='string'?'':source.response;
+    const discussion=check(item.discussion,'Discussion '+(i+1),lead,objective,typeof source==='string'?source:source.sentence).split(/\n\s*\n/);
+    let conclusions=check(item.conclusion,'Conclusion '+(i+1),lead,objective);
+    let abstractAnswer=conclusions.split(/(?<=[.!?])\s+/)[0];
+    if(response&&lead.rows.length===2&&lead.rows.every(r=>/^(yes|no)$/i.test(r.label))){
+      const other=lead.rows.find(r=>r.label!==response)!;
+      const selected=lead.rows.find(r=>r.label===response)!;
+      const conflict=(s:string)=>Array.from(s.matchAll(/\b(yes|no)[”"']?\s+(?:is|was)\s+the\s+(?:selected|focus)\s+(?:answer|response)\b/gi))
+        .some(m=>m[1].toLowerCase()!==response.toLowerCase());
+      const wrongFocus=conflict(discussion[0]);
+      if(conflict(discussion.slice(1).join(' '))||(!simulation&&(wrongFocus||conflict(conclusions))))
+        throw Error('Objective '+(i+1)+': the selected response is '+response+'. Check the interpretation against the table.');
+      // A training example can demonstrate a distribution, never a fieldwork claim.
+      if(simulation){
+        const balance=selected.frequency===other.frequency?'“'+response+'” and “'+other.label+'” were equally frequent':
+          '“'+response+'” was '+(selected.frequency>other.frequency?'more':'less')+' frequent than “'+other.label+'”';
+        const pattern=balance+' among the valid simulated responses.';
+        if(wrongFocus){
+          discussion[0]=pattern+' The question distinguishes the two reported answers but cannot establish the reasons for either response.';
+          notices.push(lead.code+': the interpretation named the wrong selected answer. The preview uses the table instead.');
+        }
+        if(wrongFocus||conflict(conclusions)||conclusions.split(/\s+/).length<30||/\bselected response\b/i.test(conclusions)){
+          const limit=lead.missing?' Missing responses were excluded from the denominator.':'';
+          conclusions='For the item “'+lead.measure+'”, '+pattern+limit+' This distribution describes the training records only. It cannot establish how people at the study site would answer or explain their reasons.';
+          abstractAnswer='';
+          notices.push(lead.code+': the preview uses a simulation summary in place of the draft conclusion. Review the item and its limits.');
+        }
+      }
+    }
     const detail=rows.map(f=>paragraph(f===lead&&focus?focus:f.code+': '+f.measure+' '+resultSentence(f))).join('');
     const literature=typeof source==='string'?paragraph(source):paragraph(source.sentence)+(source.second?paragraph(source.second.sentence):'');
     return {heading:paragraph('Objective '+(i+1)+': '+objective),detail,
       keyResult:focus||lead.measure+' '+resultSentence(lead),
       summary:focus||abstractResult(lead),
-      discussion:literature + check(item?.discussion,'Discussion '+(i+1)).split(/\n\s*\n/).map(paragraph).join(''),
-      conclusions:check(item?.conclusion,'Conclusion '+(i+1)),
-      recommendations:check(item?.recommendation,'Recommendation '+(i+1)),
-      implicationsToNursingPractice:check(item?.implication,'Implication '+(i+1))};
+      discussion:literature + discussion.map(paragraph).join(''),conclusions,abstractAnswer,
+      recommendations:check(item?.recommendation,'Recommendation '+(i+1),lead,objective),
+      implicationsToNursingPractice:check(item?.implication,'Implication '+(i+1),lead,objective)};
   });
   const reportTitle=simulation&&!/simulated data/i.test(title)?'SIMULATED DATA ONLY: '+title:title;
   const prelim='preliminaryPages';
@@ -222,7 +277,7 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     const description=simulation?'The analysis used '+(count?count+' ':'')+'simulated questionnaire records.':methods.trim();
     const abstract=paragraph(notice+check(data.aim,'Aim'))+
       paragraph(description+' Each of the '+results.length+' items was summarised using its own valid responses.')+
-      grouped.map(g=>paragraph(g.summary+' '+g.conclusions.split(/(?<=[.!?])\s+/)[0])).join('')+
+      grouped.map(g=>paragraph((g.summary+' '+g.abstractAnswer).trim())).join('')+
       paragraph(grouped.map(g=>g.recommendations).join(' ')+' '+grouped[0].implicationsToNursingPractice);
     const words=plain(abstract).split(/\s+/).length;
     if(words>300)throw Error('Abstract: '+words+' words. Shorten the aim, conclusions, recommendations or first implication to fit 300 words.');
@@ -239,5 +294,5 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   fill('chapter5','discussionOfFindings',grouped.map(g=>g.heading+paragraph(g.keyResult)+g.discussion).join(''));
   for(const key of ['recommendations','conclusions','implicationsToNursingPractice'] as const)
     fill('chapter5',key,grouped.map(g=>paragraph(g[key])).join(''));
-  return {title:reportTitle,chapters:next,changes};
+  return {title:reportTitle,chapters:next,changes,notices};
 }

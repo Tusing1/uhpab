@@ -133,7 +133,7 @@ function ReviewBody({project, proposal, plan, open, editTitle, disabled, revisio
       </select>
     </label>}
     {filter==='assessment' && <><Assessment guide={guide} ratings={ratings} setRatings={setRatings} issues={issues}
-      open={open} disabled={disabled} proposal={hasSource} report={project.type==='report'} refs={plan.audit.keys.size}/>{download}</>}
+      open={open} disabled={disabled} proposal={hasSource} report={project.type==='report'} refs={plan.audit.matchedCount}/>{download}</>}
     {filter===categories[0] && <>
       {topic && <dl className="space-y-2 rounded-md bg-muted p-3">{[['Study focus',topic.issue],['Participants',topic.population],['Setting',topic.setting]].map(([label,value])=>
         <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>}

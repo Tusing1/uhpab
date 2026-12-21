@@ -24,7 +24,7 @@ export function NextTask({plan, open, disabled, current}: Props) {
 
 export function StudentChecks({plan, open, disabled}: Props) {
   const {audit, refs, remaining, missing} = plan;
-  const issues = missing.length + audit.incomplete.length + audit.repeated.length + audit.unused.length;
+  const issues = Number(audit.matchedCount < 20) + missing.length + audit.incomplete.length + audit.repeated.length + audit.unused.length;
   const go = (step: PlanStep, label: string, note?: string) =>
     <button type="button" disabled={disabled} onClick={() => open(step)}
       className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md py-2 text-left text-primary hover:underline disabled:opacity-50">
@@ -42,6 +42,7 @@ export function StudentChecks({plan, open, disabled}: Props) {
     <details className="border-b pb-2">
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">Citations and references ({!audit.citations.length ? 'check evidence' : issues + ' to check'})</summary>
       <p>{audit.citations.length} distinct author–year citations detected. Check spelling, dates and the original source for each claim. Automated matching can miss variants.</p>
+      <p className={audit.matchedCount<20?'font-medium':''}>{audit.matchedCount} of 20 required references matched to citations. Repeated mentions and uncited entries do not count.</p>
       {!audit.citations.length && <p className="mt-2 font-medium">No author–year citations detected. Check the evidence in your background and literature review.</p>}
       {missing.length > 0 && <><h4 className="mt-3 font-semibold">No complete matching reference</h4>
         {missing.map(({citation,step}) => <div key={citation.key}>{go(step,citationLabel(citation),step.label)}</div>)}</>}

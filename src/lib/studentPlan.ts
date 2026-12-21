@@ -25,7 +25,8 @@ export function citationAudit(text: string, bibliography: string) {
     keys.add(entry.key);
     if (!cited.has(entry.key)) unused.push(entry.text);
   }
-  return { citations, incomplete, unused, repeated: [...repeated], missing: citations.filter(c => !keys.has(c.key)), keys };
+  const matchedCount = [...cited].filter(key => keys.has(key) && !repeated.has(key)).length;
+  return { citations, matchedCount, incomplete, unused, repeated: [...repeated], missing: citations.filter(c => !keys.has(c.key)), keys };
 }
 
 type SavedProject = { type: Kind; progress?: Record<string, number>; chapters?: Form['chapters']; title?: string };

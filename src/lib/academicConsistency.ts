@@ -76,7 +76,7 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       add('literature-comparison','Compare study populations, measurements and results within each objective. Explain which differences matter locally.',true,literature,objectives);
     if(!/\b(gap|unknown|unclear|unanswered|not (?:known|established|measured)|cannot|does not|do not|limited evidence)\b/i.test(literature.text))
       add('local-gap','Explain what the reviewed studies leave unanswered for your own population and setting.',true,literature);
-    if(plan.refs.text && plan.audit.keys.size<20) add('reference-count','Found '+plan.audit.keys.size+' distinct readable reference keys. Check the UHPAB minimum of 20 cited references, including entries the parser may have missed.',true,plan.refs,literature);
+    if(plan.audit.matchedCount<20) add('reference-count','Found '+plan.audit.matchedCount+' distinct citations with one readable reference each. Check the UHPAB minimum of 20 cited references, including entries the parser may have missed.',true,plan.refs,literature);
   }
   if(type==='report') {
     const total=reviewedRecordCount(chapters);

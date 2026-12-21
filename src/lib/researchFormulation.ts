@@ -77,6 +77,7 @@ export const formulationListHtml = (items: string[]) => `<ol>${items.map(item =>
 // normalise question framing, including past-tense report questions.
 export const questionFocus = (value:string) => value.toLowerCase().trim()
   .replace(/^how often (?:is|was) (.+?) reported (?=at |during |among )/, 'frequency of self-reported $1 ')
+  .replace(/^what (?:is|was) the proportion of (.+?) reporting (.+)$/,'what proportion of $1 report $2')
   .replace(/^what proportion of (.+?) (report|reported) (.+?) (in (?:january|february|march|april|may|june|july|august|september|october|november|december) \d{4})\?$/, 'proportion reporting $3 among $1 $4?')
   .replace(/^(?:what|which)\s+(?:(?:is|are|was|were)\s+)?(?:the\s+)?/, '')
   .replace(/\s+(?:did|do|does)\s+(.+?)\s+report(?=\s+(?:in|during|at|between|from)\b|[?.]*$)/, ' among $1')
@@ -161,7 +162,7 @@ export const questionsFromSpecificObjectives = (objectives: string[]) => objecti
   const action = objective.match(new RegExp(`^To (${measurableVerbs})\\s+`, 'i'));
   if (!action) throw new ResearchFormulationError('Save measurable specific objectives before generating research questions.');
   const focus = clean(objective.slice(action[0].length)).replace(/^the\s+/i, '');
-  const plural = /^(?:.*\b(?:factors|predictors|determinants|barriers)\b|practices\b|knowledge and attitude\b)/i.test(focus);
+  const plural = !/^(?:proportion|percentage|prevalence|frequency|number|level|rate)\b/i.test(focus) && /^(?:.*\b(?:factors|predictors|determinants|barriers)\b|practices\b|knowledge and attitude\b)/i.test(focus);
   return `What ${plural ? 'are' : 'is'} the ${focus}?`;
 });
 

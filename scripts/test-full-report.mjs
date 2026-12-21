@@ -135,6 +135,15 @@ assert.throws(()=>ask(enhanced,chapters),/second statement/);
 assert.throws(()=>ask([{...choices[0],second:choices[0]},choices[1]],richer),/different paper/);
 assert.throws(()=>ask([{...choices[0],response:'Never'},choices[1]],richer),/current response/);
 const ready=assembleReport(title,richer,true,enhanced,raw,'',project).chapters;
+const conflicting=JSON.parse(raw);
+conflicting.objectives[0].discussion='Yes was the selected answer for the placement question.';
+const responses=[enhanced[0],{...choices[1],response:'Yes'}];
+const training=assembleReport(title,richer,true,responses,JSON.stringify(conflicting),'',project);
+assert.match(training.chapters.chapter5.conclusions,/“No” was less frequent than “Yes”/);
+assert.match(training.chapters.chapter5.conclusions,/equally frequent/);
+assert.doesNotMatch(training.chapters.chapter5.discussionOfFindings,/Yes was the selected/);
+assert.ok(training.notices.some(note=>note.includes('wrong selected answer')));
+assert.throws(()=>assembleReport(title,richer,false,responses,JSON.stringify(conflicting),'An anonymous placement survey was used.',project),/selected response is No/);
 assert.match(ready.chapter5.discussionOfFindings,/Mena \(2024\)/);
 for(const text of [ready.preliminaryPages.abstract,ready.chapter4.objectiveFindings,ready.chapter5.discussionOfFindings])
   assert.match(text,/“No” accounted for 0 of 2 valid simulated responses/);

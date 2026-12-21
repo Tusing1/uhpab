@@ -1,3 +1,4 @@
+import { withoutProtocolBounds } from './reportReasoning';
 import { findingIssue, findingNumbers } from './findingCheck';
 import { extractResearchCitations, parseResearchReferences, hasReadableResearchReference } from './researchCitations';
 import type { UhpabWritingContext } from './uhpabWritingEngine';
@@ -96,7 +97,7 @@ export function openingProblems(value: string, title = '') {
   return issues;
 }
 
-export function assertOpening(value: string, c: UhpabWritingContext) {
+export function assertOpening(value: string, c: UhpabWritingContext, protocol='') {
   const text = clean(value);
   if (!text || /\[[^\]]*\]|<\/?(?:h[1-6]|li|[ou]l|table|br|div|blockquote)\b/i.test(value))
     throw new Error('Use complete paragraphs in 2.0. Leave out headings, lists and placeholders. Keep within half a page.');
@@ -105,7 +106,7 @@ export function assertOpening(value: string, c: UhpabWritingContext) {
   const evidence = openingEvidence(c);
   if (!evidence.length) throw new Error(missingFinding);
   const titleWords = new Set(topicWords(clean(c.projectTitle)));
-  const titleNumbers = new Set(findingNumbers(clean(c.projectTitle)));
+
   for (const sentence of sentences(text)) {
     const citations = extractResearchCitations(sentence);
     const notes = citations.flatMap(ref=>{
@@ -114,7 +115,9 @@ export function assertOpening(value: string, c: UhpabWritingContext) {
       return found.map(e=>e.notes);
     });
     const claim = citations.reduce((s,ref)=>s.split(ref.text).join(''),sentence);
-    const numbers = findingNumbers(claim).filter(n=>!titleNumbers.has(n));
+    // Only uncited protocol boundaries can come from the project itself.
+    const scoped = citations.length ? claim : withoutProtocolBounds(claim,clean(c.projectTitle)+' '+protocol);
+    const numbers = findingNumbers(scoped);
     const matching = notes.filter(note=>numbers.every(n=>findingNumbers(note).includes(n)));
     if (numbers.length && !matching.length)
       throw new Error('A figure in 2.0 is missing from the cited finding. Check the source or leave the figure out.');
