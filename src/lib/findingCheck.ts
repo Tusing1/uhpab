@@ -22,6 +22,24 @@ const falling = /\b(?:fell|fallen|falling|decreas\w*|declin\w*|dropp\w*|reduc\w*
 // everyone, or count a procedure as the number of people receiving it.
 const allSubjects = /\b(?:all|the entire|the whole)\s+(?:study\s+)?(?:respondents|participants|sample|population)\b/;
 const subgroup = /\b(?:among|of|in)\s+(?:the\s+)?(?:female|male|adolescent|pregnant|postnatal|rural|urban)\b/;
+// Compare only explicit, unambiguous qualifiers on a numerical finding.
+// A paper covering both groups needs a reader to interpret the comparison.
+const groupPairs = [
+  [/\b(?:among|of|in|for|and|or|versus)\s+(?:the\s+)?(?:female|females|women|girls)\b/, /\b(?:among|of|in|for|and|or|versus)\s+(?:the\s+)?(?:male|males|men|boys)\b/],
+  [/\brural\b/, /\burban\b/],
+];
+const regions = (text: string) => new Set(Array.from(
+  text.matchAll(/\b(?:north[- ]?eastern|north[- ]?western|south[- ]?eastern|south[- ]?western|northern|eastern|western|central|southern)(?= uganda\b| region of uganda\b)/g),
+  match => match[0].replace(/[- ]/g,'')
+));
+function changedGroup(claim: string, passage: string) {
+  for (const [left,right] of groupPairs) {
+    if (left.test(claim) === right.test(claim) || left.test(passage) === right.test(passage)) continue;
+    if (left.test(claim) !== left.test(passage)) return true;
+  }
+  const reported = regions(passage);
+  return reported.size > 0 && [...regions(claim)].some(region => !reported.has(region));
+}
 const peopleRate = /%\s+of\s+(?:the\s+)?(?:nurses|women|mothers|midwives|patients|health workers|respondents|participants)\b/;
 const eventsRate = /%\s+of\s+(?:the\s+)?(?:observed\s+)?(?:opportunities|shifts|visits|procedures|occasions)\b/;
 const percent = (s: string) => findingNumbers(s).filter(v => v.endsWith('%'));
@@ -72,7 +90,10 @@ export function findingIssue(sentence: string, notes: string) {
     });
   if (!possible.length)
     return 'Check the figures. Use one result from one study per sentence, with the original denominator.';
-  if (!possible.some(passage => consistent(claim, passage)))
+  const sameGroup = possible.filter(passage => !changedGroup(claim, passage));
+  if (!sameGroup.length)
+    return 'The study group or region differs from the source. Check who was studied and where before using this figure.';
+  if (!sameGroup.some(passage => consistent(claim, passage)))
     return 'Check what was measured, who was studied and whether the result increased or decreased. Read the original finding before citing it.';
   return '';
 }

@@ -95,6 +95,19 @@ for(const example of examples){
   console.log('PASS',key,'| 2.0 | DOCX reference | half-page layout | subgroup counts');
 }
 
+const groupChanges=[
+  ['Among male respondents, 35% had undergone screening.', 'Among female respondents, 35% had undergone screening.'],
+  ['Among urban mothers, 23.5% completed eight contacts.', 'Among rural mothers, 23.5% completed eight contacts.'],
+  ['In Western Uganda, 23.5% completed eight contacts.', 'In Eastern Uganda, 23.5% completed eight contacts.'],
+];
+for (const [claim,note] of groupChanges) {
+  assert.match(findingIssue(claim,note),/group or region/);
+  assert.match(findingIssue(note,claim),/group or region/);
+  assert.equal(findingIssue(note,note),'');
+}
+assert.equal(findingIssue('35% of women had undergone screening.',groupChanges[0][1]),'');
+assert.equal(findingIssue('In north-eastern Uganda, 23.5% completed eight contacts.', 'In northeastern Uganda, 23.5% completed eight contacts.'),'');
+assert.ok(findingIssue('In Eastern Uganda, 23.5% completed eight contacts.', 'In north-eastern Uganda, 23.5% completed eight contacts.'));
 const extra=[
   ['35% of all respondents were screened.', 'Among female respondents, 35% were screened.'],
   ['53.8% of nurses washed their hands.', 'Hands were cleaned on 53.8% of opportunities.'],
