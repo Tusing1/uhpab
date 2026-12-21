@@ -37,6 +37,14 @@ assert.ok(run({chapter1:{specificObjectives:'1. To describe attendance.\n2. To a
 assert.deepEqual(run({chapter3:{studyDesign:'Descriptive survey'},chapter1:{specificObjectives:'To prove the effect of attendance.'}},'report'),['causality']);
 assert.deepEqual(run({chapter3:{studyDesign:'Descriptive survey'},chapter1:{specificObjectives:'To describe attendance.'}},'report'),[]);
 assert.deepEqual(run({}),[]);
+const staffSurvey={chapter1:{specificObjectives:'To assess practices among nurses.'},chapter3:{samplingMethod:'Repeat visits by the same nurse will not be counted.'}};
+assert.ok(run(staffSurvey).includes('staff-enrolment'));
+assert.ok(!run({...staffSurvey,chapter3:{samplingMethod:'Repeat visits by the same patient are linked.'}}).includes('staff-enrolment'));
+const travel=(aim,items)=>run({chapter1:{specificObjectives:aim},appendices:{tools:table(items)}},'report');
+const costItem=['B1','Did transport costs affect attendance?'];
+assert.ok(travel('To identify transport barriers.',[costItem]).includes('transport-scope'));
+assert.ok(!travel('To assess transport costs.',[costItem]).includes('transport-scope'));
+assert.ok(!travel('To identify transport barriers.',[costItem,['B2','How long did the journey take?']]).includes('transport-scope'));
 const planned={chapter2:{body:'The study will assess students. A review of training.'}};
 assert.ok(run(planned,'report').includes('proposal-language'));
 assert.ok(!run(planned,'proposal').includes('proposal-language'));

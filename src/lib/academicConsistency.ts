@@ -66,6 +66,21 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       issue.component==='researchQuestions'?find('chapter1','specificObjectives'):undefined);
   }
   const variables = method('studyVariables'), analysis = method('dataPresentation');
+  const aims=find('chapter1','specificObjectives');
+  if(aims?.text){
+    const staff=/\b(?:of|among)\s+(?:(?:registered|clinical|enrolled|hospital|inpatient|ward|health)\s+)*(?:nurses|midwives|staff|health workers)\b/i;
+    if(staff.test(aims.text)){
+      for(const section of [method('samplingMethod'),method('dataCollection'),method('inclusionExclusion')]){
+        if(section?.text&&/\brepeat visits? (?:by|from) (?:the )?(?:same )?(?:nurses?|midwi(?:fe|ves)|staff|health workers?)\b/i.test(section.text))
+          add('staff-enrolment','Check whether the sampling unit is a staff member or a visit. For a staff survey, explain how to avoid enrolling the same person across shifts.',true,section,aims);
+      }
+    }
+    if(tools?.text&&/\btransport(?:ation)? barriers?\b/i.test(aims.text)){
+      const questions=rows(raw(tools)).map(row=>row[1]||'').filter(text=>/\b(?:transport(?:ation)?|travel|journey|fare|distance|roads?)\b/i.test(text));
+      if(questions.length&&questions.every(text=>/\b(?:costs?|fares?|afford\w*)\b/i.test(text)&&!/\b(?:distance|time|availability|roads?|safety|delays?)\b/i.test(text)))
+        add('transport-scope','The transport items appear to ask about cost only. Narrow the objective and question to cost, or check that the tool measures other barriers. Do not infer travel time or access from cost alone.',true,aims,find('chapter1','researchQuestions'),tools);
+    }
+  }
   const literature=find('chapter2','body');
   if(literature?.text) {
     const themes=literature.text.split(/(?:^|\n)\s*2\.1\.(\d+)\b/).slice(1);
