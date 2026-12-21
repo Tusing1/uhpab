@@ -25,6 +25,8 @@ await build({
     "export {questionFocus,questionsFromSpecificObjectives} from '@/lib/researchFormulation';",
     "export {citationAudit} from '@/lib/studentPlan';",
     "export {majorityLabel,reasoningIssue,withoutProtocolBounds} from '@/lib/reportReasoning';",
+    "export {withoutSourceBounds,causalClaim} from '@/lib/reportReasoning';",
+    "export * from '@/lib/manuscriptReadiness';",
   ].join('\n')},
   bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
@@ -171,3 +173,33 @@ const modified=JSON.parse(repair.merge(JSON.stringify([{index:0,source:2,lead:''
 assert.equal(modified.background[0].source,1);
 assert.equal(modified.introduction,JSON.parse(raw).introduction);
 console.log('PASS question alignment, unique references, majority, timing and isolated paragraph repair');
+const envelope={...JSON.parse(raw),title:first.title,_note:null,'':''};
+assert.deepEqual(app.reviewBatch(batch,JSON.stringify(envelope),'',first.title,'').items,result.items);
+assert.throws(()=>app.reviewBatch(batch,JSON.stringify({...envelope,title:'Unrelated topic'}),'',first.title,''));
+assert.throws(()=>app.reviewBatch(batch,JSON.stringify({...envelope,'':'Hidden claim'}),'',first.title,''));
+const cited='The cited survey examined women aged 15 to 49 in the 2022 Uganda Demographic and Health Survey.';
+assert.doesNotMatch(app.withoutSourceBounds(cited,cited),/\d/);
+assert.match(app.withoutSourceBounds(cited.replace('15','18'),cited),/18/);
+assert.match(app.withoutSourceBounds(cited.replace('cited','local'),cited),/2022/);
+assert.match(app.withoutSourceBounds(cited+' Local uptake was 72%.',cited),/72%/);
+assert.equal(app.causalClaim('No cause can be attributed. These are possibilities, not measured causes.'),false);
+assert.equal(app.causalClaim('No cause can be attributed. This causes illness.'),true);
+const content={chapter1:{background:'WHO and HIV are mentioned. WHO again.'},chapter3:{researchInstruments:'It has four items: D1, A1, B1.'},
+  appendices:{tools:'<table>'+[['D1','Age group?','Age bands'],['A1','Do you agree?','Yes; No'],['B1','Have you attended?','Yes<br>No'],['B1','Key','Code']].map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'}};
+assert.deepEqual(app.abbreviationEntries(content).map(e=>e.term),['HIV','WHO']);
+assert.deepEqual(app.instrumentDefinitions(content).map(e=>e.term),['A1','B1']);
+assert.match(app.instrumentCountPreview(content),/3 coded questions/);
+assert.match(content.chapter3.researchInstruments,/four items/);
+assert.throws(()=>app.termPage('acronyms',[{term:'abc',meaning:'one'},{term:'ABC',meaning:'two'}]));
+const line={item:'Forms & copies',quantity:'33',rate:'500',reason:'<test>'};
+const budget=app.budgetPage([line,line]).html;
+assert.match(budget,/33,000/);
+assert.match(budget,/&lt;test&gt;/);
+for(const quantity of ['','0','1.2','-9','9007199254740992'])assert.throws(()=>app.budgetPage([{...line,quantity}]));
+const dates={task:'Data collection',start:'2026-12',end:'2027-01'};
+const schedule=app.schedulePage([dates]).html;
+assert.match(schedule,/Dec 2026.*Jan 2027.*<td>X<\/td><td>X<\/td>/);
+assert.throws(()=>app.schedulePage([dates,{task:'Approval',start:'2027-01',end:'2027-01'}]));
+assert.throws(()=>app.schedulePage([{...dates,end:'2026-10'}]));
+assert.throws(()=>app.schedulePage([{...dates,end:'2027-14'}]));
+console.log('PASS Phase 40.2: response envelopes, source boundaries, instruments, definitions, costs and schedules');

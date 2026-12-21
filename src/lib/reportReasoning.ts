@@ -1,6 +1,8 @@
 // Remove only the limitation, not later claims in the same sentence.
 export function causalClaim(value:string) {
   const remaining = value
+    .replace(/\bno cause(?: or frequency of visits)? can be (?:attributed|inferred|concluded|established)\b/gi,'')
+    .replace(/\bnot (?:measured|established|proven) causes?\b/gi,'')
     .replace(/\bwithout (?:assuming|implying|establishing|proving|inferring|demonstrating|claiming) (?:a |any )?(?:causes?|causation|causal (?:link|effect|relationship)s?)\b/gi,'')
     .replace(/\b(?:cannot|can not|could not|does not|did not|do not|will not|unable to|can['’]t)\s+(?:establish|prove|infer|demonstrate|determine|show|identify|explain)\s+(?:actual (?:hand hygiene )?behaviou?r or )?(?:(?:a|the|its|any) )?(?:causes?|causation|causal (?:effects?|relationships?|links?))\b/gi, '')
     .replace(/\b(?:association|correlation)\s*,?\s*(?:is\s+|does\s+)?not\s+(?:imply\s+)?causation\b/gi, '');
@@ -16,6 +18,18 @@ export function withoutProtocolBounds(value:string, context:string) {
 
 export function majorityLabel(valid:number, rows:{frequency:number;label:string}[]) {
   return rows.find(row=>row.frequency*2>valid)?.label;
+}
+
+// A survey date is not a publication year or a local result. Only recognise
+// complete age and named-survey phrases actually present in the selected source.
+export function withoutSourceBounds(text:string,source:string){
+  const saved=source.toLowerCase().replace(/\s+/g,' ');
+  return text.split(/(?<=[.!?;])\s+/).map(sentence=>{
+    if(!/^(?:the )?(?:cited|published|earlier) (?:analysis|study|survey|paper)\b/i.test(sentence)||
+      /\b(?:local|our|simulated|current|here|whereas|but)\b/i.test(sentence))return sentence;
+    return sentence.replace(/\b(?:aged \d{1,3} to \d{1,3}|(?:19|20)\d\d (?:[A-Za-z]+ ){1,7}survey)\b/gi,
+      phrase=>(' '+saved.replace(/[^\w]+/g,' ')+' ').includes(' '+phrase.toLowerCase()+' ')?'':phrase);
+  }).join(' ');
 }
 
 export function reasoningIssue(text:string, majority:string|undefined, discussion:boolean, comparison='') {

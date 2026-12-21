@@ -5,7 +5,7 @@ import { currentAnalysis,isSimulatedResponseData } from './responseAnalysis';
 import { comparisonChoices } from './objectiveWriting';
 import { reviewObjectives } from './literatureNotes';
 import { paragraphs, resultSentence, selectedSentence } from './researchSynthesis';
-import { reasoningIssue, majorityLabel, withoutProtocolBounds } from './reportReasoning';
+import { reasoningIssue, majorityLabel, withoutProtocolBounds, withoutSourceBounds } from './reportReasoning';
 import { extractResearchCitations } from './researchCitations';
 import {getDocumentMarkingGuide} from '../data/markingGuide';
 import {sectionReviewed} from './projectWritingFlow';
@@ -155,6 +155,7 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
     simulation?'Only artificial records. Never suggest fieldwork occurred. Refer to this simulation, not actual participants.':'Use only the reviewed aggregate results. Do not assume a response rate, demographic information, permissions or unreported procedures.',
     'Return only JSON: {"aim":"...","objectives":[{"discussion":{"interpretation":"...","comparison":"...","explanation":"...","limitations":"..."},"conclusion":"...","recommendation":"...","implication":"..."}]}. One object per objective in order.',
     'Each discussion field must be a distinct paragraph of 55-80 words. Interpretation: use the calculated pattern for the focus label. Comparison: contrast the local item with the specific published measure. Explanation: plausible interpretations, clearly labelled as possibilities. Limitations: identify missing information, population boundary and a concrete question to investigate. Never infer the cause. Do not paraphrase counts in words.',
+    'For binary items the focus response is the supplied category, even if another category occurs more often. Do NOT name any answer the selected answer. Never state a proportion in words. For artificial data never say that people gave answers, completed questionnaires or provided records. Use the simulated records as the subject. In conclusions, interpret the actual construct of each question, describe one specific limitation, and say what cannot be concluded. No new results.',
     'Aim: one sentence, up to 28 words. Discussion: four connected paragraphs per objective, usually 280 to 360 words when supported. Interpret the pattern across items and any ties or missing responses. Explain a specific similarity or difference with the supplied statement, how population, scale or setting limits comparison, your considered interpretation and what remains unknown locally. Do not repeat the supplied sentence, pad thin evidence or invent explanations.',
     'Conclusions: around half a page across all objectives, about 90 to 120 words in total. For each, start with one standalone answer of at most 16 words for the abstract, then explain its limits. Recommendation: link a local actor and action to a finding, stating how and when to implement and evaluate it in up to 28 words. Implication: feasible course-specific use and limitation in up to 22 words.',
     'No numbers, digits, citations, author names, headings or formatting: exact results and the cited statement are inserted separately. Never rank studies or scales, use majority language, infer reasons or causation, promise outcomes or generalise. Avoid higher, lower, more than, less than, greater than and causal terms even in caveats. Focus on what each measure captures.',
@@ -203,7 +204,8 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   const years=new Set([title,...objectives].join(' ').match(/\b(?:19|20)\d\d\b/g));
   function check(value:unknown,field:string,lead?:ReturnType<typeof currentAnalysis>[number],objective='',comparison=''){
     if(typeof value!=='string')throw Error('Missing '+field);
-    const prose=withoutProtocolBounds(value,[title,objective,lead?.measure,...(field==='Aim'?objectives:[])].join(' '));
+    const scoped=comparison?withoutSourceBounds(value,comparison):value;
+    const prose=withoutProtocolBounds(scoped,[title,objective,lead?.measure,...(field==='Aim'?objectives:[])].join(' '));
     const checked=field==='Aim'?prose.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):prose;
     if(/\b(?:(?:a|one|two|three|four)\s+(?:in\s+\w+|quarters?|thirds?|fifths?|tenths?)|half of|per cent|percent)\b/i.test(checked))
       throw Error(field+': use the exact results supplied by the table rather than a verbal estimate.');

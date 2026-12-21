@@ -81,6 +81,9 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-base font-semibold">Download your {projectType}</h2>
+        {plan&&plan.audit.matchedCount<20&&<p className="my-2 text-sm text-amber-900">
+          {plan.audit.matchedCount} of 20 cited references matched. Check missing and duplicate entries and verify that each source supports its claim.
+        </p>}
         <label className="mt-2 block text-sm">Cover and declaration
           <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
             <option value="review">Review copy (not submitted)</option>
@@ -106,7 +109,7 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
         {!reviewCopy && <p className="mt-2 text-sm font-medium" role="status">
           {review?.empty ? review.empty+(review.empty===1?' section has no text. ':' sections have no text. ') : ''}Check the declaration and signed approvals. Downloading does not submit your work.
         </p>}
-        {reviewCopy && <p className="mt-1 text-sm text-muted-foreground">The review copy replaces the cover, declaration and approval text. Other sections may still identify you. Unfinished sections retain placeholders.</p>}
+        {reviewCopy && <p className="mt-1 text-sm text-muted-foreground">The review copy replaces the cover, declaration and approval text. Other sections may still identify you. Check unfinished sections and missing attachments before submission.</p>}
       </div>
       <div className="grid w-full min-w-0 gap-2 sm:w-auto">
       <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>

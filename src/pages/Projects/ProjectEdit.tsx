@@ -104,6 +104,8 @@ import { ManuscriptDownload, focusManuscriptDownloads } from '@/components/proje
 import {AnnualSeries} from '@/components/projects/AnnualSeries';
 import {SectionCorrection} from '@/components/projects/SectionCorrection';
 import {ProposalNotes} from '@/components/projects/ProposalNotes';
+import {ManuscriptPages} from '@/components/projects/ManuscriptPages';
+import {instrumentCountPreview} from '@/lib/manuscriptReadiness';
 import { ManuscriptCorrectionDialog } from '@/components/projects/ManuscriptCorrectionDialog';
 import { researchTitlePageHtml } from '@/lib/researchTitlePage';
 import { sanitizeFileName, triggerBrowserDownload } from '@/lib/download';
@@ -2811,6 +2813,21 @@ const ProjectEdit = () => {
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
             </React.Suspense>}
+            {!privateDraftFlow&&projectData&&<ManuscriptPages key={projectId} chapters={formData.chapters} proposal={projectData.type==='proposal'}
+              correctCount={()=>{
+                const html=instrumentCountPreview(formData.chapters);
+                if(!html)return;
+                setFormData(prev=>prev.chapters!==formData.chapters?prev:
+                  mergeActiveWriting(prev,projectData.type==='report'?'report':'proposal','chapter3','researchInstruments',html,false,{section:selectedSection,component:selectedComponent}));
+                setReviewed(false);
+                toast.success('Instrument description updated. Save the project before leaving.');
+              }}
+              disabled={planBusy||isEditing} insert={({section,id,html})=>{
+                setFormData(prev=>getComponentContent(prev.chapters,section,id)?.trim()?prev:
+                  mergeActiveWriting(prev,projectData.type==='report'?'report':'proposal',section,id,html,false,{section:selectedSection,component:selectedComponent}));
+                setReviewed(false);
+                toast.success('Draft inserted. Save the project before leaving.');
+              }}/>}
             {!privateDraftFlow && <AcademicProfile study={study} />}
           </div>
           <div ref={editorPanelRef} className="project-editor-scroll-target min-w-0">

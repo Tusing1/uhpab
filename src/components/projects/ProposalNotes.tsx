@@ -81,6 +81,8 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const items=[];
       for(const item of sections){
         const review=draftQuality(group.section,item.id,item.html,notes,refs);
+        if(result.problems.some(message=>message.startsWith(item.id+':')))
+          review.issues.push('Part of this draft was withheld or replaced. Check the evidence and completeness before inserting.');
         if(literature&&item.id==='introduction'){
           try{if(await requireOpeningFit(item.html)==='unknown')review.issues.push(checkManually)}
           catch(e){problems.push(e instanceof Error?e.message:'Check the length of 2.0.');continue}

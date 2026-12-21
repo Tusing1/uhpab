@@ -33,17 +33,54 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
   const {group,papers}=batch;
   const response=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
   const parsed=response?.fields??response;
+  if(parsed?.title===title&&!('title' in group.fields))delete parsed.title;
+  if(parsed?._note===null)delete parsed._note;
+  if(parsed?.['']==='')delete parsed[''];
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||Object.keys(parsed).some(k=>!Object.prototype.hasOwnProperty.call(group.fields,k)))
     throw Error('Unexpected response fields. No draft inserted.');
   const items:{id:string;html:string}[]=[],problems:string[]=[];
   for(const [id,instruction] of Object.entries(group.fields)){
     try{
-      const html=group.section==='chapter2'||group.section==='chapter1'&&id!=='introduction'?evidenceSection(id,parsed[id],papers,batch.part,problems):parsed[id];
+      let html=group.section==='chapter2'||group.section==='chapter1'&&id!=='introduction'?evidenceSection(id,parsed[id],papers,batch.part,problems):parsed[id];
+      if(group.section==='appendices'&&typeof html==='string')html=html.replace(/<(\/?)h4>/gi,'<$1h3>');
+      if(id==='statementOfProblem'&&!citedStudies(papers,html).length&&Array.isArray(parsed.background)){
+        // No new attribution: a replacement is a separate finding by the same
+        // authors, not the rejected paragraph with a citation attached.
+        const cited=new Set(parsed[id].map((r:any)=>r?.source).filter((n:unknown)=>Number.isInteger(n)&&Number(n)>0));
+        for(const row of parsed.background){
+          if(!cited.has(row?.source)||!row?.finding)continue;
+          try{
+            const contextual=evidenceSection(id,[{source:row.source,finding:row.finding}],papers,batch.part,[]);
+            if(!items.find(i=>i.id==='background')?.html.includes(contextual.slice(3,-4)))continue;
+            html=contextual+'<p>This finding provides context but does not establish the local magnitude of the problem.</p>'+html;
+            problems.push(id+': a background finding from the same paper is shown for context. Check relevance and add direct evidence of the problem.');
+            break;
+          }catch{continue}
+        }
+      }
       const [item]=readNotesDraft({section:group.section,fields:{[id]:instruction}},JSON.stringify({[id]:html}),refs,papers,title,protocol);
       if(group.section==='chapter2'||['background','statementOfProblem'].includes(id))checkedAttribution(item.html,papers);
       if(id==='body'&&!item.html.includes('<h3>2.1.'+(batch.part+1)+' '))throw Error('Check objective heading '+(batch.part+1)+'.');
       items.push(item);
-    }catch(e){problems.push(id+': '+(e instanceof Error?e.message:'Check this section.'))}
+    }catch(e){
+      problems.push(id+': '+(e instanceof Error?e.message:'Check this section.'));
+      if(id==='introduction'&&group.section==='chapter2'&&Array.isArray(parsed.body?.paragraphs)){
+        // Rebuild the opening only from another fully checked finding on this theme.
+        const topic=title.split(/\s+(?:among|at a selected)\s+/i)[0];
+        for(const row of parsed.body.paragraphs){
+          if(!row||typeof row.finding!=='string'||/\d/.test(row.finding))continue;
+          try{
+            const lead='The review examines '+topic[0].toLowerCase()+topic.slice(1).replace(/[.?!]+$/,'')+'.';
+            const intro=evidenceSection(id,{...row,lead,analysis:'The findings are organised by study objective, with attention to the populations studied and the measures used.'},papers,batch.part,[]);
+            const [item]=readNotesDraft({section:group.section,fields:{introduction:instruction}},JSON.stringify({introduction:intro}),refs,papers,title,protocol);
+            checkedAttribution(item.html,papers);
+            items.push(item);
+            problems.push('introduction: an alternative finding from this theme was used. Review the opening.');
+            break;
+          }catch{continue}
+        }
+      }
+    }
   }
   return {items,problems};
 }

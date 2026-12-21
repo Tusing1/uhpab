@@ -7,6 +7,7 @@ import { objectiveDisplays } from './objectiveDisplays';
 import { extractResearchCitations } from './researchCitations';
 import { plannedPhrases } from './resultPresentation';
 import { getComponentContent } from './studentContent';
+import {instrumentDiscrepancy} from './manuscriptReadiness';
 import type { StudentPlan, PlanStep } from './studentPlan';
 
 type Finding = { rule: string; message: string; pending: boolean; targets: PlanStep[] };
@@ -37,7 +38,7 @@ function checkBudget(table: string[][]) {
   const amount = (s = '') => /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s) ? Number(s.replace(/,/g,'')) : NaN;
   let sum = 0;
   for (const row of table.slice(header+1,end)) {
-    if (row.length !== 4) return;
+    if (row.length !== 4 && !(row.length===5 && /purpose|justification/i.test(table[header][4]))) return;
     const quantity = amount(row[1].replace(/\s+[a-z]+$/i,''));
     const cost = amount(row[3]);
     const expected = quantity * amount(row[2]);
@@ -187,6 +188,8 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     if (target && cap && target!==cap) add('recruitment','The plan mentions '+target+' invitations but this procedure allows '+cap+'. Reconcile the recruitment limits.',true,size,step);
   }
   if (tools?.text) {
+    const discrepancy=instrumentDiscrepancy(chapters);
+    if(discrepancy)add('instrument-count',discrepancy,true,method('researchInstruments'),tools);
     const codes = rows(raw(tools)).map(r=>r[0]?.toUpperCase()).filter(Boolean);
     for (const m of variables?.text.toUpperCase().matchAll(/\b([A-Z]{1,4})(\d{1,3})\s*(?:[-–]|TO)\s*\1(\d{1,3})\b/g) || []) {
       const start=Number(m[2]), end=Number(m[3]);

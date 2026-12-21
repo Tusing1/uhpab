@@ -474,6 +474,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
       if (hasCaptions) prelim.push(new TableOfContents('', { hyperlink: true, stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
       else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
+      else if(projectData.reviewCopy===true)prelim.push(paragraph('No captioned tables, figures or pictures were identified.',{italics:true}));
       else prelim.push(...listOfTablesPicturesFigures(projectData));
     }
     else if (key === 'abstract') {
@@ -488,6 +489,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     } else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
     else if (key === 'declaration') prelim.push(paragraph(`I, ${name}, declare that this research ${projectType} entitled "${title}" is my original work and has not been submitted elsewhere for an academic award.`), paragraph('Signature: __________________ Date: __________________'));
     else if (key === 'approval') prelim.push(paragraph(`Approval page template for this research ${projectType}. Approval must be completed and authenticated by the authorised supervisor and principal; it has not been verified by this tool.`), paragraph('Supervisor name: __________________ Signature: __________________ Date: __________'), paragraph('Principal name: __________________ Signature: __________________ Date: __________'));
+    else if(projectData.reviewCopy===true)prelim.push(paragraph('Not supplied for this review.',{italics:true}));
     else prelim.push(...contentOrPlaceholder('', section.description));
   }
   const main: Array<Paragraph | import('docx').Table> = [];
@@ -516,7 +518,16 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const cleaned = cleanManuscriptSection(saved, section.title, 'appendices', key);
     if (cleaned.problems.length) throw new Error(`${section.title}: ${cleaned.problems[0].message}`);
     saved = cleaned.html;
-    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools' }) : contentOrPlaceholder(saved, section.description)));
+    if(!saved.trim() && projectData.reviewCopy===true){
+      const attached=appendixImages.some(image=>image.reference.appendixKey===key);
+      if(!attached){
+        main.push(heading(section.title,HeadingLevel.HEADING_2),paragraph(key==='similarityReport'
+          ?'No provider report was supplied. Similarity has not been verified.'
+          :'Not supplied for this review.',{italics:true}));
+        continue;
+      }
+    }
+    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools' }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
       const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;
       main.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240,before:160,after:120},children:[new ImageRun({type:ref.mimeType==='image/png'?'png':'jpg',data:image.bytes,transformation:{width:ref.width*scale,height:ref.height*scale},altText:{name:ref.id,title:caption,description:caption}})]}),new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:480,after:160},children:[textRun(caption)]}));

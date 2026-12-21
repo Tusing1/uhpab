@@ -32,8 +32,8 @@ function proposedText(part:string,section:string){
     if(chunk.startsWith('<'))return chunk;
     return chunk.split(/(?<=[.!?])(?=\s)/).map(sentence=>{
       if(!plannedPhrases(sentence).length)return sentence;
-      if(section!=='chapter3'&&!/\b(?:this|the|an anonymous|our)\s+(?:proposed |anonymous )?(?:survey|study|research|project|investigation)\b|^\s*It will (?:distinguish|estimate|describe|examine|assess)\b/i.test(sentence))return sentence;
-      if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
+      if(section!=='chapter3'&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!/\b(?:this|the|an anonymous|our)\s+(?:proposed |planned |anonymous )?(?:survey|study|research|project|investigation|census)\b|^\s*(?:It|(?:The )?findings) will (?:distinguish|estimate|describe|examine|assess|not represent|be reported)\b/i.test(sentence))return sentence;
+      if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to(?! institutional (?:review )?requirements)|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
       return sentence
         .replace(/\b(The|This) (survey|study) will (cover|describe|run|ask|examine|estimate)\b/g,'$1 $2 was designed to $3')
         .replace(/\bThe study was designed to run from/g,'The proposed study period was from')
