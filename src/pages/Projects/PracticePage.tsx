@@ -1,0 +1,149 @@
+import {useEffect,useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {ArrowLeft,Download,GraduationCap,Play,Square} from 'lucide-react';
+import DashboardLayout from '@/components/layout/DashboardLayout';
+import {WorkspacePage,WorkspacePageHeader} from '@/components/workspace/WorkspacePage';
+import {Button} from '@/components/ui/button';
+import {getKeyOwner,getKeyRevision} from '@/lib/aiKeys';
+import {studentWriting,writingNotice} from '@/lib/studentWriting';
+import {readingList} from '@/lib/readingList';
+import {practicePlans} from '@/lib/practicePlans';
+import {practise,type PracticeCopy} from '@/lib/practiceManuscript';
+import {configureBundledFonts,selectedManuscriptFonts} from '@/lib/manuscriptPdfFonts';
+import type {ChapterSource} from '@/lib/chapterWorkspace';
+
+type Run={papers?:ChapterSource[];answers:Map<string,string>;copies:PracticeCopy[];attempts:number;providers:string[]};
+const blank=():Run=>({answers:new Map(),copies:[],attempts:0,providers:[]});
+const errorText=(e:unknown)=>e instanceof SyntaxError?'Incomplete draft. No automatic retry.':e instanceof Error?e.message:'Unable to finish.';
+
+export default function PracticePage(){
+  const [index,select]=useState(0);
+  const [runs]=useState(()=>practicePlans.map(blank));
+  const run=runs[index],plan=practicePlans[index];
+  const [cap,setCap]=useState(8);
+  const [busy,setBusy]=useState(false),[saving,setSaving]=useState(false);
+  const [status,setStatus]=useState(''),[error,setError]=useState(''),[usage,setUsage]=useState('');
+  const [consent,agree]=useState(false);
+  const task=useRef<AbortController>();
+  const last=useRef(0);
+  const done=run.copies.some(c=>c.kind==='report');
+  useEffect(()=>{
+    let active=true;
+    studentWriting().then(u=>{if(active)setUsage(writingNotice(u))}).catch(e=>{if(active)setError(errorText(e))});
+    return ()=>{active=false;task.current?.abort()};
+  },[]);
+  useEffect(()=>{
+    if(!busy&&!runs.some(r=>r.attempts))return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[busy,runs]);
+  const start=async()=>{
+    if(busy||saving||done||!consent||task.current)return;
+    const controller=new AbortController(),{signal}=controller;
+    task.current=controller;
+    const owner=getKeyOwner(),revision=getKeyRevision();
+    const check=()=>{
+      signal.throwIfAborted();
+      if(!owner||getKeyOwner()!==owner||revision!==getKeyRevision())throw Error('Sign in again to practise.');
+    };
+    setBusy(true);setError('');setStatus('Checking allowance and publications...');
+    try{
+      const allowance=await studentWriting();
+      check();
+      if(allowance.remaining<6-run.answers.size)throw Error(writingNotice(allowance)+' Not enough for a full draft.');
+      run.papers??=await readingList(plan.title,plan.ids,signal);
+      check();
+      await practise(plan,run.papers,cap,async(prompt,stage)=>{
+        check();
+        const retained=run.answers.get(prompt);
+        if(retained)return retained;
+        if(run.attempts>=cap)throw Error('Request limit reached. Review the available work before continuing.');
+        setStatus(stage+' ...');
+        const wait=last.current+11200-Date.now();
+        if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+        check();
+        last.current=Date.now();
+        run.attempts++;
+        setStatus(stage+' · request '+run.attempts+' of '+cap);
+        const result=await studentWriting(prompt);
+        run.answers.set(prompt,result.text!);
+        run.providers.push(result.provider||'Managed service');
+        setUsage(writingNotice(result));
+        check();
+        return result.text!;
+      },copy=>{
+        check();
+        run.copies=[...run.copies.filter(c=>c.kind!==copy.kind),copy];
+        setStatus(copy.kind==='proposal'?'Checking simulated responses...':'Review copies ready');
+      });
+    }catch(e){
+      setStatus(signal.aborted?'Stopped. No further requests will be made.':'');
+      if(!signal.aborted)setError(errorText(e));
+    }finally{task.current=undefined;setBusy(false);agree(false)}
+  };
+  const download=async(copy:PracticeCopy,format:'pdf'|'docx')=>{
+    if(saving||busy)return;
+    setSaving(true);setError('');setStatus('Preparing '+copy.kind+'...');
+    try{
+      const {generateReport}=await import('@/lib/api');
+      if(format==='pdf'&&!selectedManuscriptFonts())await configureBundledFonts();
+      const {url,warnings}=await generateReport('practice',getKeyOwner()!,copy.kind,format,copy.project,setStatus);
+      const a=document.createElement('a');
+      a.href=url;a.download='Practice - '+plan.name+' - '+copy.kind+'.'+format;
+      a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setStatus('Download requested. '+(warnings||[]).join(' '));
+    }catch(e){setError(errorText(e));setStatus('')}
+    finally{setSaving(false)}
+  };
+  return <DashboardLayout><WorkspacePage className="space-y-5">
+    <WorkspacePageHeader eyebrow="My research work" title="Guided practice" icon={<GraduationCap size={18}/>}
+      description="Training copies only. No real participants, fieldwork or approvals. Nothing is added to your saved projects."
+      actions={<Button variant="outline" asChild><Link to="/projects"><ArrowLeft size={16}/>My research work</Link></Button>}/>
+    <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Study topic">
+      {practicePlans.map((topic,i)=><Button key={topic.name} variant={index===i?'default':'outline'} aria-pressed={index===i}
+        disabled={busy||saving} onClick={()=>{select(i);setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
+    </div>
+    <section className="grid gap-5 border-y py-5 lg:grid-cols-[3fr_2fr]">
+      <div className="min-w-0 space-y-3">
+        <h2 className="text-lg font-semibold">{plan.title}</h2>
+        <p className="text-sm text-muted-foreground">{plan.course} · March 2027 · Descriptive cross-sectional survey</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm">{plan.objectives.map(o=><li key={o}>{o}</li>)}</ol>
+        <details className="text-sm"><summary className="cursor-pointer font-medium">Questionnaire and simulated results</summary>
+          <p className="my-2">30 simulated records. Age groups: {plan.bands[0]} years (17), {plan.bands[1]} years (13).</p>
+          <p>A1. {plan.q1} Yes: {plan.yes[0]}/29. One blank.</p><p>B1. {plan.q2} Yes: {plan.yes[1]}/30.</p>
+        </details>
+        {run.papers&&<details className="text-sm"><summary className="cursor-pointer font-medium">{run.papers.length} eligible publications</summary>
+          <ol className="list-decimal space-y-2 pl-5 pt-2">{run.papers.map(s=><li key={s.id}><a className="text-primary underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ol>
+        </details>}
+      </div>
+      <div className="min-w-0 space-y-3 text-sm lg:border-l lg:pl-5">
+        <p className="font-medium">{usage}</p>
+        {!done&&<><label className="flex flex-wrap items-center gap-2">Request limit per topic
+          <select className="rounded border bg-background p-2" value={cap} disabled={busy||saving} onChange={e=>{setCap(Number(e.target.value));agree(false)}}>
+            <option value={8}>8 requests</option><option value={12}>12 requests</option>
+          </select></label>
+          <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={consent} disabled={busy||saving} onChange={e=>agree(e.target.checked)}/>
+            <span>Use my writing allowance for this practice topic, including corrections. Europe PMC receives publication IDs. DeepSeek or Gemini receives the study plan, published notes and simulated summaries.</span>
+          </label>
+          {busy?<Button variant="outline" onClick={()=>task.current?.abort()}><Square size={15}/>Stop after this request</Button>:
+            <Button disabled={!consent||saving||run.attempts>=cap} onClick={start}><Play size={16}/>{run.attempts?'Resume practice':'Start practice'}</Button>}
+        </>}
+        {!!run.attempts&&<p>{run.attempts} requests · {[...new Set(run.providers)].join(', ')}</p>}
+        <p className="text-muted-foreground">Practice drafts are temporary. Download before leaving or refreshing. Word uses Times New Roman. PDF uses the selected font or Tinos.</p>
+        <p role="status" className="font-medium">{status}</p>
+        {error&&<p role="alert" className="text-destructive">{error}</p>}
+      </div>
+    </section>
+    {run.copies.map(copy=><section key={copy.kind} className="space-y-3 border-b pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold capitalize">{copy.kind} <span className="text-sm font-normal normal-case text-muted-foreground"> · {copy.matched} matched references</span></h2>
+        <div className="flex flex-wrap gap-2">{(['docx','pdf'] as const).map(format=><Button key={format} variant="outline" disabled={saving||busy}
+          aria-label={'Download '+copy.kind+' '+format} onClick={()=>download(copy,format)}><Download size={15}/>{format==='docx'?'Word':'PDF'}</Button>)}</div>
+      </div>
+      {!!copy.issues.length&&<details className="text-sm"><summary className="cursor-pointer font-medium">{copy.issues.length} points to review</summary>
+        <ul className="list-disc space-y-2 pl-5 pt-2">{copy.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>
+      </details>}
+    </section>)}
+  </WorkspacePage></DashboardLayout>;
+}

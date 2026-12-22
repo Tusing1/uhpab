@@ -93,19 +93,30 @@ export function comparisonFit(objective:string,result:string,sentence:string){
   const transport=/\b(?:transport|travel|fare)\w*\b/i.test(item)&&/\b(?:costs?|fares?|afford\w*)\b/i.test(item);
   const uptake=/\b(?:past screening|screened|uptake|utili[sz]ation|undergone|underwent|ever having)\b/i;
   const awareness=/\b(?:knowledge|aware\w*|knew|heard|symptoms?)\b/i;
+  const symptom=/\bsymptoms?\b/i.test(result)&&/screening/i.test(item);
+  const contact=/\bpatient contact\b/i.test(result);
+  const timing=/antenatal|\bANC\b/i.test(item)&&/\b(?:first|timing|early)\b/i.test(result);
   const topic=transport?/\b(?:transport\w*|travel|fares?)\b/i:
+    symptom?/\b(?:asymptomatic|symptom.free|without symptoms|before symptoms|no symptoms|absence of symptoms|despite (?:having )?no symptoms)\b/i:
+    contact?/\b(?:before|prior to) (?:each |every |any )?(?:touching (?:a |the )?patient|patient contact|contact with (?:a |the )?patient)\b/i:
     /\bwater\b/i.test(result)?/\bwater\b/i:
     /screening/i.test(item)?(uptake.test(result)?uptake:awareness.test(item)?awareness:null):
-    /antenatal|\bANC\b/i.test(item)&&/\b(?:first|timing|early)\b/i.test(result)?/\b(?:first|early|delayed|timely|initiation)\b/i:null;
+    timing?/\b(?:booking|initiation|first trimester|first (?:anc|antenatal|visit|contact)|early (?:anc|antenatal|attendance)|late (?:anc|antenatal|attendance))\b/i:null;
   const economic=transport&&/\b(?:wealth\w*|household income|socioeconomic|poverty)\b/i.test(sentence);
   const related=transport?economic||/\b(?:costs?|afford\w*)\b/i.test(sentence):overlaps(sentence,item);
-  const direct=topic?.test(sentence)&&(!transport||/\b(?:costs?|fares?|afford\w*)\b/i.test(sentence))&&
+  const direct=topic?.test(sentence)&&(!transport||/\b(?:fares?|(?:transport\w*|travel) (?:costs?|expenses?|fees?|charges?)|costs? of (?:transport\w*|travel)|afford\w* (?:the )?(?:transport\w*|travel))\b/i.test(sentence))&&
+    (!symptom||/screen\w*|pap smear/i.test(sentence))&&
+    (!timing||/antenatal|prenatal|\banc\b/i.test(sentence))&&
     !(/awareness of past screening/i.test(sentence)&&uptake.test(result));
   const staff=/\b(?:nurses?|midwives|health\s*care workers?|health workers?)\b/i;
   const indirect=staff.test(item)&&!staff.test(sentence);
   const score=(direct?8:related?2:0)+(staff.test(item)&&staff.test(sentence)?3:0)+
     (/\bUganda\w*\b/i.test(sentence)&&/\bUganda\b/i.test(item)?1:0);
   const note=economic&&!direct?'Economic context only. Household wealth is not a measure of transport costs.':
+    symptom&&!direct?'Context only. General awareness is not knowledge of screening before symptoms appear.':
+    contact&&!direct?'Context only. Overall compliance does not establish practice before patient contact.':
+    timing&&!direct?'Context only. Contact totals do not establish when antenatal care started.':
+    timing&&/12 weeks|12 completed weeks/i.test(result)&&!/(?:12|twelve) (?:completed )?weeks/i.test(sentence)?'Check the timing threshold. Early attendance may use a different cut-off.':
     topic&&!direct?'Check the outcome. This statement may measure something different from the selected question.':
     indirect?'Check the population. Do not treat a different group as evidence of local staff practice.':'';
   return {score,note};
@@ -164,7 +175,8 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
       ...(typeof source!=='string'&&source.response?{focusResponse:source.response}:{}),
       ...(typeof source!=='string'&&source.second?{secondStudy:{
         comparison:withoutByline(source.second.sentence),population:source.second.population,
-        sourceMeasure:source.second.measure,rationale:source.second.rationale
+        sourceMeasure:source.second.measure,rationale:source.second.rationale,
+        comparisonLimit:comparisonFit(objective,lead.measure,source.second.sentence).note||undefined
       }}:{}),
       ...(typeof source==='string'?{}:{population:source.population,sourceMeasure:source.measure,rationale:source.rationale}),
       results:items.map(({code,measure,valid,rows,summary})=>({code,measure,valid,rows,summary}))};

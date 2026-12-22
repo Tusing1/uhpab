@@ -3,6 +3,8 @@ import { savedProgress as getAverageProgress, savedSectionCounts } from '@/lib/s
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import {GraduationCap} from 'lucide-react';
+import {managedWriting} from '@/lib/studentWriting';
 import './project-library.css';
 import { savedWritingSection } from '@/lib/projectSectionNavigation';
 import { WorkspacePage, WorkspacePageHeader } from '@/components/workspace/WorkspacePage';
@@ -117,6 +119,7 @@ const ProjectsPage = () => {
           description={librarySummary}
           actions={<>
             <Button asChild><Link to="/projects/new"><Plus size={16} />New project</Link></Button>
+            {managedWriting&&<Button asChild variant="outline"><Link to="/projects/practice"><GraduationCap size={16}/>Guided practice</Link></Button>}
             <Button asChild variant="outline"><Link to="/document-analysis"><FileSearch size={16} />Check document</Link></Button>
           </>}
         />

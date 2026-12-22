@@ -7,15 +7,27 @@ function percentages(text:string) {
   return Array.from(text.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:%|per\s+cent\b|percent\b)/gi), m=>Number(m[1]));
 }
 
-function instrumentChecks(html:string, notes:string) {
+export function instrumentChecks(html:string, notes:string) {
   const issues:string[]=[];
-  const respondent=html.split(/<h3[^>]*>[^<]*(?:analyst|scoring key|answer key)/i)[0];
+  const respondent=html.split(/<h[2-6]\b[^>]*>(?:(?!<\/h[2-6]>)[\s\S])*?(?:analyst|scoring key|answer key|coding guide)/i)[0];
   const rows=Array.from(respondent.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), m=>
     Array.from(m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), c=>manuscriptPlainText(c[1]).trim()));
   const items=rows.filter(row=>row.length && /^[A-Z]{1,4}\d+[.)]?$/i.test(row[0]));
   const codes=items.map(row=>row[0].replace(/[.)]$/,'').toUpperCase());
   const duplicates=codes.filter((code,i)=>codes.indexOf(code)!==i);
   if(duplicates.length) issues.push('Repeated questionnaire codes: '+[...new Set(duplicates)].join(', ')+'. Give each item a unique code.');
+  const seen=new Map<string,string>();
+  for(const [label,prompt='',answers=''] of items){
+    const key=prompt.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    // Do not collapse different time windows, negations or ages at a past event.
+    const age=/^(?:(?:what is |please state )?your (?:current )?age(?: group| band| in years)?|age(?: group| band| in years)?|how old are you(?: now)?|which age (?:group|band) (?:do you belong to|are you in))$/.test(key);
+    const field=age?'current age':key;
+    if(!field||(!age&&field.length<10))continue;
+    const first=seen.get(field);
+    if(first&&first!==label)issues.push('Check '+first+' and '+label+': '+(age?'current age is requested twice.':'the same question appears twice.')+' Keep a repeat only if the study design requires it.');
+    else seen.set(field,label);
+    if(!answers&&items.some(row=>row.length>=3))issues.push('Check the response choices for '+label+'.');
+  }
   const missing=[...new Set(notes.match(/\b[A-Z]\d{1,2}\b/g))].filter(code=>!codes.includes(code));
   if(missing.length) issues.push('Check item codes against the notes. Not found in the first column: '+missing.join(', ')+'.');
   if(!rows.length && /\bquestionnaire\b/i.test(notes)) issues.push('Check the response layout. No questionnaire table was found.');

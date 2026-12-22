@@ -39,7 +39,7 @@ export const proposalGroups = [
     limitations:'Describe likely biases, mitigation and residual limits.',
     dissemination:'Specify audience, format and timing.'}},
   {label:'Field documents',section:'appendices',fields:{
-    tools:'Write the complete unfilled instrument. Use distinct h3 headings for each respondent page and analyst-only key. Include instructions. Use separate HTML tables with one item per row, short item codes, questions and answer choices. Avoid leading questions and asking about two different barriers in a single row. Preserve supplied codes, answer categories and recall period. Do not print answers on respondent pages. Include scoring instructions separately.',
+    tools:'Write the complete unfilled instrument. Give brief instructions on privacy, optional answers and how to mark a choice. Place eligibility criteria in a staff instruction, not extra demographic questions. Ask current age once only. Do not repeat the same question under a different code. Separate sections with short h3 labels. Use HTML tables with one item per row, short item codes, neutral questions and clearly separated answer choices. Preserve supplied codes, answer categories, skip conditions and recall period. One construct per item. End with a separate h3 labelled Analyst key, never mix scores into respondent pages.',
     informationSheets:'Participant information in plain language. Purpose, selection, duration, privacy, risks, voluntary choice, withdrawal limits and contact arrangements. Do not invent contacts.',
     ethicalRequirements:'Separate unsigned consent form and permission checklist. Leave signature lines empty; never write an approval letter.'}}
 ] as const;

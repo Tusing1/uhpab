@@ -84,7 +84,9 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
   inspect(nodes);
   const blocks = (nodes: DOMNode[], forceBold = false, tableCell = false): Array<Paragraph | Table> => {
     const makeParagraph = (children: DOMNode[], element?: Element, prefix = '', forceBold = false) => {
+      // Short respondent sections flow together. Keep keys off the participant sheet.
       const startSheet = !!options.instrument && !tableCell && element?.name==='h3' &&
+        /\b(?:analyst|scoring|answer key|coding (?:guide|key)|researcher only|page \d+)\b/i.test(inlineText(children)) &&
         nodes.slice(0,nodes.indexOf(element)).some(n=>n instanceof Element && n.name==='table');
       return paragraph(children, element, prefix, forceBold, options.references, options.bibliography, tableCell, false, startSheet);
     };

@@ -32,11 +32,36 @@ await build({
     "export {checkedDraftTables} from '@/lib/proposalNotes';",
     "export {plannedMethods} from '@/lib/reportTransition';",
     "export {recommendationGaps} from '@/lib/chapterFiveReview';",
+    "export * from '@/lib/practicePlans';",
+    "export * from '@/lib/practiceManuscript';",
+    "export {synthesisIssues} from '@/lib/evidenceParagraphs';",
+    "export {instrumentChecks} from '@/lib/draftQuality';",
+    "export {currentAnalysis} from '@/lib/responseAnalysis';",
   ].join('\n')},
   bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
 });
 const app=await import(pathToFileURL(outfile));
+for(const topic of app.practicePlans){
+  const c=app.practiceBase(topic);
+  assert.deepEqual(app.instrumentChecks(c.appendices.tools,topic.notes),[]);
+  assert.equal(app.instrumentItems(c).length,3);
+  const {report}=app.practiceFindings(c,topic);
+  assert.deepEqual(app.currentAnalysis(report).map(f=>[f.valid,f.missing,f.rows[0].frequency]),[[29,1,topic.yes[0]],[30,0,topic.yes[1]]]);
+  assert.equal(c.chapter4,undefined);
+  const preview=app.practiceCopy(topic,c,'proposal',[]);
+  assert.match(preview.project.chapters.appendices.budget,/73,100/);
+  assert.match(preview.project.chapters.preliminaryPages.declaration,/Not for submission/);
+  assert.equal(c.appendices.budget,undefined);
+  await assert.rejects(app.practise(topic,[],8,()=>assert.fail(),()=>assert.fail()),/Fewer than 20/);
+}
+const instrumentRows=questions=>'<table>'+questions.map((q,i)=>'<tr><td>A'+i+'</td><td>'+q+'</td><td>Tick one</td></tr>').join('')+'</table>';
+assert.match(app.instrumentChecks(instrumentRows(['How old are you?','Age band']),'').join(),/age is requested twice/);
+assert.deepEqual(app.instrumentChecks(instrumentRows(['How old are you?','Age at first visit?']),' '),[]);
+assert.deepEqual(app.instrumentChecks(instrumentRows(['Have you ever attended?'])+'<h3><strong>Analyst key</strong></h3>'+instrumentRows(['Have you ever attended?']),' '),[]);
+assert.ok(app.synthesisIssues('The topic is important.').length===3);
+assert.deepEqual(app.synthesisIssues('Both studies report difficulties, but the surveys differ in timing. Whether these constraints apply here remains unclear.'),[]);
+console.log('PASS 40.5: questionnaire boundaries, synthesis and simulated denominators');
 const {findingIssue}=app;
 const questionnaire='<table><tr><th>Item</th><th>Question</th><th>Answer choices</th></tr><tr><td>E2</td><td>March 2027</td></tr></table>';
 assert.match(app.checkedDraftTables(questionnaire,'during March 2027',true),/March 2027<\/td><td>No response required/);

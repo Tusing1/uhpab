@@ -8,6 +8,7 @@ import { extractResearchCitations } from './researchCitations';
 import { plannedPhrases } from './resultPresentation';
 import { getComponentContent } from './studentContent';
 import {instrumentDiscrepancy} from './manuscriptReadiness';
+import {instrumentChecks} from './draftQuality';
 import {manuscriptProseMetrics} from './manuscriptContent';
 import {precisionNotice} from './manuscriptPrecision';
 import type { StudentPlan, PlanStep } from './studentPlan';
@@ -196,6 +197,7 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     if (target && cap && target!==cap) add('recruitment','The plan mentions '+target+' invitations but this procedure allows '+cap+'. Reconcile the recruitment limits.',true,size,step);
   }
   if (tools?.text) {
+    const warnings=instrumentChecks(raw(tools),'');
     const discrepancy=instrumentDiscrepancy(chapters);
     if(discrepancy)add('instrument-count',discrepancy,true,method('researchInstruments'),tools);
     const codes = rows(raw(tools)).map(r=>r[0]?.toUpperCase()).filter(Boolean);
@@ -209,6 +211,10 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       const key=Array.from(tools.text.toUpperCase().matchAll(/\b([A-Z]{1,4}\d{1,3})\s*:\s*[A-Z]\b/g),x=>x[1]);
       if (key.some(c=>expected.includes(c)) && expected.some(c=>key.filter(k=>k===c).length!==1))
         add('key','Check the scoring key for '+m[0]+': each coded question needs one answer.',true,tools);
+    }
+    for(const warning of warnings){
+      if(warning.startsWith('Repeated questionnaire codes:')&&findings.some(f=>f.rule==='instrument'&&f.message.includes('Repeated:')))continue;
+      add('questionnaire-quality',warning,true,tools);
     }
   }
   if (budget?.text) {

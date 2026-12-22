@@ -11,6 +11,7 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
     part===0?'introduction: ONE paragraph object, 45-65 words. Begin with the outcome using the exact topic terms (before the word among), then give one paraphrased finding from source 1 and end with the order of review. No gaps here.':'Do NOT include an introduction.',
     'body: {"heading":"short theme name without numbering","paragraphs":[paragraph objects],"synthesis":"final comparative synthesis and local gap"}',
     'Develop only objective '+(part+1)+'. Write one independent paragraph per relevant paper. Review every paper, ordered thematically. Aim for at least '+Math.ceil(20/goals.length)+' distinct sources if relevant. Use empty lead for body paragraphs, one concise finding and one specific critical interpretation. Combined finding and analysis: '+(perStudy-4)+' to '+(perStudy+3)+' words per paper, not per field. Compare settings, measures and limitations in an 80-95 word synthesis ending with the local gap. No new study results in the synthesis.',
+    'In the synthesis connect at least two of the findings just reviewed: identify a shared pattern or difference, explain how setting, sampling, timing or measurement limits comparison, then identify exactly what remains unknown for this group at this site. Do not list papers again, claim causation, introduce figures or transfer another population rate to this site. Distinguish related context from direct evidence.',
     sectionInstruction('chapter2','body')+' The minima apply to the whole combined chapter.'
   ]:[
     'introduction: a plain string listing Chapter One sections.',
@@ -68,6 +69,13 @@ export function linked(row:any,papers:ChapterSource[],allowPlan=false){
 }
 
 const mentionsEvidence=/\b(?:published|evidence (?:indicates|shows)|studies|researchers|prevalence was|reported that|found that)\b|\d\s*%/i;
+export function synthesisIssues(text:string){
+  const missing=[];
+  if(!/\b(?:whereas|while|both|across|differ\w*|contrast\w*|simila\w*|compar\w*|together|unlike|converge\w*|consistent|shared|agree\w*)\b/i.test(text))missing.push('compare findings from at least two studies');
+  if(!/\b(?:observ\w*|questionnaires?|measur\w*|sampl\w*|designs?|settings?|denominator\w*|self.report\w*|recall|population\w*|methods?|timing|interviews?|facility|facilities|surveys?)\b/i.test(text))missing.push('explain a difference in method or setting');
+  if(!/\b(?:unclear|unknown|whether|gap|unanswered|not yet|not (?:known|establish|show|address|capture|determine|explain|describe)|none|lack\w*|remains?|little is known|cannot|no (?:study|evidence|local))\b/i.test(text))missing.push('state the unresolved local question');
+  return missing;
+}
 export function evidenceSection(id:string,value:any,papers:ChapterSource[],part:number,issues:string[]){
   if(id==='introduction')return linked({...value,source:value?.source??1},papers);
   if(id==='scope')return ['Content','Geographical','Time'].map(label=>'<p>'+label+' scope: '+prose(value[label.toLowerCase()])+'</p>').join('');
@@ -100,7 +108,12 @@ export function evidenceSection(id:string,value:any,papers:ChapterSource[],part:
     });
     if(!paragraphs.length)throw Error('No linked evidence paragraphs passed review.');
     if(id!=='body')return paragraphs.join('');
-    return '<h3>2.1.'+(part+1)+' '+prose(value.heading)+'</h3>'+paragraphs.join('')+'<p>'+prose(value.synthesis)+'</p>';
+    const synthesis=prose(value.synthesis);
+    if(/\d\s*(?:%|per cent|percent)|\b(?:proves?|guarantees?|caused by|prevalence was)\b/i.test(synthesis.replace(/\b(?:cannot|did not|does not|do not|unable to) prove\b/gi,''))){
+      issues.push('Theme '+(part+1)+' synthesis withheld: check new results or causal claims against the cited findings.');
+      return '<h3>2.1.'+(part+1)+' '+prose(value.heading)+'</h3>'+paragraphs.join('');
+    }
+    return '<h3>2.1.'+(part+1)+' '+prose(value.heading)+'</h3>'+paragraphs.join('')+(synthesis?'<p>'+synthesis+'</p>':'');
   }
   return '<p>'+prose(value)+'</p>';
 }

@@ -511,6 +511,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     for (const reminder of reminders) main.push(paragraph(reminder,{italics:true,hanging:true}));
   } else main.push(...referenceContentOrPlaceholder(savedReferences,citations));
   main.push(newPageHeading('APPENDICES'));
+  const pendingAppendices:Paragraph[]=[];
   for (const [key, section] of Object.entries(getAppendixSections(projectType))) {
     let saved = getTemplateContent(projectData, ['appendices', key]);
     if(key === 'tools' && !saved) saved = projectData?.chapters?._studyContext?._toolsAppendix || '';
@@ -521,9 +522,9 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     if(!saved.trim() && projectData.reviewCopy===true){
       const attached=appendixImages.some(image=>image.reference.appendixKey===key);
       if(!attached){
-        main.push(heading(section.title,HeadingLevel.HEADING_2),paragraph(key==='similarityReport'
+        pendingAppendices.push(paragraph(section.title+': '+(key==='similarityReport'
           ?'No provider report was supplied. Similarity has not been verified.'
-          :'Not supplied for this review.',{italics:true}));
+          :'Not supplied for this review.'),{italics:true}));
         continue;
       }
     }
@@ -535,6 +536,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
   }
   const footer = () => new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: 'Times New Roman', size: 24 })] })] });
   const page = { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } };
+  if(pendingAppendices.length)main.push(heading('Pending review documents',HeadingLevel.HEADING_2),...pendingAppendices);
   const doc = new Document({
     compatibility: { doNotExpandShiftReturn: true },
     features: { updateFields: true },

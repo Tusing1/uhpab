@@ -2,7 +2,7 @@ import type {ChapterSource} from './chapterWorkspace';
 import {checkedAttribution,citedStudies,timingTopic,timingRate} from './apaEvidence';
 import {notesPrompt,proposalGroups,readNotesDraft,type NotesGroup} from './proposalNotes';
 import {readResearchList} from './researchFormulation';
-import {evidenceRequest,evidenceSection} from './evidenceParagraphs';
+import {evidenceRequest,evidenceSection,synthesisIssues} from './evidenceParagraphs';
 import {contextualStudy} from './evidenceRepair';
 
 export type ProposalBatch={title:string;group:NotesGroup;prompt:string;papers:ChapterSource[];part:number;total:number;
@@ -16,10 +16,15 @@ export function proposalBatches(index:number,title:string,notes:string,objective
   // Share each paper with only one theme. Prefer the objective with the closest vocabulary.
   const buckets=goals.map(()=>[] as ChapterSource[]);
   const words=goals.map(goal=>new Set(goal.toLowerCase().match(/[a-z]{4,}/g)));
-  for(const study of papers){
+  // Allocate specific matches first, so broad context papers cannot fill an
+  // objective's slots before its strongest evidence has been considered.
+  const matches=papers.map(study=>{
     const tokens=new Set((study.title+' '+study.notes).toLowerCase().match(/[a-z]{4,}/g));
-    const scores=words.map((set,i)=>[...set].filter(w=>tokens.has(w)&&words.some(other=>!other.has(w))).length-buckets[i].length/2);
-    const order=goals.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]);
+    const scores=words.map(set=>[...set].filter(w=>tokens.has(w)&&words.some(other=>!other.has(w))).length);
+    return {study,scores,margin:Math.max(...scores)-Math.min(...scores)};
+  }).sort((a,b)=>b.margin-a.margin);
+  for(const {study,scores} of matches){
+    const order=goals.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]||buckets[a].length-buckets[b].length);
     const target=order.find(i=>buckets[i].length<Math.ceil(papers.length/goals.length))!;
     buckets[target].push(study);
   }
@@ -71,6 +76,11 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
       const [item]=readNotesDraft({section:group.section,fields:{[id]:instruction}},JSON.stringify({[id]:html}),refs,papers,title,protocol);
       if(group.section==='chapter2'||['background','statementOfProblem'].includes(id))checkedAttribution(item.html,papers);
       if(id==='body'&&!item.html.includes('<h3>2.1.'+(batch.part+1)+' '))throw Error('Check objective heading '+(batch.part+1)+'.');
+      if(id==='body'){
+        const gaps=synthesisIssues(parsed.body.synthesis);
+        if(citedStudies(papers,item.html).length<2)gaps.unshift('check that at least two findings are still available');
+        if(gaps.length)problems.push('Theme '+(batch.part+1)+' synthesis: '+gaps.join('; ')+'.');
+      }
       items.push(item);
     }catch(e){
       problems.push(id+': '+(e instanceof Error?e.message:'Check this section.'));

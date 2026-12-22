@@ -26,6 +26,12 @@ assert.ok(expense('Attendance at antenatal care.').score<expense('Transport fare
 const history=(s)=>comparisonFit('Uptake of screening','Have you ever undergone screening?',s);
 assert.ok(history('Women had undergone screening.').score>history('Women knew about screening.').score);
 assert.ok(history('Women reported awareness of past screening.').note);
+const symptoms=s=>comparisonFit('Knowledge of screening','Can women undergo cervical cancer screening without symptoms?',s);
+assert.ok(symptoms('Women knew about screening without symptoms.').score>symptoms('Women knew about cervical screening.').score);
+assert.match(symptoms('Women knew about cervical screening.').note,/General awareness/);
+assert.ok(expense('The cost of transport was high.').score>expense('Transport was slow and treatment costs were high.').score);
+assert.ok(comparisonFit('Antenatal care','First visit by 12 completed weeks?','Early antenatal attendance was uncommon.').note);
+assert.match(comparisonFit('Nurses','Hand hygiene before patient contact','Nurses reported compliance.').note,/Overall compliance/);
 const shortage=(s)=>comparisonFit('Hand hygiene among nurses','Did a lack of water affect practice?',s);
 assert.ok(shortage('Health care workers reported water shortages.').score>shortage('Water for household use.').score);
 const statements=[
