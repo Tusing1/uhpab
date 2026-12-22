@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowLeft,Download,GraduationCap,Play,Square} from 'lucide-react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -8,11 +8,11 @@ import {getKeyOwner,getKeyRevision} from '@/lib/aiKeys';
 import {studentWriting,writingNotice,WritingCooldown} from '@/lib/studentWriting';
 import {readingList} from '@/lib/readingList';
 import {practicePlans} from '@/lib/practicePlans';
-import {practise,type PracticeCopy} from '@/lib/practiceManuscript';
+import {practise,finishPracticeReport,practiceCopy,type PracticeCopy,type PracticeDraft,type ReportCheckpoint} from '@/lib/practiceManuscript';
 import {configureBundledFonts,selectedManuscriptFonts} from '@/lib/manuscriptPdfFonts';
 import type {ChapterSource} from '@/lib/chapterWorkspace';
 
-type Run={papers?:ChapterSource[];answers:Map<string,string>;copies:PracticeCopy[];attempts:number;providers:string[]};
+type Run={papers?:ChapterSource[];answers:Map<string,string>;copies:PracticeDraft[];attempts:number;providers:string[];checkpoint?:ReportCheckpoint};
 const blank=():Run=>({answers:new Map(),copies:[],attempts:0,providers:[]});
 const errorText=(e:unknown)=>e instanceof SyntaxError?'Incomplete draft. No automatic retry.':e instanceof Error?e.message:'Unable to finish.';
 
@@ -51,10 +51,10 @@ export default function PracticePage(){
     try{
       const allowance=await studentWriting();
       check();
-      if(allowance.remaining<6-run.answers.size)throw Error(writingNotice(allowance)+' Not enough for a full draft.');
+      if(allowance.remaining<(run.checkpoint?1:Math.max(1,6-run.answers.size)))throw Error(writingNotice(allowance)+' Not enough for a full draft.');
       run.papers??=await readingList(plan.title,plan.ids,signal);
       check();
-      await practise(plan,run.papers,cap,async(prompt,stage)=>{
+      const generate=async(prompt:string,stage:string)=>{
         check();
         const retained=run.answers.get(prompt);
         if(retained)return retained;
@@ -81,11 +81,14 @@ export default function PracticePage(){
         setUsage(writingNotice(result));
         check();
         return result.text!;
-      },copy=>{
+      };
+      const ready=(copy:PracticeDraft)=>{
         check();
         run.copies=[...run.copies.filter(c=>c.kind!==copy.kind),copy];
         setStatus(copy.kind==='proposal'?'Checking simulated responses...':'Review copies ready');
-      });
+      };
+      if(run.checkpoint)await finishPracticeReport(plan,run.papers,run.checkpoint,cap-run.attempts,generate,ready);
+      else await practise(plan,run.papers,cap,generate,ready,checkpoint=>{run.checkpoint=checkpoint});
     }catch(e){
       setStatus(signal.aborted?'Stopped. No further requests will be made.':'');
       if(!signal.aborted)setError(errorText(e));
@@ -111,7 +114,7 @@ export default function PracticePage(){
       actions={<Button variant="outline" asChild><Link to="/projects"><ArrowLeft size={16}/>My research work</Link></Button>}/>
     <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Study topic">
       {practicePlans.map((topic,i)=><Button key={topic.name} variant={index===i?'default':'outline'} aria-pressed={index===i}
-        disabled={busy||saving} onClick={()=>{select(i);setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
+        disabled={busy||saving} onClick={()=>{select(i);setCap(n=>Math.min(12,n));setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
     </div>
     <section className="grid gap-5 border-y py-5 lg:grid-cols-[3fr_2fr]">
       <div className="min-w-0 space-y-3">
@@ -132,12 +135,14 @@ export default function PracticePage(){
         {!done&&<><label className="flex flex-wrap items-center gap-2">Request limit per topic
           <select className="rounded border bg-background p-2" value={cap} disabled={busy||saving} onChange={e=>{setCap(Number(e.target.value));agree(false)}}>
             <option value={8}>8 requests</option><option value={12}>12 requests</option>
+            {run.checkpoint&&run.attempts>=12&&<option value={14}>14 requests (report recovery)</option>}
           </select></label>
+          {run.checkpoint&&!busy&&run.attempts>=cap&&<p role="status">{run.attempts<14?'Proposal ready. Choose a higher limit to retry only the report.':'Report limit reached. Download the proposal before leaving.'}</p>}
           <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={consent} disabled={busy||saving} onChange={e=>agree(e.target.checked)}/>
             <span>Use my writing allowance for this practice topic, including corrections. Europe PMC receives publication IDs. DeepSeek or Gemini receives the study plan, published notes and simulated summaries.</span>
           </label>
           {busy?<Button variant="outline" onClick={()=>task.current?.abort()}><Square size={15}/>Stop after this request</Button>:
-            <Button disabled={!consent||saving||run.attempts>=cap} onClick={start}><Play size={16}/>{run.attempts?'Resume practice':'Start practice'}</Button>}
+            <Button disabled={!consent||saving||run.attempts>=cap} onClick={start}><Play size={16}/>{run.checkpoint?'Retry report':run.attempts?'Resume practice':'Start practice'}</Button>}
         </>}
         {!!run.attempts&&<p>{run.attempts} {run.attempts===1?'request':'requests'}{run.providers.length?' · '+[...new Set(run.providers)].join(', '):''}</p>}
         <p className="text-muted-foreground">Practice drafts are temporary. Download before leaving or refreshing. Word uses Times New Roman. PDF uses the selected font or Tinos.</p>
@@ -145,10 +150,23 @@ export default function PracticePage(){
         {error&&<p role="alert" className="text-destructive">{error}</p>}
       </div>
     </section>
-    {run.copies.map(copy=><section key={copy.kind} className="space-y-3 border-b pb-4">
+    {run.copies.map(draft=><PracticePreview key={draft.kind} draft={draft} plan={plan} papers={run.papers}
+      disabled={saving||busy} download={download}/>)}
+  </WorkspacePage></DashboardLayout>;
+}
+
+function PracticePreview({draft,plan,papers,disabled,download}:{
+  draft:PracticeDraft;plan:typeof practicePlans[number];papers?:ChapterSource[];disabled:boolean;
+  download:(copy:PracticeCopy,format:'docx'|'pdf')=>Promise<void>;
+}){
+  const copy=useMemo(()=>practiceCopy(plan,draft.project.chapters,draft.kind,draft.issues,papers),[draft,plan,papers]);
+  return <section className="space-y-3 border-b pb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold capitalize">{copy.kind} <span className="text-sm font-normal normal-case text-muted-foreground"> · {copy.matched} matched references</span></h2>
-        <div className="flex flex-wrap gap-2">{(['docx','pdf'] as const).map(format=><Button key={format} variant="outline" disabled={saving||busy}
+        <div>
+          <h2 className="font-semibold capitalize">{copy.kind} <span className="text-sm font-normal normal-case text-muted-foreground"> · Training copy only</span></h2>
+          <p className="text-sm text-muted-foreground">{copy.literatureWorks} distinct works in the literature review · {copy.matched} matched references overall</p>
+        </div>
+        <div className="flex flex-wrap gap-2">{(['docx','pdf'] as const).map(format=><Button key={format} variant="outline" disabled={disabled}
           aria-label={'Download '+copy.kind+' '+format} onClick={()=>download(copy,format)}><Download size={15}/>{format==='docx'?'Word':'PDF'}</Button>)}</div>
       </div>
       <dl className="grid grid-cols-2 gap-3 border-y py-3 text-sm sm:grid-cols-4">
@@ -157,6 +175,5 @@ export default function PracticePage(){
       {!!copy.issues.length&&<details className="text-sm"><summary className="cursor-pointer font-medium">{copy.issues.length} {copy.issues.length===1?'point':'points'} to review</summary>
         <ul className="list-disc space-y-2 pl-5 pt-2">{copy.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>
       </details>}
-    </section>)}
-  </WorkspacePage></DashboardLayout>;
+    </section>;
 }

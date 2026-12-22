@@ -1,7 +1,7 @@
 import type {ChapterSource} from './chapterWorkspace';
 import {addStudies,backgroundEvidence,citedStudies} from './apaEvidence';
 import {appendCitedReferences} from './apaReferences';
-import {literatureCoverage,proposalBatches,reviewBatch} from './proposalBatches';
+import {literatureCoverage,proposalBatches,reviewBatch,withReviewProgress} from './proposalBatches';
 import {repairPreview} from './evidenceRepair';
 import {requireOpeningFit,checkManually} from './openingLength';
 import {comparisonChoices} from './objectiveWriting';
@@ -19,6 +19,8 @@ import {manuscriptProseMetrics} from './manuscriptContent';
 import {sectionDraftBudget} from './sectionDraftBudgets';
 import {academicConsistency} from './academicConsistency';
 import {fieldPages,type PracticePlan} from './practicePlans';
+import {problemProse} from './evidenceParagraphs';
+import {recommendationGaps} from './chapterFiveReview';
 
 type Chapters=Record<string,any>;
 const p=(text:string)=>'<p>'+text+'</p>';
@@ -62,15 +64,56 @@ function comparisons(c:Chapters,questions:ReturnType<typeof practiceFindings>['q
   });
 }
 
-export function practiceCopy(t:PracticePlan,source:Chapters,kind:'proposal'|'report',warnings:string[]){
+// Restricted to the generated exercises. Never apply editorial rules to a
+// saved student manuscript, a citation or a published finding.
+function proofTrainingCopy(c:Chapters,kind:'proposal'|'report',warnings:string[]){
+  const first=c.chapter1;
+  if(first.statementOfProblem){
+    first.statementOfProblem=first.statementOfProblem.replace(/<p>([^<]+)<\/p>/g,(_:string,paragraph:string)=>{
+      const text=problemProse({analysis:paragraph}).analysis
+        .replace(/\bThe precise local gap is the absence of evidence on\b/g,'The local question concerns')
+        .replace(/\bThe published magnitude gives no basis for estimating what applies here\./g,'The figures cannot be transferred to this site.');
+      if(/\b(?:unknown|unclear)\b/i.test(text)&&/,\s+so the (?:precise )?local gap cannot (?:yet )?be stated\.$/i.test(text)){
+        warnings.push('Check the local gap. A contradictory closing clause was omitted from the training copy.');
+        return p(text.replace(/,\s+so the (?:precise )?local gap cannot (?:yet )?be stated\.$/i,'.'));
+      }
+      return p(text);
+    });
+  }
+  if(kind!=='report')return;
+  if(first.significance)first.significance=first.significance.replace(/\b(though they|They|The findings) will not establish (causes?|causation)\b/g,'$1 cannot establish $2');
+  const methods=c.chapter3;
+  if(methods.studyVariables)methods.studyVariables=methods.studyVariables.replace(/<th>\s*How it will be measured\s*<\/th>/gi,'<th>Measurement</th>');
+  if(methods.dataPresentation)methods.dataPresentation=methods.dataPresentation.replace(/No percentage will be reported if the denominator is zero\./g,'A zero denominator precludes a percentage.');
+  const closing=c.chapter5;
+  if(!closing)return;
+  for(const key of ['discussionOfFindings','recommendations','conclusions','implicationsToNursingPractice']){
+    if(closing[key])closing[key]=closing[key].replace(/\bEVER screening\b/g,'lifetime screening');
+  }
+  const prelim=c.preliminaryPages;
+  if(prelim?.abstract)prelim.abstract=prelim.abstract.replace(/\bEVER screening\b/g,'lifetime screening');
+  // A classroom exercise can recommend a review task, not real fieldwork.
+  let index=0;
+  if(closing.recommendations)closing.recommendations=closing.recommendations.replace(/<p>([^<]+)<\/p>/g,(html:string,original:string)=>{
+    const code=['A1','B1'][index++];
+    const task=original.replace(/^For training only:\s*/,'');
+    if(!code||(!recommendationGaps(task).length&&!/\b(?:clinical placement|next shift|cross.tabulation table)\b/i.test(task)))return html;
+    const revised=code==='A1'?'The tutor should use the A1 frequency table during the next tutorial to check how a blank answer affects the denominator.':
+      'Students should compare the B1 response options with the questionnaire using a coding worksheet during the next tutorial and explain what the item cannot measure.';
+    warnings.push(code+': a classroom review task replaces an incomplete or unsuitable recommendation. Check it with the tutor.');
+    if(prelim?.abstract)prelim.abstract=prelim.abstract.replace(task,revised);
+    return p(original.replace(task,revised));
+  });
+}
+
+export function practiceCopy(t:PracticePlan,source:Chapters,kind:'proposal'|'report',notices:string[],papers:ChapterSource[]=[]){
   const chapters=structuredClone(source);
+  const warnings=[...notices];
+  proofTrainingCopy(chapters,kind,warnings);
   const title=(kind==='proposal'?'TRAINING PROPOSAL: ':'SIMULATED DATA ONLY: ')+t.title;
   const counts=instrumentCountPreview(chapters);
   if(counts)chapters.chapter3.researchInstruments=counts;
-  const terms=abbreviationEntries(chapters);
   const pages=[termPage('definitions',instrumentDefinitions(chapters))];
-  if(terms.some(e=>e.meaning))pages.push(termPage('acronyms',terms.filter(e=>e.meaning)));
-  for(const entry of terms)if(!entry.meaning)warnings.push('Check the expansion of '+entry.term+'.');
   if(kind==='proposal'){
     const costs=[
       ['Questionnaires','33','500','30 planned invitations and 3 pilot copies'],
@@ -84,6 +127,12 @@ export function practiceCopy(t:PracticePlan,source:Chapters,kind:'proposal'|'rep
       .map(([task,start,end])=>({task:String(task),start:'2027-0'+start,end:'2027-0'+end}))));
   }
   for(const page of pages)chapters[page.section]={...chapters[page.section],[page.id]:page.html};
+  const terms=abbreviationEntries(chapters);
+  if(terms.some(e=>e.meaning)){
+    const page=termPage('acronyms',terms.filter(e=>e.meaning));
+    chapters[page.section]={...chapters[page.section],[page.id]:page.html};
+  }
+  for(const entry of terms)if(!entry.meaning)warnings.push('Check the expansion of '+entry.term+'.');
   chapters.preliminaryPages={...chapters.preliminaryPages,titlePage:p(title),
     declaration:p('Unsigned training copy. No fieldwork, consent or clearance is claimed. Not for submission.'),
     approval:p('No approval has been granted for this training exercise.')};
@@ -94,12 +143,16 @@ export function practiceCopy(t:PracticePlan,source:Chapters,kind:'proposal'|'rep
     ['Study design',chapters.chapter3.studyDesign],['Discussion',chapters.chapter5?.discussionOfFindings]
   ].filter(([,html])=>html).map(([label,html])=>({label,words:manuscriptProseMetrics(html).words}));
   const checks=academicConsistency(plan,chapters,kind,true);
-  return {kind,project,lengths,matched:plan.audit.matchedCount,issues:[...new Set([...warnings,...checks.findings.map(f=>f.message)])]};
+  const literatureWorks=citedStudies(papers,chapters.chapter2.body||'').length;
+  return {kind,project,lengths,literatureWorks,matched:plan.audit.matchedCount,issues:[...new Set([...warnings,...checks.findings.map(f=>f.message)])]};
 }
 
 export type PracticeCopy=ReturnType<typeof practiceCopy>;
+export type PracticeDraft=Pick<PracticeCopy,'kind'|'issues'>&{project:{chapters:Chapters}};
+export type ReportCheckpoint={chapters:Chapters;warnings:string[];reason:string;revision:number};
 export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
-  generate:(prompt:string,stage:string)=>Promise<string>,ready:(copy:PracticeCopy)=>void){
+  generate:(prompt:string,stage:string)=>Promise<string>,ready:(copy:PracticeDraft)=>void,
+  onProposal?:(checkpoint:ReportCheckpoint)=>void){
   if(papers.length<20)throw Error('Fewer than 20 eligible publications. No writing requested.');
   if(!Number.isInteger(cap)||cap<6||cap>12)throw Error('Check the practice request limit.');
   const chapters=practiceBase(t);
@@ -111,7 +164,8 @@ export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
     return generate(prompt,stage);
   };
   const batches=[0,1,2,3].flatMap(i=>proposalBatches(i,t.title,t.notes,t.objectives.join('\n'),i===0?backgroundEvidence(t.title,papers):i===1?papers:[]));
-  for(const [index,batch] of batches.entries()){
+  for(const [index,original] of batches.entries()){
+    const batch=withReviewProgress(original,chapters.chapter2.body||'',papers);
     const {group}=batch;
     const stage=group.section==='chapter2'?'Literature, objective '+(batch.part+1):['Introduction and rationale','','','Design and sampling','Collection and analysis'][index];
     let raw=await ask(batch.prompt,stage);
@@ -175,24 +229,32 @@ export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
   }
   const coverage=literatureCoverage(chapters.chapter2.body||'',papers,t.title);
   if(coverage)warnings.push(coverage);
-  ready(practiceCopy(t,chapters,'proposal',warnings));
+  ready({kind:'proposal',project:{chapters},issues:warnings});
+  const saved={chapters,warnings,reason:'',revision:0};
+  onProposal?.(saved);
+  await finishPracticeReport(t,papers,saved,cap-spent,ask,ready);
+}
+
+export async function finishPracticeReport(t:PracticePlan,papers:ChapterSource[],saved:ReportCheckpoint,
+  remaining:number,ask:(prompt:string,stage:string)=>Promise<string>,ready:(copy:PracticeDraft)=>void){
+  if(!Number.isInteger(remaining)||remaining<1||remaining>12)throw Error('Check the remaining report allowance.');
+  const {chapters}=saved,warnings=[...saved.warnings];
   const {report,title,questions}=practiceFindings(chapters,t);
   const choices=comparisons(report,questions,warnings);
   const context={course:t.course,responseDataOrigin:'simulated'};
   const request=reportRequest(title,report,true,choices,context);
-  let reason='';
-  while(spent<cap){
-    const raw=await ask(reason?reportRevisionPrompt(request,reason):request,reason?'Checking discussion':'Findings and discussion');
+  for(let attempt=0;attempt<remaining;attempt++){
+    const raw=await ask(saved.reason?reportRevisionPrompt(request,saved.reason,++saved.revision):request,saved.reason?'Checking discussion':'Findings and discussion');
     let assembled;
     try{
       if(inventedPracticeItem(raw,[...questions.map(q=>q.prompt),'Age band']))
         throw Error('Only age and the two stated questions were included. Do not introduce other questionnaire items or cross-tabulations.');
       assembled=assembleReport(title,report,true,choices,raw,'',context);
     }
-    catch(e){reason=e instanceof Error?e.message:'Check the report format.';continue}
+    catch(e){saved.reason=e instanceof Error?e.message:'Check the report format.';continue}
     const revised=applyRevisions(assembled.chapters,reportRevisions(assembled.chapters,title,{1:'Yes',2:'Yes'}));
-    ready(practiceCopy(t,revised.chapters,'report',[...warnings,...assembled.notices]));
+    ready({kind:'report',project:{chapters:revised.chapters},issues:[...warnings,...assembled.notices]});
     return;
   }
-  throw Error(reason||'Report withheld. Review the proposal.');
+  throw Error(saved.reason||'Report withheld. Review the proposal.');
 }

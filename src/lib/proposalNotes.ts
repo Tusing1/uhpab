@@ -28,7 +28,7 @@ export const proposalGroups = [
     sampleSize:'Match the margin of error to the formula (a divisor of 0.10 squared means 10%, not 5%). Explain the supplied calculation, assumptions, rounding, nonresponse and alternative for a small population. No invented enrolment.',
     samplingMethod:'Give a reproducible selection procedure using the supplied decisions.',
     inclusionExclusion:'Separate eligibility, exclusions and voluntary participation.',
-    studyVariables:'Operationalise each outcome, scale, denominator and missing-value rule.'}},
+    studyVariables:'Operationalise each outcome, scale, denominator and missing-value rule. Use table headings Variable, Definition and Measurement. Keep age band descriptive unless the study actually tests an association.'}},
   {label:'Collection and analysis',section:'chapter3',fields:{
     researchInstruments:'Describe the instrument, objective mapping and validation status.',
     dataCollection:'Outline recruitment, consent, administration and secure collection in sequence.',
@@ -108,7 +108,9 @@ export function readNotesDraft(group:NotesGroup,raw:string,refs:string,sources:u
     // A preview lists the chapter contents, not provider-generated study claims.
     if(id==='introduction' && group.section!=='chapter2')
       return {id,html:group.section==='chapter1'?firstPreview:methodsPreview(false)};
-    const html=checkedDraftTables(sanitizeChapterHtml(group.section==='chapter3'?value.replace(/^\s*<h3>[^<]*<\/h3>\s*(?=<p>)/i,''):value),protocol,id==='tools');
+    const draft=checkedDraftTables(sanitizeChapterHtml(group.section==='chapter3'?value.replace(/^\s*<h3>[^<]*<\/h3>\s*(?=<p>)/i,''):value),protocol,id==='tools');
+    const html=id==='studyVariables'?draft.replace(/<th>\s*How it will be measured\s*<\/th>/gi,'<th>Measurement</th>'):
+      id==='dataPresentation'?draft.replace(/No percentage will be reported if the denominator is zero\./g,'A zero denominator precludes a percentage.'):draft;
     if(!html.replace(/<[^>]+>/g,'').trim())throw Error('Missing text for '+id);
     checkDraftSources('',html,refs,sources);
     checkLocalWording(group.section,id,manuscriptPlainText(html),title);

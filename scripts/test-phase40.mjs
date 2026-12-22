@@ -20,8 +20,8 @@ await build({
     "export {dataset,summarise} from '@/lib/studyData';",
     "export {fitsOpeningPage} from '@/lib/manuscriptPdfRuntime';",
     "export {findingIssue} from '@/lib/findingCheck';",
-    "export {proposalBatches,reviewBatch} from '@/lib/proposalBatches';",
-    "export {planEvidenceRepair,repairAllowance,repairPreview,contextualStudy} from '@/lib/evidenceRepair';",
+    "export {proposalBatches,reviewBatch,withReviewProgress} from '@/lib/proposalBatches';",
+    "export {planEvidenceRepair,repairAllowance,repairPreview,contextualStudy,synthesisPlan} from '@/lib/evidenceRepair';",
     "export {backgroundEvidence,timingRate} from '@/lib/apaEvidence';",
     "export {questionFocus,questionsFromSpecificObjectives} from '@/lib/researchFormulation';",
     "export {citationAudit} from '@/lib/studentPlan';",
@@ -34,7 +34,7 @@ await build({
     "export {recommendationGaps} from '@/lib/chapterFiveReview';",
     "export * from '@/lib/practicePlans';",
     "export * from '@/lib/practiceManuscript';",
-    "export {synthesisIssues,unsupportedReach} from '@/lib/evidenceParagraphs';",
+    "export {synthesisIssues,unsupportedReach,problemProse} from '@/lib/evidenceParagraphs';",
     "export {lifetimeConflict} from '@/lib/reportReasoning';",
     "export {instrumentChecks} from '@/lib/draftQuality';",
     "export {currentAnalysis} from '@/lib/responseAnalysis';",
@@ -50,6 +50,17 @@ assert.equal(app.lifetimeConflict(lifetime,'A self-report cannot establish when 
 assert.equal(app.lifetimeConflict('Did you attend screening last month?','The item is limited to screening during March.'),false);
 for(const topic of app.practicePlans){
   const c=app.practiceBase(topic);
+  const manuscript=structuredClone(c);
+  manuscript.chapter1.statementOfProblem='<p>Consequences and the local gap. The estimate is unknown, so the precise local gap cannot yet be stated.</p>';
+  manuscript.chapter5={discussionOfFindings:'<p>The EVER screening item measures reported history.</p>',recommendations:'<p>For training only: A tutor should check responses during the next clinical placement.</p>'};
+  const beforeProof=JSON.stringify(manuscript);
+  const proof=app.practiceCopy(topic,manuscript,'report',[]);
+  assert.equal(proof.project.chapters.chapter1.statementOfProblem,'<p>The estimate is unknown.</p>');
+  assert.match(proof.project.chapters.chapter5.recommendations,/A1 frequency table/);
+  assert.ok(proof.issues.some(s=>s.includes('classroom review task')));
+  assert.ok(!proof.issues.some(s=>s.includes('expansion of EVER')));
+  assert.equal(JSON.stringify(manuscript),beforeProof);
+  assert.deepEqual(app.synthesisIssues('Across different populations, the surveys vary. No reviewed evidence establishes what proportion have ever been screened.'),[]);
   assert.deepEqual(app.instrumentChecks(c.appendices.tools,topic.notes),[]);
   assert.equal(app.instrumentItems(c).length,3);
   const sectioned={...c,chapter3:{researchInstruments:'<p>Section A has one question. Section B has two questions: A1 and B1.</p>'}};
@@ -66,6 +77,7 @@ for(const topic of app.practicePlans){
   assert.equal(long.lengths.find(row=>row.label==='Study design').words,80);
   assert.ok(c.appendices.tools.includes(topic.boundary));
   assert.match(preview.project.chapters.appendices.budget,/73,100/);
+  assert.match(preview.project.chapters.preliminaryPages.acronyms,/Ugandan shilling/);
   assert.match(preview.project.chapters.preliminaryPages.declaration,/Not for submission/);
   assert.equal(c.appendices.budget,undefined);
   await assert.rejects(app.practise(topic,[],8,()=>assert.fail(),()=>assert.fail()),/Fewer than 20/);
@@ -255,6 +267,11 @@ assert.equal(app.backgroundEvidence('Timing of antenatal care attendance',candid
 assert.equal(app.backgroundEvidence('Hand hygiene',candidates)[0],sources[0]);
 assert.equal(candidates[0],sources[0]);
 const originalRow={source:1,finding:'Observed hand hygiene compliance increased in the hospitals.'};
+const labelled={...originalRow,lead:'The actual situation and its magnitude.',analysis:'Consequences and the local gap. The site estimate is unknown.'};
+assert.deepEqual(app.problemProse(labelled),{...originalRow,lead:'',analysis:'The site estimate is unknown.'});
+assert.equal(labelled.lead,'The actual situation and its magnitude.');
+const sentenceLead='Expected practice and its relevance remain unclear.';
+assert.equal(app.problemProse({lead:sentenceLead}).lead,sentenceLead);
 assert.ok(app.unsupportedReach('This national multi-site finding describes all women.','Three sites in Kampala and Mbarara, Uganda.'));
 assert.ok(app.unsupportedReach('A national survey showed a gap.','The study was not nationally representative.'));
 assert.ok(!app.unsupportedReach('These findings do not establish a national rate.','Three sites in Kampala and Mbarara.'));
@@ -297,7 +314,58 @@ for(const total of [2,3]){
   assert.equal(revised.synthesis,body.synthesis);
   assert.deepEqual(revised.paragraphs.map(r=>r.finding),body.paragraphs.map(r=>r.finding));
   assert.ok(revised.paragraphs.every(r=>r.analysis===proposal[0].analysis));
+  const invalid={source:1,finding:'Hand hygiene compliance reached 999%.'};
+  const mixed=JSON.stringify({body:{...body,paragraphs:[invalid,...body.paragraphs,originalRow]}});
+  const compact=app.precisionPlan({...theme[0],papers,total},mixed);
+  assert.equal(compact.before,expand.before);
+  const adjusted=JSON.parse(compact.merge(JSON.stringify(proposal))).body;
+  assert.deepEqual(adjusted.paragraphs,[invalid,...revised.paragraphs,originalRow]);
+  const synthesis=app.synthesisPlan({...theme[0],papers,total},mixed);
+  assert.ok(synthesis&&!synthesis.prompt.includes('999%'));
+  const sentence='Both surveys describe hand hygiene practice, but their populations and observation periods differ. A measure of routine compliance cannot establish whether nurses cleaned their hands before every contact. Practice during the last shift at this hospital remains unknown.';
+  for(const bad of [{synthesis:sentence+' This proves the result.'},{synthesis:sentence,paragraphs:[]},{synthesis:sentence+' 99%.'}]){
+    assert.equal(synthesis.merge(JSON.stringify(bad)),mixed);
+  }
+  assert.deepEqual(JSON.parse(synthesis.merge(JSON.stringify({synthesis:sentence}))).body,{...JSON.parse(mixed).body,synthesis:sentence});
 }
+const remainder=app.reviewBudget({...theme[1],previous:{words:984,works:9}});
+assert.deepEqual(remainder,{min:566,max:866,target:716,studies:11});
+assert.equal(app.reviewBudget({...theme[1],previous:{words:720,works:12}}).target,980);
+const prior='<p>Observed hand hygiene compliance increased in the hospitals '+sources[0].citationText+'.</p>';
+const progress=app.withReviewProgress(theme[1],prior+prior,sources);
+assert.equal(progress.previous.works,1);
+assert.ok(!theme[1].previous);
+assert.ok(progress.prompt.length<=32000);
+const failedStudy=JSON.stringify({body:{heading:'Practice',paragraphs:[{source:1,finding:'Compliance reached 999%.'}]}});
+const affected=app.planEvidenceRepair({...skippedBatch,total:20},failedStudy,true);
+assert.equal(affected.count,2);
+assert.equal(affected.skipped,1);
+const sparseFix={index:1,finding:'Female respondents had undergone cervical cancer screening.',analysis:'This was self-reported practice.'};
+const recovered=JSON.parse(affected.merge(JSON.stringify([sparseFix]))).body.paragraphs;
+assert.equal(recovered[0].source,1);
+assert.equal(recovered[1].source,2);
+assert.throws(()=>affected.merge('[{"index":99}]'),/ambiguous/);
+assert.throws(()=>affected.merge('[null]'),/ambiguous/);
+const checkpoint={chapters:app.practiceBase(app.practicePlans[0]),warnings:[],reason:'Review discussion',revision:1};
+const noRequest=()=>assert.fail('Unexpected generation');
+await assert.rejects(app.finishPracticeReport(app.practicePlans[0],[],checkpoint,0,noRequest,noRequest),/allowance/);
+await assert.rejects(app.finishPracticeReport(app.practicePlans[0],[],checkpoint,2,noRequest,noRequest),/No suitable cited/);
+assert.equal(checkpoint.revision,1);
+assert.equal(checkpoint.chapters.chapter4,undefined);
+const retryTopic=app.practicePlans[0];
+const filled=app.practiceBase(retryTopic);
+for(const key of ['background','statementOfProblem','justification','significance','scope'])filled.chapter1[key]='<p>Training example.</p>';
+for(const key of ['studyDesign','studySetting','studyPopulation','sampleSize','samplingMethod','inclusionExclusion','studyVariables','researchInstruments','dataCollection','dataManagement','dataPresentation','qualityControl','ethicalConsiderations','limitations','dissemination'])filled.chapter3[key]='<p>Planned procedure.</p>';
+filled.chapter2.body='<p>Nurses reported hand hygiene before patient contact (Kato, 2024).</p><p>Staff reported difficulty with hand hygiene due to water shortages (Musa, 2023).</p>';
+filled.references.content='<p>Kato, P. (2024). Hygiene before patient contact among nurses. Example Journal, 4, 40-48.</p><p>Musa, S. (2023). Hand hygiene and water shortages among staff. Example Journal, 2, 23-36.</p>';
+const restart={chapters:filled,warnings:[],reason:'',revision:0};
+const captured=[],savedProposal=JSON.stringify(filled);
+const invalidReport=async(prompt,stage)=>{captured.push({prompt,stage});return '{}'};
+for(const limit of [1,2])await assert.rejects(app.finishPracticeReport(retryTopic,[],restart,limit,invalidReport,noRequest),/cover every objective/);
+assert.deepEqual(captured.map(c=>c.stage),['Findings and discussion','Checking discussion','Checking discussion']);
+assert.equal(new Set(captured.map(c=>c.prompt)).size,3);
+assert.equal(JSON.stringify(filled),savedProposal);
+console.log('PASS 40.7: retained evidence, shared review budget, synthesis and immutable findings');
 const evidenceBody=JSON.stringify({body:{heading:'Practice',paragraphs:[originalRow],synthesis:'Measures differ.'}});
 console.log('PASS Phase 40.4: section budgets, wording only, qualifiers, study groups, first visits and measured outcomes');
 const skipped=app.planEvidenceRepair(skippedBatch,evidenceBody,true);
@@ -365,6 +433,8 @@ assert.ok(!app.recommendationGaps('Hospital nurses should check supplies fortnig
 assert.ok(app.recommendationGaps('Hospital nurses should check supplies using a register.').includes('when'));
 const benefits=app.plannedMethods({chapter1:{significance:'<p>The findings will benefit nurses.</p>'}});
 assert.equal(benefits[0].items[0].suggestion,'The findings could benefit nurses.');
+const causalLimit=app.plannedMethods({chapter1:{significance:'<p>They will not establish cause or explain the association.</p>'}});
+assert.equal(causalLimit[0].items[0].suggestion,'They cannot establish cause or explain the association.');
 assert.match(app.instrumentCountPreview(content),/3 coded questions/);
 assert.match(content.chapter3.researchInstruments,/four items/);
 assert.throws(()=>app.termPage('acronyms',[{term:'abc',meaning:'one'},{term:'ABC',meaning:'two'}]));

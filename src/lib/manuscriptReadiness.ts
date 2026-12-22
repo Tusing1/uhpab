@@ -25,7 +25,7 @@ const table=(headers:string[],rows:string[][])=>{
 export function abbreviationEntries(chapters:Chapters):Entry[]{
   const text=Object.entries(chapters).filter(([k])=>/^chapter[1-5]$|^appendices$/.test(k))
     .flatMap(([,fields])=>Object.values(fields||{}).flatMap(paragraphs)).join(' ');
-  const names=new Set(text.match(/\b[A-Z]{2,10}(?:-[0-9]{1,2})?\b/g)||[]);
+  const names=new Set(text.replace(/\bEVER(?=[ -]screening\b)/g,'ever').match(/\b[A-Z]{2,10}(?:-[0-9]{1,2})?\b/g)||[]);
   return [...names].filter(k=>!(/^(?:ID|YES|NO|DATA|ONLY|SIMULATED|THE|AND|OR|NOT|SECTION|PART|FOR|CHAPTER|TITLE|STUDY|TO|IN)$/.test(k)))
     .sort().map(term=>({term,meaning:glossary[term]||(term==='COVID-19'?'Coronavirus disease 2019':
       term==='CC'&&/\bcervical cancer screening\b/i.test(text)?'Cervical cancer':'')}));

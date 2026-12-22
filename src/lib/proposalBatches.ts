@@ -4,9 +4,22 @@ import {notesPrompt,proposalGroups,readNotesDraft,type NotesGroup} from './propo
 import {readResearchList} from './researchFormulation';
 import {evidenceRequest,evidenceSection,synthesisIssues} from './evidenceParagraphs';
 import {contextualStudy} from './evidenceRepair';
+import {manuscriptProseMetrics} from './manuscriptContent';
+import {reviewBudget} from './manuscriptPrecision';
 
 export type ProposalBatch={title:string;group:NotesGroup;prompt:string;papers:ChapterSource[];part:number;total:number;
+  previous?:{words:number;works:number};
   input?:{notes:string;objectives:string[];focus?:string}};
+
+// Count the text that survived review, never the original response or bibliography.
+export function withReviewProgress(batch:ProposalBatch,html:string,papers:ChapterSource[]){
+  if(batch.group.section!=='chapter2'||!batch.part||!html)return batch;
+  const previous={words:manuscriptProseMetrics(html).words,works:citedStudies(papers,html).length};
+  const next={...batch,previous};
+  const {target,studies}=reviewBudget(next);
+  const instruction='For this theme aim for '+target+' words including citations and synthesis. Consider '+studies+' distinct relevant papers if supported. Do not pad or add unrelated findings.';
+  return {...next,prompt:instruction+'\n'+batch.prompt};
+}
 export function proposalBatches(index:number,title:string,notes:string,objectives:string,papers:ChapterSource[]):ProposalBatch[]{
   const group=proposalGroups[index];
   const goals=readResearchList(objectives).filter(s=>/^to\s/i.test(s));

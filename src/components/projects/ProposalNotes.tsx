@@ -1,6 +1,6 @@
 import {prepareStudies,addStudies,citedStudies} from '@/lib/apaEvidence';
 import {planEvidenceRepair,repairAllowance,repairPreview} from '@/lib/evidenceRepair';
-import {proposalBatches,reviewBatch,literatureCoverage,type ProposalBatch} from '@/lib/proposalBatches';
+import {proposalBatches,reviewBatch,literatureCoverage,withReviewProgress,type ProposalBatch} from '@/lib/proposalBatches';
 import {appendCitedReferences} from '@/lib/apaReferences';
 import {StudyList} from '@/components/research/StudyFinder';
 import type {ChapterSource} from '@/lib/chapterWorkspace';
@@ -58,8 +58,8 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const tasks=repair?.tasks??series?.tasks??proposalBatches(index,title,notes,objectives,
         literature||group.section==='chapter1'?await prepareStudies(title,literature?'body':'background',known):known);
       const parts=series?.parts??[];
-      const task=tasks[parts.length];
       const papers=tasks.flatMap(b=>b.papers);
+      const task=withReviewProgress(tasks[parts.length],parts.join(''),papers);
       const prompt=repair?.plan.prompt??task.prompt;
       const ask=async()=>lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text

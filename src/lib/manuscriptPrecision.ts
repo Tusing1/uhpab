@@ -1,5 +1,5 @@
 import type {ProposalBatch} from './proposalBatches';
-import {evidenceSection} from './evidenceParagraphs';
+import {evidenceSection,linked} from './evidenceParagraphs';
 import {manuscriptProseMetrics} from './manuscriptContent';
 import {checkedAttribution} from './apaEvidence';
 import {checkLocalWording} from './ugandaSectionGuide';
@@ -7,6 +7,15 @@ import {checkLocalWording} from './ugandaSectionGuide';
 // Authoring targets, not UHPAB mark thresholds. Page limits still need the rendered copy.
 export const problemRange=[120,180] as const;
 export const reviewRange=[1550,1850] as const;
+
+export function reviewBudget(batch:ProposalBatch){
+  const {words,works}=batch.previous??{words:0,works:0};
+  const parts=batch.previous?batch.total-batch.part:batch.total;
+  // Don't starve later objectives if the first theme is disproportionately long.
+  const min=Math.max(Math.ceil(1100/batch.total),Math.ceil((reviewRange[0]-words)/parts));
+  const max=Math.max(min,Math.floor((reviewRange[1]-words)/parts));
+  return {min,max,target:Math.round((min+max)/2),studies:Math.max(2,Math.ceil((20-works)/parts))};
+}
 
 export function precisionNotice(section:string,id:string,words:number){
   const problem=section==='chapter1'&&id==='statementOfProblem';
@@ -31,8 +40,18 @@ export function precisionPlan(batch:ProposalBatch,raw:string){
   const id=problem?'statementOfProblem':'body';
   const data=JSON.parse(clean(raw));
   const fields=data?.fields??data;
-  const rows:Row[]=problem?fields?.statementOfProblem:fields?.body?.paragraphs;
-  if(!Array.isArray(rows)||!rows.length||rows.length>16||rows.some(r=>!r||typeof r.finding!=='string'||
+  const original:Row[]=problem?fields?.statementOfProblem:fields?.body?.paragraphs;
+  if(!Array.isArray(original)||!original.length||original.length>32)return;
+  // A withheld paragraph is neither an editable row nor part of the word count.
+  // Preserve it at its original position so the final review still reports it.
+  const seen=new Set<number>();
+  const rows=problem?original:original.filter(row=>{
+    try{linked(row,batch.papers)}catch{return false}
+    if(seen.has(row.source))return false;
+    seen.add(row.source);
+    return true;
+  });
+  if(!rows.length||rows.length>16||rows.some(r=>!r||typeof r.finding!=='string'||
     typeof (r.lead??'')!=='string'||typeof (r.analysis??'')!=='string'))return;
   // Preserve the entire row when commentary contains dates or measurement thresholds.
   const locked=(r:Row)=>/\d/.test([r.lead,r.analysis].join(' '));
@@ -47,14 +66,10 @@ export function precisionPlan(batch:ProposalBatch,raw:string){
   };
   let before:number;
   try{before=measure(rows)}catch{return}
-  const [low,high]=problem?problemRange:reviewRange;
-  const parts=problem?1:batch.total;
-  const min=Math.ceil(low/parts),max=Math.floor(high/parts);
+  const {min,max,studies}=problem?{min:problemRange[0],max:problemRange[1],studies:0}:reviewBudget(batch);
   if(before>=min&&before<=max)return;
-  if(problem?rows.length<2||rows.length>3:rows.length<Math.ceil(20/parts))return;
-  const printed=problem?rows:rows.filter((row,i)=>rows.findIndex(r=>row.source===r.source)===i);
-  if(!problem&&printed.length<Math.ceil(20/parts))return;
-  const flexible=printed.filter(row=>!locked(row));
+  if(problem?rows.length<2||rows.length>3:rows.length<2||before<min&&rows.length<studies)return;
+  const flexible=rows.filter(row=>!locked(row));
   if(!flexible.length)return;
   const editable=flexible.reduce((n,r)=>n+count((r.lead||'')+' '+(r.analysis||'')),0);
   const allowance=Math.round((min+max)/2)-(before-editable);
@@ -92,7 +107,10 @@ export function precisionPlan(batch:ProposalBatch,raw:string){
     const distance=(words:number)=>Math.max(0,min-words,words-max);
     if(distance(after)>=distance(before)||(before>max&&after<min)||(before<min&&after>max))return raw;
     if(problem)fields.statementOfProblem=updated;
-    else fields.body.paragraphs=updated;
+    else fields.body.paragraphs=original.map(row=>{
+      const index=rows.indexOf(row);
+      return index<0?row:updated[index];
+    });
     return JSON.stringify(data);
   }};
 }
