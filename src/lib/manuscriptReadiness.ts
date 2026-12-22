@@ -62,11 +62,18 @@ export function instrumentDefinitions(chapters:Chapters):Entry[]{
     return {term,meaning:'An affirmative response to item '+code+', “'+question+'”'};
   });
 }
+function instrumentTotal(text:string){
+  const counts=text.matchAll(/\b(?:with|has|contains?|comprises?|consists of) (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:items?|questions?)\b/gi);
+  return Array.from(counts).find(m=>{
+    const subject=text.slice(0,m.index).split(/[.!?;:\n]/).pop()||'';
+    return !/\b(?:section|part|domain|objective|subscale)\b(?!.*\b(?:questionnaire|instrument|tool|survey)\b)/i.test(subject);
+  });
+}
 export function instrumentDiscrepancy(chapters:Chapters){
   const items=instrumentItems(chapters);
   if(!items.length)return;
   const text=paragraphs(getComponentContent(chapters,'chapter3','researchInstruments')).join(' ');
-  const count=text.match(/\b(?:with|has|contains?|comprises?|consists of) (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:items?|questions?)\b/i);
+  const count=instrumentTotal(text);
   if(!count)return;
   const n=Number(count[1])||'zero one two three four five six seven eight nine ten'.split(' ').indexOf(count[1].toLowerCase());
   if(n!==items.length)return 'The instrument description states '+n+' items. The appendix has '+items.length+' distinct coded questions ('+items.map(q=>q.code).join(', ')+'). Check demographic items and the scoring key separately.';
@@ -81,8 +88,11 @@ export function instrumentCountPreview(chapters:Chapters){
   const html=getComponentContent(chapters,'chapter3','researchInstruments');
   if(!items.some(q=>q.binary)||!items.filter(q=>q.binary).every(q=>new RegExp('\\b'+q.code+'\\b').test(html)))return;
   if(/<(?:table|blockquote|a)\b/i.test(html))return;
-  const revised=html.replace(/\b(?:with|has|contains?) (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:items?|questions?)\b/i,
-    phrase=>phrase.split(' ')[0]+' '+items.length+' coded questions'+(html.includes(': D1')?'':' ('+items.map(q=>q.code).join(', ')+')'));
+  const match=instrumentTotal(html);
+  if(!match||match.index===undefined)return;
+  const phrase=match[0];
+  const replacement=phrase.slice(0,phrase.indexOf(match[1]))+items.length+' coded questions'+(html.includes(': D1')?'':' ('+items.map(q=>q.code).join(', ')+')');
+  const revised=html.slice(0,match.index)+replacement+html.slice(match.index+phrase.length);
   return revised===html?undefined:revised;
 }
 export function termPage(id:'definitions'|'acronyms',rows:Entry[]):PreparedPage{

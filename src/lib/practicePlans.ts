@@ -16,11 +16,16 @@ export const practicePlans=[
  const objectives=[a,b].map((v,j)=>'To determine the proportion of '+group+' reporting '+v+' '+place+' in March 2027.');
  const questions=[a,b].map(v=>'What proportion of '+group+' report '+v+' '+place+' in March 2027?');
  const generalObjective='To describe '+title.replace(/^./,s=>s.toLowerCase())+' in March 2027.';
- const notes=[course+'. '+generalObjective,...objectives,...questions,
+ const boundary=[
+   'A1 concerns every contact on the last shift, not usual or observed compliance. B1 measures perceived difficulty, not water supply. No shift-level or ward-level association can be inferred.',
+   'A1 concerns first attendance by the stated threshold; a negative answer cannot distinguish later first attendance from no attendance. B1 asks about transport costs, not journey time. The two results do not establish whether costs delayed attendance.',
+   'A1 records recognition of screening without symptoms, not comprehensive knowledge. B1 refers to screening at any time and at any site, not uptake during the survey month. Neither response shows that knowledge led to screening.'
+ ][i];
+ const notes=[course+'. '+generalObjective,...objectives,...questions,boundary,
  'Proposed period January to May 2027; March survey. Site identity withheld for a training exercise. No facility statistics or permissions available. Single-site descriptive cross-sectional anonymous paper survey. Eligible adults aged 18 or more in the stated group in March; avoid duplicate enrolment and exclude those too ill to participate. Invite all eligible individuals on the study service schedule in March once, expected frame 30 for planning only. Census of this accessible group for feasibility, not a representative population estimate. No causal analysis.',
  'One analyst code per form. D1 age band '+(i===2?'30-39 or 40-49':'18-29 or 30 and above')+'. A1 '+q1+' B1 '+q2+' Exactly three coded questions including D1. A1 and B1 both yes or no, A1 for objective one and B1 for objective two. Code yes=1 no=2, blank missing, use valid responses per question, report missing separately, no composite scores. No direct observations or clinical outcomes.',
  'English, five minute self-completion in private; no names. Pilot with three adults outside the study site after permission; no tool validation yet. Researcher to lock paper forms and password protect coded data, retention subject to institutional review. Supervisor and site permission pending. Contacts to be confirmed before use. Voluntary, skip questions or withdraw until anonymous submission. No incentives. No actual fieldwork.'].join('\n');
- return {name:['Hand hygiene','Antenatal care','Cervical screening'][i],ids:readingLists[i].split(' '),bands:i===2?['30-39','40-49']:['18-29','30 and above'],yes:[ [17,9],[12,15],[20,8] ][i],title,group,objectives,questions,generalObjective,notes,q1,q2,course};
+ return {boundary,name:['Hand hygiene','Antenatal care','Cervical screening'][i],ids:readingLists[i].split(' '),bands:i===2?['30-39','40-49']:['18-29','30 and above'],yes:[ [17,9],[12,15],[20,8] ][i],title,group,objectives,questions,generalObjective,notes,q1,q2,course};
 });
 
 
@@ -35,6 +40,7 @@ export function fieldPages(t:PracticePlan){
       '<table><thead><tr><th>Item</th><th>Question</th><th>Tick one</th></tr></thead><tbody>'+rows+'</tbody></table>'+
       '<p>Return the sheet folded. Thank you for your time.</p>'+
       '<h3>Analyst key: keep separate</h3><p>Assign one anonymous record number per form. Do not attach the consent sheet.</p>'+
+      '<p>'+t.boundary+'</p>'+
       '<p>D1: record the selected age band in years. Summarise separately from the objective measures.</p>'+
       '<p>A1: objective one. B1: objective two. Code Yes as 1 and No as 2. Count blanks separately. Divide affirmative answers by valid answers for that item only. With no valid answers, leave the percentage unreported. Do not combine items into a score.</p>',
     informationSheets:'<p>Practice only. This form must not be distributed until permissions and contacts are confirmed.</p>'+
@@ -42,6 +48,8 @@ export function fieldPages(t:PracticePlan){
       '<p>You would answer three questions in private in about five minutes. Some questions may feel uncomfortable. There is no payment or promised benefit. Saying no will not affect your care or work. You may skip questions or stop before handing in the form. After that, we cannot identify and remove your answers.</p>'+
       '<p>No names are requested. The researcher will lock the forms, protect the data with a password and report grouped findings. Storage duration and independent contacts for questions or concerns must be confirmed before invitations.</p>',
     ethicalRequirements:'<h3>Consent form: unsigned example</h3><p>I have read the information, had the opportunity to ask questions and understand that I can decline or stop before handing in my answers. I agree to take part voluntarily.</p><p>Signature: ____________________    Date: ______________</p>'+
-      '<h3>Researcher checklist</h3><p>Before recruitment, confirm all required academic, ethical and facility permissions, review the retention plan, provide contact details and pilot the tool. Confirm adult eligibility for the stated group, avoid repeat enrolment and exclude anyone too unwell to participate. Keep signed forms separate.</p><p>No approval or consent has been obtained for this exercise.</p>'
+      '<p>Eligibility: '+t.group+'. Confirm age of at least 18 years and attendance or duty during March 2027. Do not record names on the questionnaire. Check that a respondent can answer privately and can decline without pressure.</p>'+
+      '<p>Pilot review: ask volunteers to explain each question in their own words. Check response options, time taken and unanswered items. Discuss revisions with the supervisor before use. Exclude pilot forms from the study dataset.</p>'+
+      '<h3>Researcher checklist</h3><p>Confirm all required permissions, review the retention plan and provide contact details before the pilot. Avoid repeat enrolment and exclude anyone too unwell to participate. Keep signed forms separate.</p><p>No approval or consent has been obtained for this exercise.</p>'
   };
 }

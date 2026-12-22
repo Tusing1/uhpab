@@ -8,9 +8,10 @@ export function recommendationGaps(text:string){
   const gaps:string[]=[];
   const role=/\b(?:team|office|officer|department|management|staff|administrat\w+|board|district|coordinator\w*|tutors?|supervisors?|lecturers?|leaders?|managers?|clinicians?|schools?|nurses?|workers?|midwi\w+|facilitators?|ministry|hospital|in[- ]charge|committees?|students?|teachers?|directors?|head|facilit\w+|authorit\w+)\b/i;
   if(!role.test(text))gaps.push('who is responsible');
-  if(!/\b(?:should|could|must|needs? to|recommend\w*|is to|are to|ought to)\s+\w+/i.test(text))gaps.push('the action');
-  if(!/\b(?:using|through|by (?!next|the end)|with|via|comparing|monitor\w*|audit\w*|checklists?|register|training|workshops?|sessions?|supervision|records?|meetings?|reviewing|review totals|logging|counsel(?:ling)?\b[^.!?]*\b(?:at|during)\s+discharge)\b/i.test(text))gaps.push('how to carry it out');
-  if(!/\b(?:before|after|within|during|every|prior to|next|weekly|fortnightly|daily|monthly|quarterly|annually|each|by\s+(?:\w+\s+)?\d{4})\b/i.test(text))gaps.push('when');
+  const assignment=/^(?:For training only:\s*)?(?:The )?(?:tutors?|supervisors?|students?|lecturers?) to (?:assign|run|review|compare|check|prepare|audit|discuss|record|conduct|use|demonstrate|practise|verify)\b/i;
+  if(!assignment.test(text.trim())&&!/\b(?:should|could|must|needs? to|recommend\w*|is to|are to|ought to)\s+\w+/i.test(text))gaps.push('the action');
+  if(!/\b(?:using|through|by (?!next|the end)|with|via|comparing|against [^.!?]{0,40}(?:examples?|checklists?|records?)|monitor\w*|audit\w*|checklists?|register|training|workshops?|sessions?|supervision|records?|meetings?|reviewing|review totals|logging|counsel(?:ling)?\b[^.!?]*\b(?:at|during)\s+discharge)\b/i.test(text))gaps.push('how to carry it out');
+  if(!/\b(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:19|20)\d{2}|by the end of (?:the |this )?(?:week|month|term|semester|session|year)|before|after|within|during|every|prior to|next|weekly|fortnightly|daily|monthly|quarterly|annually|each|by\s+(?:\w+\s+)?\d{4})\b/i.test(text))gaps.push('when');
   return gaps;
 }
 

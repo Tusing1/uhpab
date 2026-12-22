@@ -94,7 +94,14 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     if(size.words>budgetGuide.maxWords||size.characters>budgetGuide.maxCharacters)
       add('design-length','Study design is '+size.words+' words and '+size.characters+' characters. Aim for '+budgetGuide.target+'. Avoid repeating the full title. This is drafting guidance, not a mark deduction.',true,design);
   }
-  for(const step of [find('chapter1','statementOfProblem'),literature]){
+  const problem=find('chapter1','statementOfProblem');
+  if(problem?.text){
+    const cited=extractResearchCitations(problem.text);
+    if(!cited.length)add('problem-evidence','Check the magnitude against a cited source, or identify the local record and period. Do not substitute a study elsewhere for a facility estimate.',true,problem,plan.refs);
+    if(!/\b(?:unknown|unclear|whether|unanswered|gap|not (?:known|established|described|determine\w*|show\w*|explain\w*|available|documented|reported)|cannot|without local|limited (?:local )?(?:data|evidence)|lack\w*|little is known)\b/i.test(problem.text))
+      add('problem-gap','Specify what remains unknown for this population at the proposed site and why that gap matters.',true,problem);
+  }
+  for(const step of [problem,literature]){
     if(!step?.text)continue;
     const {words}=manuscriptProseMetrics(raw(step));
     const advice=precisionNotice(step.section,step.component,words);

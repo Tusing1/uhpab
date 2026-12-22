@@ -5,7 +5,7 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import {WorkspacePage,WorkspacePageHeader} from '@/components/workspace/WorkspacePage';
 import {Button} from '@/components/ui/button';
 import {getKeyOwner,getKeyRevision} from '@/lib/aiKeys';
-import {studentWriting,writingNotice} from '@/lib/studentWriting';
+import {studentWriting,writingNotice,WritingCooldown} from '@/lib/studentWriting';
 import {readingList} from '@/lib/readingList';
 import {practicePlans} from '@/lib/practicePlans';
 import {practise,type PracticeCopy} from '@/lib/practiceManuscript';
@@ -66,7 +66,16 @@ export default function PracticePage(){
         last.current=Date.now();
         run.attempts++;
         setStatus(stage+' · request '+run.attempts+' of '+cap);
-        const result=await studentWriting(prompt);
+        const result=await studentWriting(prompt).catch(async error=>{
+          // Only an explicit pre-dispatch refusal is safe to repeat. Never replay
+          // a timeout, an interrupted generation or a provider quota error.
+          if(!(error instanceof WritingCooldown))throw error;
+          setStatus(stage+' · waiting for the next writing slot');
+          await new Promise(resolve=>setTimeout(resolve,11200));
+          check();
+          last.current=Date.now();
+          return studentWriting(prompt);
+        });
         run.answers.set(prompt,result.text!);
         run.providers.push(result.provider||'Managed service');
         setUsage(writingNotice(result));
@@ -112,6 +121,7 @@ export default function PracticePage(){
         <details className="text-sm"><summary className="cursor-pointer font-medium">Questionnaire and simulated results</summary>
           <p className="my-2">30 simulated records. Age groups: {plan.bands[0]} years (17), {plan.bands[1]} years (13).</p>
           <p>A1. {plan.q1} Yes: {plan.yes[0]}/29. One blank.</p><p>B1. {plan.q2} Yes: {plan.yes[1]}/30.</p>
+          <p className="mt-2 text-muted-foreground">{plan.boundary}</p>
         </details>
         {run.papers&&<details className="text-sm"><summary className="cursor-pointer font-medium">{run.papers.length} eligible publications</summary>
           <ol className="list-decimal space-y-2 pl-5 pt-2">{run.papers.map(s=><li key={s.id}><a className="text-primary underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ol>
@@ -141,7 +151,10 @@ export default function PracticePage(){
         <div className="flex flex-wrap gap-2">{(['docx','pdf'] as const).map(format=><Button key={format} variant="outline" disabled={saving||busy}
           aria-label={'Download '+copy.kind+' '+format} onClick={()=>download(copy,format)}><Download size={15}/>{format==='docx'?'Word':'PDF'}</Button>)}</div>
       </div>
-      {!!copy.issues.length&&<details className="text-sm"><summary className="cursor-pointer font-medium">{copy.issues.length} points to review</summary>
+      <dl className="grid grid-cols-2 gap-3 border-y py-3 text-sm sm:grid-cols-4">
+        {copy.lengths.map(({label,words})=><div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{words.toLocaleString()} words</dd></div>)}
+      </dl>
+      {!!copy.issues.length&&<details className="text-sm"><summary className="cursor-pointer font-medium">{copy.issues.length} {copy.issues.length===1?'point':'points'} to review</summary>
         <ul className="list-disc space-y-2 pl-5 pt-2">{copy.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>
       </details>}
     </section>)}

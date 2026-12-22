@@ -35,8 +35,8 @@ function proposedText(part:string,section:string){
     return chunk.split(/(?<=[.!?])(?=\s)/).map(sentence=>{
       if(!plannedPhrases(sentence).length)return sentence;
       const studySubject=/\b(?:this|the|an|our|a short)\s+(?:proposed |planned |descriptive |anonymous )?(?:survey|study|research|project|investigation|census)\b/i;
-      const findingSubject=/^\s*(?:It|(?:The )?(?:findings|results)) will (?:also )?(?:provide|give|distinguish|estimate|describe|examine|assess|benefit|not represent|be reported|be presented|be usable|be limited|be useful)\b/i;
-      const plannedOutcome=section==='chapter1'&&/\b(?:outcomes? will be measured|benchmark against which [^.!?]+ will be described|researcher will gain experience)\b/i.test(sentence);
+      const findingSubject=/^\s*(?:It|(?:The )?(?:findings|results|proportions)) will (?:also )?(?:allow|add|provide|give|distinguish|estimate|describe|examine|assess|benefit|not represent|be reported|be presented|be usable|be limited|be useful)\b/i;
+      const plannedOutcome=section==='chapter1'&&/\b(?:outcomes? will be measured|benchmark against which [^.!?]+ will be described|researcher will gain experience|(?:findings|results) will not represent|(?:findings|results) describe [^.!?]+ and will not support)\b/i.test(sentence);
       if(section!=='chapter3'&&!plannedOutcome&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!studySubject.test(sentence)&&!findingSubject.test(sentence))return sentence;
       if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to(?! institutional (?:review )?requirements)|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
       return sentence

@@ -16,7 +16,7 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
   ]:[
     'introduction: a plain string listing Chapter One sections.',
     'background: array of five paragraph objects moving from wider evidence towards Uganda and the local inquiry. Use different sources. About 70 words per paragraph. Qualitative findings only here: no percentages, counts, odds ratios, confidence intervals or digits. Put the single numerical result in statementOfProblem only.',
-    'statementOfProblem: exactly THREE objects, 40-48 words each across ALL fields, 125-145 words total. First: expected practice. Second: actual supported magnitude with ONE exact percentage if available, the correct group and setting, not a local estimate. Third: practical consequences if unresolved, the precise local gap and study purpose. No methods, repeated objectives or general benefits. Use source:0 and finding:"" for local reasoning only.',
+    'statementOfProblem: exactly THREE objects, each 46-52 words across ALL fields. First: expected practice and why it matters to this group. Second: actual supported magnitude with ONE exact percentage if available, the correct group and setting, not a local estimate. Third: practical consequences if unresolved, the precise local gap and study purpose. No methods, repeated objectives or general benefits. Use source:0 and finding:"" for local reasoning only.',
     ...(timingTopic(title)?['Measure timing of the FIRST antenatal visit. Never substitute facility delivery, adequacy, total contacts or travel duration for early attendance. '+(papers[0]&&timingRate(papers[0].notes)?'Use the exact first-visit timing percentage from paper 1 with its actual subgroup and period. Do not claim that this is the proposed hospital rate.':'If no timing percentage is supported, state the evidence gap without a substitute statistic.')]:[]),
     'justification: plain string on why this study is needed now, 70-90 words. significance: plain string, beneficiaries and practical uses in 80-100 words. scope: object with three short strings {"content":"...","geographical":"...","time":"..."} without labels, combined under 100 words.',
     ...['background','statementOfProblem','justification','significance','scope'].map(id=>sectionInstruction(section,id))
@@ -29,6 +29,8 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
     'All background and problem statement array members MUST be objects even where no paper applies. For plans use {"lead":"","source":0,"finding":"","analysis":"entire paragraph here"}. Never add keys like expected, problem or text. A literature introduction must have the keys lead, source, finding, analysis. Do not express figures as words such as more than half or a majority.',
     'A paragraph object is {"lead":"brief framing or empty","source":1,"finding":"one sentence reporting a specific published result","analysis":"interpretation and limitations"}. Source is the integer ID of the exact paper. The app inserts its citation. The finding MUST be a single sentence, never a quotation. Use at least THREE distinctive words from the result. Retain the population, direction, outcome and setting. Never turn a study aim into a finding. Skip irrelevant papers.',
     'Use qualitative findings without digits, rates or fractions except for the problem statement. NEVER include two percentages, confidence intervals or separate statistics in one sentence. Do not interpret numbers with words such as majority or less than half. Put all published facts ONLY in finding. Lead and analysis are your reasoning or planned study context, not extra results. Do not invent local data, approvals or effects. Do not claim cause. Avoid stock phrases, especially "underscores the need", "complex", "typically", "it is important to note", and never refer to supplied material.',
+    'Describe differences between outcomes carefully. Never say that the study site lacks data or services just because no local estimate was supplied. State what the reviewed evidence does not establish. Do not invent a guideline or assign a recommendation to an organisation. Avoid repeating the same finding across background and problem statement.',
+    'Do not call multi-site or regional findings national or generalise to all Ugandans. Name only documented sites. Keep the scope of each interpretation consistent with its source. Use a Ugandan survey, not an Ugandan survey. Never refer to the supported magnitude, supplied papers or missing inputs in manuscript prose.',
     'Only return the requested sections. Do not echo title, notes, objectives, focus or sources. Each lead is empty or a complete sentence, never a label. Only the finding field may contain published facts. Keep study groups distinct; contextual evidence from other groups cannot estimate this local outcome.',
     JSON.stringify({title,notes,objectives:goals,focus:literature?goals[part]:undefined})
   ].join('\n');
@@ -47,7 +49,16 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
 function prose(s:unknown){
   if(typeof s!=='string'||/[<>]|https?:/i.test(s)||extractResearchCitations(s).length)
     throw Error('Use plain text without extra citations.');
-  return s.trim().replace(/&/g,'&amp;');
+  return s.trim().replace(/\b([Aa])n Ugandan\b/g,'$1 Ugandan').replace(/&/g,'&amp;');
+}
+
+// "Uganda" and a list of study sites do not establish a national sampling frame.
+export function unsupportedReach(text:string,source:string){
+  const positive=text.replace(/\b(?:not|neither|no|cannot|does not|do not|did not|rather than|without)\s+(?:(?:be|a|an|assumed|treated|as|provide|represent|establish|give|support|considered|imply)\s+){0,5}national(?:ly)?\b/gi,'');
+  const national=/\b(?:nationwide|across (?:all of |the whole of )?Uganda|throughout Uganda|national(?:ly)?[ -](?:representative|multi[- ]?site|survey|study|sample|data|estimate|figure|rate|finding|prevalence|coverage|cohort|population|level|pattern))\b/i;
+  if(!national.test(positive))return false;
+  const frame=source.replace(/\b(?:not|no|without|non)[ -](?:a |an )?national(?:ly)?\b/gi,'');
+  return !/\b(?:nationwide|nationally representative|national (?:sample|survey|cohort|cross.sectional study)|Uganda demographic and health survey|UDHS)\b/i.test(frame);
 }
 
 export function linked(row:any,papers:ChapterSource[],allowPlan=false){
@@ -63,6 +74,8 @@ export function linked(row:any,papers:ChapterSource[],allowPlan=false){
   if(/\b(?:\d+(?:\.\d+)?\s*(?:%|per cent)|(?:one|two|three|four|a) (?:in \w+|quarters?|thirds?)|(?:fewer|less|more) than half|majority of)\b/i.test(lead+' '+analysis)||/\d\s*%/.test(lead+' '+analysis))throw Error('Keep numerical interpretations in the linked finding.');
   const paper=Number.isInteger(row.source)&&papers[row.source-1];
   if(!paper||!finding||/[.!?]\s+[A-Z]/.test(finding))throw Error('Use one finding with one listed source.');
+  if(unsupportedReach([lead,finding,analysis].join(' '),paper.title+' '+paper.notes))
+    throw Error('National coverage is not established by this note. Name only the sampled sites and population, including in the commentary.');
   const sentence=finding.replace(/[.?!]+$/,'')+' '+paper.citationText.replace(/&/g,'&amp;')+'.';
   checkedAttribution(sentence,[paper]);
   return '<p>'+[lead,sentence,analysis].filter(Boolean).join(' ')+'</p>';
@@ -109,6 +122,11 @@ export function evidenceSection(id:string,value:any,papers:ChapterSource[],part:
     if(!paragraphs.length)throw Error('No linked evidence paragraphs passed review.');
     if(id!=='body')return paragraphs.join('');
     const synthesis=prose(value.synthesis);
+    if(used.size<2){
+      issues.push('Theme '+(part+1)+' synthesis withheld: fewer than two distinct findings remain.');
+      return '<h3>2.1.'+(part+1)+' '+prose(value.heading)+'</h3>'+paragraphs.join('');
+    }
+    if(paragraphs.length<rows.length)issues.push('Theme '+(part+1)+': recheck the comparison against the retained findings only.');
     if(/\d\s*(?:%|per cent|percent)|\b(?:proves?|guarantees?|caused by|prevalence was)\b/i.test(synthesis.replace(/\b(?:cannot|did not|does not|do not|unable to) prove\b/gi,''))){
       issues.push('Theme '+(part+1)+' synthesis withheld: check new results or causal claims against the cited findings.');
       return '<h3>2.1.'+(part+1)+' '+prose(value.heading)+'</h3>'+paragraphs.join('');

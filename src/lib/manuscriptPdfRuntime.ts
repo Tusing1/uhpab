@@ -96,12 +96,16 @@ export async function renderManuscriptPdf(model: ManuscriptPdfModel, fonts: Manu
   }
   let previous: Record<string, number> = {};
   const headingBreaks = new Set<string>();
+  // A trailing margin can create a page of its own just before the next
+  // chapter forces another break. Keep spacing between flowing paragraphs.
+  const endsPage = new Set(model.blocks.flatMap((block,index)=>
+    block.breakBefore && index>0 ? [model.blocks[index-1].id] : []));
   const inline = (runs: ManuscriptRun[]) => runs.map(run => {
     const targets = run.linkToDestination ? citationTargets.get(run.linkToDestination) : undefined;
     return { ...run, linkToDestination: targets?.length === 1 ? targets[0] : undefined, decoration: run.underline ? 'underline' as const : undefined };
   });
   const p = (block: ManuscriptParagraph): ContentText & { id: string } => ({ id: block.id, text: inline(block.runs), bold: !!block.level, headlineLevel: block.level || undefined,
-    alignment: block.alignment, lineHeight: block.single ? 1 : 1.7, margin: [block.hanging ? block.indentPoints || 36 : 0, block.level ? 10 : 0, 0, block.level ? 3 : block.spaceAfter || 0], leadingIndent: block.hanging ? -(block.indentPoints || 36) : undefined });
+    alignment: block.alignment, lineHeight: block.single ? 1 : 1.7, margin: [block.hanging ? block.indentPoints || 36 : 0, block.level ? 10 : 0, 0, endsPage.has(block.id) ? 0 : block.level ? 3 : block.spaceAfter || 0], leadingIndent: block.hanging ? -(block.indentPoints || 36) : undefined });
   // Measure cover blocks with the embedded font, then distribute the remaining
   // vertical space between them instead of inserting blank paragraphs.
   const cover = model.blocks.filter((block): block is ManuscriptParagraph => block.region === 'cover' && block.kind === 'paragraph');

@@ -10,11 +10,13 @@ import {dataset} from './studyData';
 import {responseBatch} from './responseBatch';
 import {publishAnalysis} from './responseAnalysis';
 import {buildRespondentProfile} from './respondentProfile';
-import {assembleReport,comparisonFit,comparisonIssue,reportRequest,reportRevisionPrompt,type Comparison} from './fullReport';
+import {assembleReport,comparisonFit,comparisonIssue,inventedPracticeItem,reportRequest,reportRevisionPrompt,type Comparison} from './fullReport';
 import {reportRevisions} from './reportAlignment';
 import {applyRevisions} from './reportTransition';
 import {abbreviationEntries,budgetPage,instrumentCountPreview,instrumentDefinitions,schedulePage,termPage} from './manuscriptReadiness';
 import {studentPlan} from './studentPlan';
+import {manuscriptProseMetrics} from './manuscriptContent';
+import {sectionDraftBudget} from './sectionDraftBudgets';
 import {academicConsistency} from './academicConsistency';
 import {fieldPages,type PracticePlan} from './practicePlans';
 
@@ -87,8 +89,12 @@ export function practiceCopy(t:PracticePlan,source:Chapters,kind:'proposal'|'rep
     approval:p('No approval has been granted for this training exercise.')};
   const project={title,chapters,student:{name:'TRAINING ONLY - NOT FOR SUBMISSION',htin:'PRACTICE',className:t.course},compactResults:true,reviewCopy:true};
   const plan=studentPlan(project,kind);
+  const lengths=[
+    ['Problem statement',chapters.chapter1.statementOfProblem],['Literature review',chapters.chapter2.body],
+    ['Study design',chapters.chapter3.studyDesign],['Discussion',chapters.chapter5?.discussionOfFindings]
+  ].filter(([,html])=>html).map(([label,html])=>({label,words:manuscriptProseMetrics(html).words}));
   const checks=academicConsistency(plan,chapters,kind,true);
-  return {kind,project,matched:plan.audit.matchedCount,issues:[...new Set([...warnings,...checks.findings.map(f=>f.message)])]};
+  return {kind,project,lengths,matched:plan.audit.matchedCount,issues:[...new Set([...warnings,...checks.findings.map(f=>f.message)])]};
 }
 
 export type PracticeCopy=ReturnType<typeof practiceCopy>;
@@ -138,6 +144,26 @@ export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
       result.problems=result.problems.filter(message=>!repaired.some(id=>message.startsWith(id+':')));
       result.problems.push(...fresh.problems.filter(message=>!message.includes(':')||missing.some(id=>message.startsWith(id+':'))));
     }
+    const design=result.items.find(x=>x.id==='studyDesign');
+    const budget=sectionDraftBudget('chapter3','studyDesign');
+    if(design&&budget&&spare()>0){
+      const size=manuscriptProseMetrics(design.html);
+      if(size.words>budget.maxWords||size.characters>budget.maxCharacters){
+        const shorter=await ask([
+          'Return JSON only: {"studyDesign":"<p>...</p>"}. Shorten the given training design to three sentences, 45 to 55 words. No citations, numbers, dates, location or repeated title.',
+          'Preserve the quantitative descriptive cross-sectional survey, why it fits the two measures and why it cannot establish causality. Do not change methods.',
+          JSON.stringify({objectives:t.objectives,design:design.html})
+        ].join('\n'),stage+': concise design');
+        try{
+          const subset={...batch,group:{...group,fields:{studyDesign:group.fields.studyDesign}}};
+          const candidate=reviewBatch(subset,shorter,chapters.references.content,t.title,t.notes).items[0]?.html;
+          if(candidate&&['quantitative','descriptive','cross.sectional','(?:cannot|does not|unable to|cannot be used to) [^.]{0,35}caus'].every(term=>new RegExp(term,'i').test(candidate))){
+            const length=manuscriptProseMetrics(candidate);
+            if(length.words>=40&&length.words<=budget.maxWords&&length.characters<=budget.maxCharacters)design.html=candidate;
+          }
+        }catch{ /* Keep the checked original and its length notice. */ }
+      }
+    }
     warnings.push(...result.problems);
     for(const {id,html} of result.items){
       if(group.section==='chapter2'&&id==='introduction'&&await requireOpeningFit(html)==='unknown')warnings.push(checkManually);
@@ -158,7 +184,11 @@ export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
   while(spent<cap){
     const raw=await ask(reason?reportRevisionPrompt(request,reason):request,reason?'Checking discussion':'Findings and discussion');
     let assembled;
-    try{assembled=assembleReport(title,report,true,choices,raw,'',context)}
+    try{
+      if(inventedPracticeItem(raw,[...questions.map(q=>q.prompt),'Age band']))
+        throw Error('Only age and the two stated questions were included. Do not introduce other questionnaire items or cross-tabulations.');
+      assembled=assembleReport(title,report,true,choices,raw,'',context);
+    }
     catch(e){reason=e instanceof Error?e.message:'Check the report format.';continue}
     const revised=applyRevisions(assembled.chapters,reportRevisions(assembled.chapters,title,{1:'Yes',2:'Yes'}));
     ready(practiceCopy(t,revised.chapters,'report',[...warnings,...assembled.notices]));

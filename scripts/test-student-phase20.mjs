@@ -303,6 +303,16 @@ for(const source of [project,saved]){
    assert.equal(measured.openingFit,over?'over':'fits');
    assert.equal(a.renderedGuidance(source.type,openingModel,measured).some(s=>s.includes('2.0 exceeds half a page')),over);
    console.log('PASS',source.type,'half-page text check', measured.openingFit);
+   if(source.type==='proposal'){
+     // At 12 pt Tinos, 29 lines fit the page, but a trailing 24 pt gap does not.
+     const lines=Array.from({length:30},(_,i)=>({
+       id:'manuscript-gap-'+i,kind:'paragraph',region:'main',level:0,alignment:'left',
+       runs:[{text:i===29?'Next chapter':'A single line of prose.'}],spaceAfter:i===28?24:0,breakBefore:i===29
+     }));
+     const boundary=await a.renderManuscriptPdf({title:'Chapter break',version:model.version,blocks:lines},tinos);
+     assert.equal(boundary.pages,2,'A trailing space must not create a footer-only page.');
+     assert.equal(boundary.pageMap[lines[29].id],2);
+   }
    const alternate=await a.renderManuscriptPdf(model,tinos);
    if(source.type==='report'){
      const studio=await a.renderManuscriptPdf(studioModel,tinos);

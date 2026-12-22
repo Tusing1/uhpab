@@ -15,7 +15,7 @@ await build({stdin:{resolveDir:process.cwd(),contents:`
   export {responseBatch} from './src/lib/responseBatch';
   export {publishAnalysis} from './src/lib/responseAnalysis';
 `},bundle:true,platform:'node',format:'esm',alias:{'@':resolve('src')},outfile});
-const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,comparisonFit,
+const {inventedPracticeItem,deniesMeasuredItem,reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,comparisonFit,
   reportRevisions,applyRevisions,plannedMethods,reportNumbers,
   chapterFiveReview,recommendationGaps,synthesisPreviews,
   dataset,responseBatch,publishAnalysis,reviewObjectives}=await import(pathToFileURL(outfile));
@@ -34,6 +34,16 @@ assert.ok(comparisonFit('Antenatal care','First visit by 12 completed weeks?','E
 assert.match(comparisonFit('Nurses','Hand hygiene before patient contact','Nurses reported compliance.').note,/Overall compliance/);
 const shortage=(s)=>comparisonFit('Hand hygiene among nurses','Did a lack of water affect practice?',s);
 assert.ok(shortage('Health care workers reported water shortages.').score>shortage('Water for household use.').score);
+assert.equal(shortage('Nurses in Uganda reported long shifts.').score,0);
+assert.ok(shortage('Health workers reported water shortages.').score>shortage('Nurses reported handwashing with soap and water.').score);
+assert.match(history('Women underwent screening last month.').note,/recall period/);
+const items=['Did transport costs make attending antenatal care difficult?'];
+assert.ok(inventedPracticeItem('What is missing is cross-tabulation with timing and wealth items.',items));
+assert.ok(!inventedPracticeItem('No wealth items were included.',items));
+assert.ok(!inventedPracticeItem('The wealth item was measured.',['How much household wealth was reported?']));
+assert.equal(deniesMeasuredItem('The records do not measure distance, transport costs or awareness.',items),true);
+assert.equal(deniesMeasuredItem('The records do not measure the effect of transport costs.',items),false);
+assert.equal(deniesMeasuredItem('The study did not measure transport costs.',[]),false);
 const statements=[
   'Kado (2025) reported varied attendance at practical sessions among trainees.',
   'Kado (2025) described barriers to placements among trainees.',
@@ -179,6 +189,11 @@ assert.equal(main(ready).supported,true);
 assert.equal(main({...ready,chapter4:{objectiveFindings:ready.chapter4.objectiveFindings.replace('0 of 2','1 of 2')}}).supported,false);
 assert.equal(chapterFiveReview({...ready,references:{}}).checks.length>=2,true);
 assert.deepEqual(recommendationGaps('The tutor should review attendance using registers before each placement.'),[]);
+assert.deepEqual(recommendationGaps('For training only: Tutor to assign students a comparison using a checklist during the next session.'),[]);
+assert.ok(recommendationGaps('Tutor to student ratio by district.').includes('the action'));
+assert.deepEqual(recommendationGaps('Supervisors should compare the items using a checklist in a March 2027 tutorial.'),[]);
+assert.deepEqual(recommendationGaps('By the end of the term, tutors should review timing against card examples.'),[]);
+assert.match(plannedMethods({chapter1:{significance:'<p>The proportions will allow the team to plan.</p>'}})[0].items[0].suggestion,/proportions would allow/);
 assert.equal(recommendationGaps('Changes are needed.').length,4);
 assert.ok(chapterFiveReview(ready).actions.some(t=>t.includes('distinct action')));
 const links=chapterFiveReview(ready).evidenceLinks();

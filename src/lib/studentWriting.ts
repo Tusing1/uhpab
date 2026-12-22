@@ -15,6 +15,8 @@ const messages:Record<string,string>={
   usage_unavailable:'Usage could not be checked. No draft was requested.',
 };
 export const usageChanged='student-writing-changed';
+// A reservation refused before the provider was called, not a generation failure.
+export class WritingCooldown extends Error {}
 
 export async function studentWriting(prompt?:string):Promise<Usage & {text?:string}> {
   const revision=getKeyRevision();
@@ -30,6 +32,7 @@ export async function studentWriting(prompt?:string):Promise<Usage & {text?:stri
   if(revision!==getKeyRevision() || owner!==getKeyOwner()) throw Error('Account changed. Draft discarded.');
   const failure=error?.context instanceof Response?await error.context.json().catch(()=>null):null;
   if(prompt!==undefined) window.dispatchEvent(new CustomEvent(usageChanged,{detail:{owner,provider:data?.provider}}));
+  if(error?.context?.status===429&&failure?.code==='wait')throw new WritingCooldown(messages.wait);
   if(error) throw Error(failure?.code==='daily_limit'?writingNotice(failure):messages[failure?.code] || (error.context?.status===401?messages.login:'Writing service unavailable. No automatic retry was made.'));
   if(prompt!==undefined && !data?.text?.trim()) throw Error(messages.incomplete);
   return data;

@@ -34,7 +34,7 @@ await build({
     "export {recommendationGaps} from '@/lib/chapterFiveReview';",
     "export * from '@/lib/practicePlans';",
     "export * from '@/lib/practiceManuscript';",
-    "export {synthesisIssues} from '@/lib/evidenceParagraphs';",
+    "export {synthesisIssues,unsupportedReach} from '@/lib/evidenceParagraphs';",
     "export {lifetimeConflict} from '@/lib/reportReasoning';",
     "export {instrumentChecks} from '@/lib/draftQuality';",
     "export {currentAnalysis} from '@/lib/responseAnalysis';",
@@ -52,12 +52,19 @@ for(const topic of app.practicePlans){
   const c=app.practiceBase(topic);
   assert.deepEqual(app.instrumentChecks(c.appendices.tools,topic.notes),[]);
   assert.equal(app.instrumentItems(c).length,3);
+  const sectioned={...c,chapter3:{researchInstruments:'<p>Section A has one question. Section B has two questions: A1 and B1.</p>'}};
+  assert.equal(app.instrumentDiscrepancy(sectioned),undefined);
+  assert.equal(app.instrumentCountPreview(sectioned),undefined);
+  sectioned.chapter3.researchInstruments+='<p>The instrument consists of five questions.</p>';
+  assert.match(app.instrumentCountPreview(sectioned),/Section A has one question.*consists of 3 coded questions/);
   const {report}=app.practiceFindings(c,topic);
   assert.deepEqual(app.currentAnalysis(report).map(f=>[f.valid,f.missing,f.rows[0].frequency]),[[29,1,topic.yes[0]],[30,0,topic.yes[1]]]);
   assert.equal(c.chapter4,undefined);
   const preview=app.practiceCopy(topic,c,'proposal',[]);
   const long=app.practiceCopy(topic,{...c,chapter3:{studyDesign:'<p>'+'Long description. '.repeat(40)+'</p>'}},'proposal',[]);
   assert.ok(long.issues.some(message=>message.startsWith('Study design is 80 words')));
+  assert.equal(long.lengths.find(row=>row.label==='Study design').words,80);
+  assert.ok(c.appendices.tools.includes(topic.boundary));
   assert.match(preview.project.chapters.appendices.budget,/73,100/);
   assert.match(preview.project.chapters.preliminaryPages.declaration,/Not for submission/);
   assert.equal(c.appendices.budget,undefined);
@@ -248,6 +255,11 @@ assert.equal(app.backgroundEvidence('Timing of antenatal care attendance',candid
 assert.equal(app.backgroundEvidence('Hand hygiene',candidates)[0],sources[0]);
 assert.equal(candidates[0],sources[0]);
 const originalRow={source:1,finding:'Observed hand hygiene compliance increased in the hospitals.'};
+assert.ok(app.unsupportedReach('This national multi-site finding describes all women.','Three sites in Kampala and Mbarara, Uganda.'));
+assert.ok(app.unsupportedReach('A national survey showed a gap.','The study was not nationally representative.'));
+assert.ok(!app.unsupportedReach('These findings do not establish a national rate.','Three sites in Kampala and Mbarara.'));
+assert.ok(!app.unsupportedReach('A national survey described the sample.','Nationally representative survey.'));
+assert.ok(app.planEvidenceRepair(batch,JSON.stringify({background:[{...originalRow,analysis:'This national estimate applies throughout Uganda.'}]})));
 for(const [section,id,low,high] of [['chapter1','statementOfProblem',120,180],['chapter2','body',1550,1850]]){
   for(const n of [low-1,low,high,high+1])assert.equal(Boolean(app.precisionNotice(section,id,n)),n<low||n>high);
 }
@@ -258,6 +270,12 @@ const lengthPlan=app.precisionPlan(batch,problemDraft);
 assert.ok(lengthPlan.before>180);
 const edits=[0,1,2].map(index=>({index,lead:'',analysis:reasoning.repeat(4)}));
 const newProblem=lengthPlan.merge(JSON.stringify(edits));
+const dated=JSON.parse(problemDraft);
+dated.fields.statementOfProblem[0].analysis='The survey is planned for March 2027. '+reasoning.repeat(3);
+const lockedPlan=app.precisionPlan(batch,JSON.stringify(dated));
+const lockedResult=JSON.parse(lockedPlan.merge(JSON.stringify(edits))).fields;
+assert.deepEqual(lockedResult.statementOfProblem[0],dated.fields.statementOfProblem[0]);
+assert.equal(lockedResult.statementOfProblem[1].analysis,edits[1].analysis.trim());
 assert.notEqual(newProblem,problemDraft);
 const kept=JSON.parse(newProblem).fields;
 assert.deepEqual(kept.background,[originalRow]);
