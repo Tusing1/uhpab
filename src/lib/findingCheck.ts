@@ -43,12 +43,15 @@ function changedGroup(claim: string, passage: string) {
 const peopleRate = /%\s+of\s+(?:the\s+)?(?:nurses|women|mothers|midwives|patients|health workers|respondents|participants)\b/;
 const eventsRate = /%\s+of\s+(?:the\s+)?(?:observed\s+)?(?:opportunities|shifts|visits|procedures|occasions)\b/;
 const percent = (s: string) => findingNumbers(s).filter(v => v.endsWith('%'));
+const ageBand=/\baged\s+(\d{1,3})\s*(?:to|[-\u2013])\s*(\d{1,3})\s+years\b/g;
+const earlyVisit=/\b(?:first trimester|first three months|early (?:booking|attendance|initiation|anc|antenatal))\b/;
 
 function consistent(claim: string, passage: string) {
   if (negative.test(claim) !== negative.test(passage)) return false;
   if ((rising.test(claim) && falling.test(passage)) ||
       (falling.test(claim) && rising.test(passage))) return false;
   const rates = percent(claim);
+  if(rates.length&&earlyVisit.test(claim)&&!earlyVisit.test(passage))return false;
   if (allSubjects.test(claim) && subgroup.test(passage) && !allSubjects.test(passage)) return false;
   if ((peopleRate.test(claim) && eventsRate.test(passage)) ||
       (eventsRate.test(claim) && peopleRate.test(passage))) return false;
@@ -66,10 +69,30 @@ function consistent(claim: string, passage: string) {
 export function findingIssue(sentence: string, notes: string) {
   const claim = normalise(sentence);
   const source = normalise(notes);
-  const numbers = findingNumbers(claim);
+  let numbers = findingNumbers(claim);
+  // One explicitly described study population can qualify its own percentage.
+  // Do not pool numerical outcomes, or pool ages across multiple subgroups.
+  const [band]=claim.matchAll(ageBand);
+  if(band&&numbers.length===3&&percent(claim).length===1){
+    const ranges=[...source.matchAll(ageBand)];
+    if(ranges.length!==1||band[1]!==ranges[0][1]||band[2]!==ranges[0][2]||Number(band[1])>=Number(band[2]))
+      return 'Check the age range against the study population.';
+    const population=source.split(/[.!?]\s+/).find(s=>s.includes(ranges[0][0])&&!percent(s).length);
+    if(population&&/\b(?:study|survey|recruited|participants|sample)\b/.test(population)&&
+      !changedGroup(claim,population)&&!/\b(?:subgroup|compared|versus|groups)\b/.test(source)){
+      const descriptors=(s:string)=>new Set((s.match(/\b(?:adolescents?|mothers?|women|nurses?|children|trainees?|refugees?|urban|rural)\b/g)||[]).map(w=>w.replace(/s$/,'')));
+      const group=descriptors(population),reported=descriptors(claim);
+      if(group.size>=2&&group.size===reported.size&&[...reported].every(w=>group.has(w)))numbers=percent(claim);
+    }
+  }
   if (national.test(claim) && !national.test(source))
     return 'Check the study area. The finding does not establish a national estimate.';
   if (!numbers.length) {
+    // A phrase from the rationale or aim is not a measured outcome.
+    const results=notes.split(/(?:^|[.!?]\s*|\n)Results\s*[:.]?\s*(?=[A-Z])/);
+    if(results.length===2&&/\bawareness of past screening\b/.test(claim)&&
+      !/\bawareness of past (?:screening|ccs)\b/i.test(results[1]))
+      return 'Distinguish knowledge of screening from having undergone screening. Cite the measured result only.';
     // An exact statement with only its polarity reversed is not a paraphrase.
     // Leave other non-numerical paraphrases to the reviewer.
     const phrase = (v: string) => v.replace(/\b(?:not|never)\b/g, ' ')

@@ -5,15 +5,17 @@ import {extractResearchCitations} from './researchCitations';
 
 export function evidenceRequest(section:string,title:string,notes:string,goals:string[],papers:ChapterSource[],part:number){
   const literature=section==='chapter2';
+  // Allow for a short heading, the synthesis and the author-year citations.
+  const perStudy=Math.max(40,Math.min(72,Math.round((1690/goals.length-88)/Math.max(1,papers.length))-4));
   const shape= literature ? [
     part===0?'introduction: ONE paragraph object, 45-65 words. Begin with the outcome using the exact topic terms (before the word among), then give one paraphrased finding from source 1 and end with the order of review. No gaps here.':'Do NOT include an introduction.',
     'body: {"heading":"short theme name without numbering","paragraphs":[paragraph objects],"synthesis":"final comparative synthesis and local gap"}',
-    'Develop only objective '+(part+1)+'. Write one independent paragraph for EACH relevant paper. Do not group multiple papers in the same paragraph. Review every source before selecting the relevant ones. Order them by theme, not by number. Aim for '+Math.ceil(20/goals.length)+' or more distinct sources here when relevant. Each paragraph should be about '+(goals.length===2?'65-80':'60-75')+' words. Keep individual studies distinct. Synthesis: compare their settings, measures and limitations and explain the specific local gap in 90-120 words. Do not claim no studies exist.',
+    'Develop only objective '+(part+1)+'. Write one independent paragraph per relevant paper. Review every paper, ordered thematically. Aim for at least '+Math.ceil(20/goals.length)+' distinct sources if relevant. Use empty lead for body paragraphs, one concise finding and one specific critical interpretation. Combined finding and analysis: '+(perStudy-4)+' to '+(perStudy+3)+' words per paper, not per field. Compare settings, measures and limitations in an 80-95 word synthesis ending with the local gap. No new study results in the synthesis.',
     sectionInstruction('chapter2','body')+' The minima apply to the whole combined chapter.'
   ]:[
     'introduction: a plain string listing Chapter One sections.',
     'background: array of five paragraph objects moving from wider evidence towards Uganda and the local inquiry. Use different sources. About 70 words per paragraph.',
-    'statementOfProblem: array of three paragraph objects. Ideal practice, actual supported magnitude with ONE exact percentage if available, consequences and precise gap. A total of 140-175 words. Use source:0 and finding:"" in paragraphs with only study plans or rationale.',
+    'statementOfProblem: exactly THREE objects, 40-48 words each across ALL fields, 125-145 words total. First: expected practice. Second: actual supported magnitude with ONE exact percentage if available, the correct group and setting, not a local estimate. Third: practical consequences if unresolved, the precise local gap and study purpose. No methods, repeated objectives or general benefits. Use source:0 and finding:"" for local reasoning only.',
     ...(timingTopic(title)?['Measure timing of the FIRST antenatal visit. Never substitute facility delivery, adequacy, total contacts or travel duration for early attendance. '+(papers[0]&&timingRate(papers[0].notes)?'Use the exact first-visit timing percentage from paper 1 with its actual subgroup and period. Do not claim that this is the proposed hospital rate.':'If no timing percentage is supported, state the evidence gap without a substitute statistic.')]:[]),
     'justification: plain string on why this study is needed now, 70-90 words. significance: plain string, beneficiaries and practical uses in 80-100 words. scope: object with three short strings {"content":"...","geographical":"...","time":"..."} without labels, combined under 100 words.',
     ...['background','statementOfProblem','justification','significance','scope'].map(id=>sectionInstruction(section,id))
@@ -23,9 +25,10 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
     ...shape,
     literature?'Every finding in this review must be qualitative. No dates, sample sizes, percentages or digits in the prose. Use a direct paraphrase of the result, not a quotation.':
     'In a numerical problem statement copy one exact percentage and the corresponding measure and population from one source note. Do not convert counts into percentages. If none is available, describe the observed gap without inventing numbers. Never include numbers in background findings. Write any study plans in the analysis, never in the published result.',
-    'All background and problem statement array members MUST be objects even where no paper applies. For plans use {"lead":"...","source":0,"finding":"","analysis":"..."}. A literature introduction must have the keys lead, source, finding, analysis. Never use a text key. Do not express figures as words such as more than half or a majority.',
+    'All background and problem statement array members MUST be objects even where no paper applies. For plans use {"lead":"","source":0,"finding":"","analysis":"entire paragraph here"}. Never add keys like expected, problem or text. A literature introduction must have the keys lead, source, finding, analysis. Do not express figures as words such as more than half or a majority.',
     'A paragraph object is {"lead":"brief framing or empty","source":1,"finding":"one sentence reporting a specific published result","analysis":"interpretation and limitations"}. Source is the integer ID of the exact paper. The app inserts its citation. The finding MUST be a single sentence, never a quotation. Use at least THREE distinctive words from the result. Retain the population, direction, outcome and setting. Never turn a study aim into a finding. Skip irrelevant papers.',
     'Use qualitative findings without digits, rates or fractions except for the problem statement. NEVER include two percentages, confidence intervals or separate statistics in one sentence. Do not interpret numbers with words such as majority or less than half. Put all published facts ONLY in finding. Lead and analysis are your reasoning or planned study context, not extra results. Do not invent local data, approvals or effects. Do not claim cause. Avoid stock phrases, especially "underscores the need", "complex", "typically", "it is important to note", and never refer to supplied material.',
+    'Only return the requested sections. Do not echo title, notes, objectives, focus or sources. Each lead is empty or a complete sentence, never a label. Only the finding field may contain published facts. Keep study groups distinct; contextual evidence from other groups cannot estimate this local outcome.',
     JSON.stringify({title,notes,objectives:goals,focus:literature?goals[part]:undefined})
   ].join('\n');
   const included:ChapterSource[]=[],data:string[]=[];
@@ -71,8 +74,14 @@ export function evidenceSection(id:string,value:any,papers:ChapterSource[],part:
   if(['background','statementOfProblem','body'].includes(id)){
     const rows=id==='body'?value.paragraphs:value;
     if(!Array.isArray(rows)||!rows.length)throw Error('Missing evidence paragraphs.');
+    const used=new Set<number>();
     const paragraphs=rows.flatMap((row,i)=>{
-      try{return [linked(row,papers,id!=='body')]}
+      try{
+        const paragraph=linked(row,papers,id!=='body');
+        if(id==='body'&&used.has(row.source))throw Error('This paper already has a paragraph in this theme. Check whether the findings should be combined.');
+        used.add(row.source);
+        return [paragraph];
+      }
       catch(e){
         // Keep valid sibling paragraphs, but flag incomplete sections before insertion.
         const group=id==='body'?'Theme '+(part+1):id+':';

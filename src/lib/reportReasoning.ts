@@ -34,7 +34,14 @@ export function withoutSourceBounds(text:string,source:string){
 }
 
 export function reasoningIssue(text:string, majority:string|undefined, discussion:boolean, comparison='') {
-  if(causalClaim(text)) return 'Describe the result without claiming cause and effect.';
+  // A question about knowledge can itself contain a causal proposition. Exempt
+  // only its verb in an explicitly attributed, verbatim matching construct.
+  const scoped=discussion&&comparison?text.replace(
+    /(?:^|(?<=[.!?]))\s*(?:the |a )?(?:cited|published|earlier) study measured (awareness that (?:[a-z-]+ ){1,5}causes? [a-z-]+(?: [a-z-]+){0,3}?)(?= among\b|[.,])/gi,
+    (sentence,construct:string)=>!/\b(?:our|simulated|local|current)\b/i.test(construct)&&
+      (' '+comparison.toLowerCase()+' ').includes(' '+construct.toLowerCase()+' ')?sentence.replace(/\bcauses?\b/i,''):sentence
+  ):text;
+  if(causalClaim(scoped)) return 'Describe the result without claiming cause and effect.';
   for(const sentence of text.split(/[.!?;]/)){
     const claim=sentence.replace(/\b(?:not|never|no|without) (?:a |the )?majority\b/gi,'');
     if(!/\b(?:majority|most (?:of )?(?:the )?(?:students|trainees|participants|respondents|nurses|people|responses|answers)|more than half|over half)\b/i.test(claim))continue;

@@ -8,6 +8,8 @@ import { extractResearchCitations } from './researchCitations';
 import { plannedPhrases } from './resultPresentation';
 import { getComponentContent } from './studentContent';
 import {instrumentDiscrepancy} from './manuscriptReadiness';
+import {manuscriptProseMetrics} from './manuscriptContent';
+import {precisionNotice} from './manuscriptPrecision';
 import type { StudentPlan, PlanStep } from './studentPlan';
 
 type Finding = { rule: string; message: string; pending: boolean; targets: PlanStep[] };
@@ -83,6 +85,12 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     }
   }
   const literature=find('chapter2','body');
+  for(const step of [find('chapter1','statementOfProblem'),literature]){
+    if(!step?.text)continue;
+    const {words}=manuscriptProseMetrics(raw(step));
+    const advice=precisionNotice(step.section,step.component,words);
+    if(words&&advice)add('draft-length',words+' words. '+advice,true,step);
+  }
   if(literature?.text) {
     const themes=literature.text.split(/(?:^|\n)\s*2\.1\.(\d+)\b/).slice(1);
     const objectives=find('chapter1','specificObjectives');

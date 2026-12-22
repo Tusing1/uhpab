@@ -101,7 +101,10 @@ export function reportRevisions(c:Chapters,title:string,choices:Measures){
     const edits=items.filter(row=>row.suggestion!==row.text);
     if(!edits.length)continue;
     for(const item of edits)parts[item.index]=item.proposed;
-    revisions.push({section,key,label,body:parts.join(''),edits});
+    const warning='These uses require actual fieldwork. The simulated results cannot guide decisions at the study site.';
+    const clarify=simulation&&section==='chapter1'&&key==='significance'&&!parts.join('').includes(warning);
+    if(clarify)parts.unshift('<p>'+warning+'</p>');
+    revisions.push({section,key,label,body:parts.join(''),edits:clarify?[{text:'Limits of simulated data',suggestion:warning},...edits]:edits});
   }
   const introduction=c.chapter3?.introduction;
   const note='This chapter describes the original study plan. The analysis used simulated data, not field observations. Recruitment, consent and data collection are described as proposed procedures only.';

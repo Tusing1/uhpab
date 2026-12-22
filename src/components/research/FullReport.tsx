@@ -7,7 +7,7 @@ import {comparisonChoices} from '@/lib/objectiveWriting';
 import {reviewObjectives} from '@/lib/literatureNotes';
 import {assembleReport,reportPrerequisites,reportRequest,reportRevisionPrompt,fields,readReportText,needsReportWriting,type ReportText} from '@/lib/fullReport';
 import {paragraphs,resultSentence,selectedSentence} from '@/lib/researchSynthesis';
-import {comparisonIssue,reportReadiness,simulationRequired,type Comparison,type ReportContext} from '@/lib/fullReport';
+import {comparisonFit,comparisonIssue,reportReadiness,simulationRequired,type Comparison,type ReportContext} from '@/lib/fullReport';
 import {currentAnalysis} from '@/lib/responseAnalysis';
 import {extractResearchCitations} from '@/lib/researchCitations';
 import {useAuth} from '@/contexts/AuthContext';
@@ -157,7 +157,10 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
             {[choice,choice.second].map((study,index)=>{
               if(!study)return null;
               const current=sources.find(s=>s.sentence===study.sentence);
-              const available=index?sources.filter(s=>extractResearchCitations(s.sentence)[0].key!==extractResearchCitations(choice.sentence)[0]?.key):sources;
+              const fit=(sentence:string)=>comparisonFit(objective,lead?.measure||'',sentence);
+              const available=sources.filter(s=>!index||extractResearchCitations(s.sentence)[0].key!==extractResearchCitations(choice.sentence)[0]?.key)
+                .sort((a,b)=>fit(b.sentence).score-fit(a.sentence).score);
+              const note=current&&fit(current.sentence).note;
               const edit=(patch:Partial<typeof study>)=>update(index?{second:{...study,...patch}}:patch);
               return <div key={index} className="min-w-0 space-y-2 border-l-2 pl-3">
                 <label className="block font-medium">{index?'Second Chapter Two study':'Chapter Two evidence'}
@@ -169,6 +172,7 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
                 </label>
                 {current&&<>
                   <p>{current.sentence}</p>
+                  {note&&<p className="text-sm text-amber-900" role="status">{note}</p>}
                   <p className="text-xs text-muted-foreground">Reference · {current.reference}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {(['population','measure'] as const).map(k=><label key={k} className="block">Source {k}

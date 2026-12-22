@@ -76,7 +76,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
         const limit=repairAllowance(draft.remaining,reserve);
         let attempt=0,last=Date.now();
         const checked=await repairPreview(task,draft.text!,limit,async correction=>{
-          setProgress('Checking evidence: correction '+(++attempt)+' of up to '+limit+'.');
+          setProgress('Checking evidence and length: correction '+(++attempt)+' of up to '+limit+'.');
           await new Promise(resolve=>setTimeout(resolve,Math.max(0,last+10500-Date.now())));
           if(!current())throw Error('Draft closed.');
           const usage=await studentWriting();
@@ -89,7 +89,6 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
         if(!current())return;
         raw=checked.raw;
         notice=checked.notice;
-        if(checked.count&&!notice)notice='Evidence repair ran. Check the revised wording, sources and synthesis before insertion.';
         if(!limit&&planEvidenceRepair(task,raw,true))notice='Automatic repair skipped to keep requests for later sections.';
       }else raw=repair?(correct?repair.plan.merge(await ask()):repair.raw):await ask();
       if(!repair&&!(managedWriting&&automatic&&index<2)){
@@ -115,8 +114,10 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const items=[];
       for(const item of sections){
         const review=draftQuality(group.section,item.id,item.html,notes,refs);
-        if((notice&&['background','statementOfProblem','body','introduction'].includes(item.id))||result.problems.some(message=>message.startsWith(item.id+':')))
-          review.issues.push('Part of this draft was withheld or replaced. Check the evidence and completeness before inserting.');
+        if(result.problems.some(message=>message.startsWith(item.id+':')))
+          review.issues.push('Check the flagged evidence and completeness before inserting.');
+        else if(notice&&['background','statementOfProblem','body','introduction'].includes(item.id))
+          review.issues.push('Automatic checks were interrupted or skipped. Review this section before inserting.');
         if(literature&&item.id==='introduction'){
           try{if(await requireOpeningFit(item.html)==='unknown')review.issues.push(checkManually)}
           catch(e){problems.push(e instanceof Error?e.message:'Check the length of 2.0.');continue}
@@ -151,7 +152,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       <p>Your title, notes and selected evidence go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Notes and previews are temporary.</p>
       {managedWriting&&index<2&&!preview&&!repair&&<label className="flex items-start gap-2">
         <input type="checkbox" className="mt-1" checked={automatic} disabled={loading} onChange={e=>setAutomatic(e.target.checked)}/>
-        <span>Check rejected evidence and skipped studies automatically
+        <span>Check evidence and section length automatically
           <span className="block text-muted-foreground">Up to 2 extra requests per preview. Review changes before inserting.</span>
         </span>
       </label>}

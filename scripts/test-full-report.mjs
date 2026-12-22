@@ -15,10 +15,19 @@ await build({stdin:{resolveDir:process.cwd(),contents:`
   export {responseBatch} from './src/lib/responseBatch';
   export {publishAnalysis} from './src/lib/responseAnalysis';
 `},bundle:true,platform:'node',format:'esm',alias:{'@':resolve('src')},outfile});
-const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,
+const {reportRequest,assembleReport,reportPrerequisites,reportReadiness,needsReportWriting,comparisonFit,
   reportRevisions,applyRevisions,plannedMethods,reportNumbers,
   chapterFiveReview,recommendationGaps,synthesisPreviews,
   dataset,responseBatch,publishAnalysis,reviewObjectives}=await import(pathToFileURL(outfile));
+const expense=(sentence)=>comparisonFit('Describe transport costs among mothers','Did transport costs delay attendance?',sentence);
+assert.ok(expense('Transport fares delayed attendance.').score>expense('Household wealth was associated with attendance.').score);
+assert.match(expense('Household wealth was associated with attendance.').note,/not a measure/);
+assert.ok(expense('Attendance at antenatal care.').score<expense('Transport fares were expensive.').score);
+const history=(s)=>comparisonFit('Uptake of screening','Have you ever undergone screening?',s);
+assert.ok(history('Women had undergone screening.').score>history('Women knew about screening.').score);
+assert.ok(history('Women reported awareness of past screening.').note);
+const shortage=(s)=>comparisonFit('Hand hygiene among nurses','Did a lack of water affect practice?',s);
+assert.ok(shortage('Health care workers reported water shortages.').score>shortage('Water for household use.').score);
 const statements=[
   'Kado (2025) reported varied attendance at practical sessions among trainees.',
   'Kado (2025) described barriers to placements among trainees.',
@@ -143,6 +152,13 @@ assert.match(training.chapters.chapter5.conclusions,/“No” was less frequent 
 assert.match(training.chapters.chapter5.conclusions,/equally frequent/);
 assert.doesNotMatch(training.chapters.chapter5.discussionOfFindings,/Yes was the selected/);
 assert.ok(training.notices.some(note=>note.includes('wrong selected answer')));
+const inventedTie=JSON.parse(raw);
+inventedTie.objectives[0].discussion='The recorded responses were tied for this item.';
+inventedTie.objectives[1].discussion='Participation was not reported by any respondents.';
+const corrected=assembleReport(title,richer,true,responses,JSON.stringify(inventedTie),'',project);
+const benefits=reportRevisions({...training.chapters,chapter1:{...training.chapters.chapter1,significance:'<p>The findings will give context. The researcher will gain experience.</p>'}},title,{});
+assert.match(benefits.find(r=>r.key==='significance').body,/These uses require actual fieldwork.*could gain experience/);
+assert.doesNotMatch(corrected.chapters.chapter5.discussionOfFindings,/were tied for this item|Participation was not reported/);
 assert.throws(()=>assembleReport(title,richer,false,responses,JSON.stringify(conflicting),'An anonymous placement survey was used.',project),/selected response is No/);
 assert.match(ready.chapter5.discussionOfFindings,/Mena \(2024\)/);
 for(const text of [ready.preliminaryPages.abstract,ready.chapter4.objectiveFindings,ready.chapter5.discussionOfFindings])

@@ -35,10 +35,12 @@ function proposedText(part:string,section:string){
     return chunk.split(/(?<=[.!?])(?=\s)/).map(sentence=>{
       if(!plannedPhrases(sentence).length)return sentence;
       const studySubject=/\b(?:this|the|an|our|a short)\s+(?:proposed |planned |descriptive |anonymous )?(?:survey|study|research|project|investigation|census)\b/i;
-      const findingSubject=/^\s*(?:It|(?:The )?findings) will (?:distinguish|estimate|describe|examine|assess|benefit|not represent|be reported|be presented|be usable|be limited|be useful)\b/i;
-      if(section!=='chapter3'&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!studySubject.test(sentence)&&!findingSubject.test(sentence))return sentence;
+      const findingSubject=/^\s*(?:It|(?:The )?(?:findings|results)) will (?:also )?(?:provide|give|distinguish|estimate|describe|examine|assess|benefit|not represent|be reported|be presented|be usable|be limited|be useful)\b/i;
+      const plannedOutcome=section==='chapter1'&&/\b(?:outcomes? will be measured|benchmark against which [^.!?]+ will be described|researcher will gain experience)\b/i.test(sentence);
+      if(section!=='chapter3'&&!plannedOutcome&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!studySubject.test(sentence)&&!findingSubject.test(sentence))return sentence;
       if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to(?! institutional (?:review )?requirements)|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
       return sentence
+        .replace(/\bthe researcher will gain experience\b/gi,'the researcher could gain experience')
         .replace(/\b([Ff]indings) will benefit\b/g,'$1 could benefit')
         .replace(/\b(The|This) (survey|study) will (cover|describe|run|ask|examine|estimate)\b/g,'$1 $2 was designed to $3')
         .replace(/\bThe study was designed to run from/g,'The proposed study period was from')

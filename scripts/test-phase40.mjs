@@ -28,6 +28,8 @@ await build({
     "export {majorityLabel,reasoningIssue,withoutProtocolBounds} from '@/lib/reportReasoning';",
     "export {withoutSourceBounds,causalClaim} from '@/lib/reportReasoning';",
     "export * from '@/lib/manuscriptReadiness';",
+    "export * from '@/lib/manuscriptPrecision';",
+    "export {checkedDraftTables} from '@/lib/proposalNotes';",
     "export {plannedMethods} from '@/lib/reportTransition';",
     "export {recommendationGaps} from '@/lib/chapterFiveReview';",
   ].join('\n')},
@@ -36,6 +38,11 @@ await build({
 });
 const app=await import(pathToFileURL(outfile));
 const {findingIssue}=app;
+const questionnaire='<table><tr><th>Item</th><th>Question</th><th>Answer choices</th></tr><tr><td>E2</td><td>March 2027</td></tr></table>';
+assert.match(app.checkedDraftTables(questionnaire,'during March 2027',true),/March 2027<\/td><td>No response required/);
+assert.throws(()=>app.checkedDraftTables(questionnaire,'during March 2027',false));
+assert.throws(()=>app.checkedDraftTables(questionnaire,'',true));
+assert.throws(()=>app.checkedDraftTables(questionnaire.replace('March 2027','Attend?'),'Attend?',true));
 const styles=['normal','bold','italics','bolditalics'];
 const fonts=paths=>Object.fromEntries(paths.map((file,i)=>[styles[i],new Uint8Array(readFileSync(file))]));
 const tinos=['400Regular','700Bold','400Regular_Italic','700Bold_Italic'].map(s=>
@@ -159,6 +166,12 @@ for(const changed of [citedClaim.replace('high','low'),citedClaim.replace('scree
   assert.ok(app.reasoningIssue(changed,lead,true,comparisonSource));
 }
 assert.ok(app.reasoningIssue(citedClaim,lead,false,comparisonSource));
+const instrument='The cited study measured awareness that smoking causes illness among adults.';
+const matched='The survey measured awareness that smoking causes illness in a workplace.';
+assert.equal(app.reasoningIssue(instrument,lead,true,matched),'');
+assert.ok(app.reasoningIssue(instrument,lead,false,matched));
+assert.ok(app.reasoningIssue(instrument,lead,true,'Another finding.'));
+assert.ok(app.reasoningIssue(instrument+' This causes missed care.',lead,true,matched));
 const sources=examples.map(e=>app.exampleWorkspace(e).sources[0]);
 const theme=app.proposalBatches(1,first.title,'Study plan',goals.join('\n'),sources);
 assert.equal(theme.length,2);
@@ -185,17 +198,63 @@ assert.equal(app.timingRate('Of antenatal attendees, 76.6% delivered in a health
 assert.equal(app.timingRate('The odds of attending antenatal care early were lower (95% CI: 0.2 to 0.6).'),false);
 assert.equal(app.timingRate('Of mothers, 41% attended their initial ANC visit within the first trimester.'),true);
 const timing={...sources[1],notes:'Of mothers, 41% attended their initial ANC visit within the first trimester.'};
+const ageNote='A study among urban refugee adolescent mothers aged 10-19 years. Only 11.5% attended the recommended visits. In the first trimester, 41% attended their initial ANC visit.';
+assert.ok(findingIssue('Awareness of past screening was limited.','Awareness of past screening matters.ResultsFew knew about risk factors.'));
+assert.equal(findingIssue('Awareness of past screening was limited.','A survey.Results: Awareness of past screening was low.'),'');
+const ageFinding='Among urban refugee adolescent mothers aged 10 to 19 years, 41% attended the initial ANC visit within the first trimester.';
+assert.equal(findingIssue(ageFinding,ageNote),'');
+for(const changed of ['10 to 18','11.5%','rural','nurses']){
+  assert.ok(findingIssue(ageFinding.replace(changed==='rural'?'urban':changed==='nurses'?'mothers':changed.includes('%')?'41%':'10 to 19',changed),ageNote));
+}
+assert.ok(findingIssue(ageFinding,ageNote+' A second sample was aged 20-24 years.'));
+const visitDraft=JSON.stringify({statementOfProblem:[{source:1,finding:'Mothers attended the recommended ANC visits.'}]});
+const visitPlan=app.planEvidenceRepair({...batch,title:'Timing of antenatal attendance',papers:[timing]},visitDraft);
+assert.equal(visitPlan.merge(JSON.stringify([{index:0,finding:'Mothers attended the recommended ANC visits.'}])),visitDraft);
 const candidates=[...sources,...sources,timing];
 assert.equal(app.backgroundEvidence('Timing of antenatal care attendance',candidates)[0],timing);
 assert.equal(app.backgroundEvidence('Hand hygiene',candidates)[0],sources[0]);
 assert.equal(candidates[0],sources[0]);
 const originalRow={source:1,finding:'Observed hand hygiene compliance increased in the hospitals.'};
+for(const [section,id,low,high] of [['chapter1','statementOfProblem',120,180],['chapter2','body',1550,1850]]){
+  for(const n of [low-1,low,high,high+1])assert.equal(Boolean(app.precisionNotice(section,id,n)),n<low||n>high);
+}
+const reasoning='The local survey may clarify how nurses describe their practice. ';
+const planRow={source:0,finding:''};
+const problemDraft=JSON.stringify({fields:{statementOfProblem:[planRow,originalRow,planRow].map(r=>({...r,analysis:reasoning.repeat(8)})),background:[originalRow]}});
+const lengthPlan=app.precisionPlan(batch,problemDraft);
+assert.ok(lengthPlan.before>180);
+const edits=[0,1,2].map(index=>({index,lead:'',analysis:reasoning.repeat(4)}));
+const newProblem=lengthPlan.merge(JSON.stringify(edits));
+assert.notEqual(newProblem,problemDraft);
+const kept=JSON.parse(newProblem).fields;
+assert.deepEqual(kept.background,[originalRow]);
+assert.equal(kept.statementOfProblem[1].finding,originalRow.finding);
+assert.equal(app.precisionPlan(batch,newProblem),undefined);
+const hedge=lengthPlan.merge(JSON.stringify([{...edits[0],analysis:reasoning.replace('may','will')},...edits.slice(1)]));
+assert.equal(JSON.parse(hedge).fields.statementOfProblem[0].analysis,reasoning.repeat(8));
+for(const change of [{index:1},{source:2},{finding:'Different result.'},{analysis:reasoning+' 75%.'},{analysis:reasoning.repeat(18)}]){
+  assert.equal(lengthPlan.merge(JSON.stringify([{...edits[0],...change},...edits.slice(1)])),problemDraft);
+}
+for(const total of [2,3]){
+  const n=Math.ceil(20/total);
+  const body={heading:'Practice',paragraphs:Array.from({length:n},(_,i)=>({...originalRow,source:i+1})),synthesis:'The measurements differ across studies.'};
+  const papers=Array.from({length:n},(_,i)=>({...sources[0],citationText:'(Sample'+String.fromCharCode(97+i)+', 2024)',apaReference:'Sample'+String.fromCharCode(97+i)+', P. (2024). Study of practice.'}));
+  const rawBody=JSON.stringify({body});
+  const expand=app.precisionPlan({...theme[0],papers,total},rawBody);
+  const proposal=Array.from({length:n},(_,index)=>({index,lead:'',analysis:'These measures depend on how practice was assessed.'}));
+  const revised=JSON.parse(expand.merge(JSON.stringify(proposal))).body;
+  assert.equal(revised.synthesis,body.synthesis);
+  assert.deepEqual(revised.paragraphs.map(r=>r.finding),body.paragraphs.map(r=>r.finding));
+  assert.ok(revised.paragraphs.every(r=>r.analysis===proposal[0].analysis));
+}
 const evidenceBody=JSON.stringify({body:{heading:'Practice',paragraphs:[originalRow],synthesis:'Measures differ.'}});
+console.log('PASS Phase 40.4: section budgets, wording only, qualifiers, study groups, first visits and measured outcomes');
 const skipped=app.planEvidenceRepair(skippedBatch,evidenceBody,true);
 assert.equal(skipped.skipped,1);
 assert.equal(skipped.count,1);
 const suggestion={index:0,finding:'Female respondents had undergone cervical cancer screening.',analysis:'This was self-reported practice.'};
 const revisedBody=JSON.parse(skipped.merge(JSON.stringify([suggestion]))).body;
+assert.ok(app.reviewBatch({...theme[1],papers:sources},JSON.stringify({body:{...revisedBody,paragraphs:[originalRow,originalRow]}}),'',first.title,'').problems.some(x=>x.includes('already has a paragraph')));
 assert.equal(revisedBody.paragraphs.length,2);
 assert.deepEqual(revisedBody.paragraphs[0],originalRow);
 assert.equal(revisedBody.paragraphs[1].source,2);
