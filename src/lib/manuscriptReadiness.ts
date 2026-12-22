@@ -44,7 +44,7 @@ export function instrumentItems(chapters:Chapters){
       const values=(n.children as DOMNode[]).filter(c=>c instanceof Element&&c.name==='td').map(c=>cellText(c).trim());
       const [code,question,...options]=values;
       if(!/^[A-Z]{1,3}\d{1,3}$/.test(code)||!question?.endsWith('?'))continue;
-      const labels=options.join(' ').replace(/[\[\]();:,/0-9.=]/g,' ').toLowerCase().trim().split(/\s+/);
+      const labels=options.join(' ').replace(/[\[\]();:,/0-9.=\u25a1\u2610]/g,' ').toLowerCase().trim().split(/\s+/);
       const binary=labels.length===2&&labels.includes('yes')&&labels.includes('no');
       if(questions.some(q=>q.code===code))continue;
       questions.push({code,question,binary});

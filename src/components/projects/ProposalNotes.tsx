@@ -1,13 +1,14 @@
 import {prepareStudies,addStudies,citedStudies} from '@/lib/apaEvidence';
-import {planEvidenceRepair} from '@/lib/evidenceRepair';
+import {planEvidenceRepair,repairAllowance,repairPreview} from '@/lib/evidenceRepair';
 import {proposalBatches,reviewBatch,literatureCoverage,type ProposalBatch} from '@/lib/proposalBatches';
 import {appendCitedReferences} from '@/lib/apaReferences';
 import {StudyList} from '@/components/research/StudyFinder';
 import type {ChapterSource} from '@/lib/chapterWorkspace';
 import {checkManually,requireOpeningFit} from '@/lib/openingLength';
 import {stripHtmlWithBreaks} from '@/lib/uhpabWritingEngine';
-import {managedWriting} from '@/lib/studentWriting';
-import {useState} from 'react';
+import {managedWriting,studentWriting} from '@/lib/studentWriting';
+import {getKeyOwner,getKeyRevision} from '@/lib/aiKeys';
+import {useEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider';
 import {proposalGroups,readNotesDraft} from '@/lib/proposalNotes';
@@ -23,6 +24,10 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const [index,select]=useState(0),[notes,setNotes]=useState(''),[error,setError]=useState('');
   const [loading,setLoading]=useState(false);
   const [lite,setLite]=useState(false);
+  const [automatic,setAutomatic]=useState(false);
+  const [progress,setProgress]=useState('');
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false}},[]);
   const [selected,setSelected]=useState<string[]>([]);
   const [preview,setPreview]=useState<{papers:ChapterSource[];items:Array<{id:string;html:string;review:ReturnType<typeof draftQuality>}>;context:string}>();
   const group=proposalGroups[index];
@@ -43,7 +48,9 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const [repair,setRepair]=useState<{context:string;raw:string;tasks:ProposalBatch[];plan:NonNullable<ReturnType<typeof planEvidenceRepair>>}>();
   const generate=async(correct=false)=>{
     if(loading||disabled||preview||(repair&&repair.context!==snapshot())||(series&&series.context!==snapshot()))return;
-    setLoading(true);busy(true);setError('');
+    setLoading(true);busy(true);setError('');setProgress('');
+    const owner=getKeyOwner(),revision=getKeyRevision();
+    const current=()=>active.current&&owner===getKeyOwner()&&revision===getKeyRevision();
     try{
       const known:ChapterSource[]=Array.isArray(sources)?sources:[];
       const literature=group.section==='chapter2';
@@ -57,14 +64,41 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const ask=async()=>lite && !managedWriting && !hasPersonalDeepSeek()
         ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
         : await generateWriting(prompt);
-      const raw=repair?(correct?repair.plan.merge(await ask()):repair.raw):await ask();
-      if(!repair){
+      let raw:string,notice='';
+      if(!repair&&managedWriting&&automatic&&index<2){
+        if(!current())return;
+        const draft=await studentWriting(prompt);
+        // Preserve one request per later section, one per remaining theme and one report.
+        const laterSections=proposalGroups.length-index-1;
+        const laterThemes=tasks.length-parts.length-1;
+        const extraThemes=index===0?2:0;
+        const reserve=laterSections+laterThemes+extraThemes+1;
+        const limit=repairAllowance(draft.remaining,reserve);
+        let attempt=0,last=Date.now();
+        const checked=await repairPreview(task,draft.text!,limit,async correction=>{
+          setProgress('Checking evidence: correction '+(++attempt)+' of up to '+limit+'.');
+          await new Promise(resolve=>setTimeout(resolve,Math.max(0,last+10500-Date.now())));
+          if(!current())throw Error('Draft closed.');
+          const usage=await studentWriting();
+          if(!current()||usage.day!==draft.day||!repairAllowance(usage.remaining,reserve))
+            throw Error('Remaining requests kept for the next sections. Review the current draft.');
+          const answer=await studentWriting(correction);
+          last=Date.now();
+          return answer.text!;
+        });
+        if(!current())return;
+        raw=checked.raw;
+        notice=checked.notice;
+        if(checked.count&&!notice)notice='Evidence repair ran. Check the revised wording, sources and synthesis before insertion.';
+        if(!limit&&planEvidenceRepair(task,raw,true))notice='Automatic repair skipped to keep requests for later sections.';
+      }else raw=repair?(correct?repair.plan.merge(await ask()):repair.raw):await ask();
+      if(!repair&&!(managedWriting&&automatic&&index<2)){
         const plan=planEvidenceRepair(task,raw);
         if(plan){setRepair({context:snapshot(),tasks,plan,raw});return;}
       }
       const result=reviewBatch(task,raw,refs,title,notes+'\n'+objectives);
       setRepair(undefined);
-      const problems=[series?.notice,...result.problems].filter(Boolean);
+      const problems=[series?.notice,notice,...result.problems].filter(Boolean);
       const sections=result.items.filter(item=>!literature||item.id!=='body');
       if(literature){
         const body=result.items.find(x=>x.id==='body');
@@ -81,7 +115,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const items=[];
       for(const item of sections){
         const review=draftQuality(group.section,item.id,item.html,notes,refs);
-        if(result.problems.some(message=>message.startsWith(item.id+':')))
+        if((notice&&['background','statementOfProblem','body','introduction'].includes(item.id))||result.problems.some(message=>message.startsWith(item.id+':')))
           review.issues.push('Part of this draft was withheld or replaced. Check the evidence and completeness before inserting.');
         if(literature&&item.id==='introduction'){
           try{if(await requireOpeningFit(item.html)==='unknown')review.issues.push(checkManually)}
@@ -89,7 +123,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
         }
         if(literature&&item.id==='body'){
           if(problems.length)review.issues.push('Check any withheld paragraphs and revise the synthesis before using this theme.');
-          const warning=literatureCoverage(item.html,papers);
+          const warning=literatureCoverage(item.html,papers,title);
           if(warning)review.issues.push(warning);
         }
         items.push({...item,review});
@@ -100,7 +134,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       setPreview({papers,items,context:snapshot()});
     }catch(e){
       setError(e instanceof SyntaxError?'The response was incomplete. No draft inserted.':e instanceof Error?e.message:'Draft unavailable.');
-    }finally{setLoading(false);busy(false)}
+    }finally{setLoading(false);busy(false);setProgress('')}
   };
   return <details className="min-w-0 text-sm">
     <summary className="cursor-pointer font-medium text-primary">Draft from study notes</summary>
@@ -115,6 +149,12 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       </label>
       {['chapter1','chapter2'].includes(group.section)&&<p>Drafting can look up studies in Europe PMC using public topic terms. Review the abstracts and APA references before inserting the draft.</p>}
       <p>Your title, notes and selected evidence go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Notes and previews are temporary.</p>
+      {managedWriting&&index<2&&!preview&&!repair&&<label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={automatic} disabled={loading} onChange={e=>setAutomatic(e.target.checked)}/>
+        <span>Check rejected evidence and skipped studies automatically
+          <span className="block text-muted-foreground">Up to 2 extra requests per preview. Review changes before inserting.</span>
+        </span>
+      </label>}
       {!managedWriting && !hasPersonalDeepSeek() && <label className="block">Gemini model
         <select className="ml-2 max-w-full rounded border p-2" disabled={loading||!!preview} value={lite?'lite':'default'} onChange={e=>setLite(e.target.value==='lite')}>
           <option value="default">Default</option><option value="lite">3.1 Flash-Lite</option>
@@ -136,7 +176,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
         <Button variant="ghost" disabled={loading} onClick={()=>{setRepair(undefined);setError('')}}>Discard request</Button>
       </div>}
       {!preview && !repair && <Button disabled={disabled||loading||!notes.trim()||!!series&&series.context!==snapshot()||!Object.keys(group.fields).some(id=>step(id)?.status==='Empty')} onClick={()=>generate()}>{loading?'Preparing draft...':series?'Draft objective '+(series.parts.length+1):'Generate section preview'}</Button>}
-      {loading && <p role="status">Waiting for the writing service. Keep this page open. No request will be retried automatically.</p>}
+      {loading && <p role="status">{progress||'Preparing your preview. Keep this page open.'}</p>}
       {error&&<p role="alert" className="text-destructive">{error}</p>}
       {preview&&<>
         <StudyList studies={citedStudies(preview.papers,preview.items.map(i=>i.html).join(" "))}/>

@@ -1,14 +1,16 @@
 import type {ChapterSource} from './chapterWorkspace';
-import {checkedAttribution,citedStudies} from './apaEvidence';
+import {checkedAttribution,citedStudies,timingTopic,timingRate} from './apaEvidence';
 import {notesPrompt,proposalGroups,readNotesDraft,type NotesGroup} from './proposalNotes';
 import {readResearchList} from './researchFormulation';
 import {evidenceRequest,evidenceSection} from './evidenceParagraphs';
+import {contextualStudy} from './evidenceRepair';
 
-export type ProposalBatch={title:string;group:NotesGroup;prompt:string;papers:ChapterSource[];part:number;total:number};
+export type ProposalBatch={title:string;group:NotesGroup;prompt:string;papers:ChapterSource[];part:number;total:number;
+  input?:{notes:string;objectives:string[];focus?:string}};
 export function proposalBatches(index:number,title:string,notes:string,objectives:string,papers:ChapterSource[]):ProposalBatch[]{
   const group=proposalGroups[index];
   const goals=readResearchList(objectives).filter(s=>/^to\s/i.test(s));
-  if(index===0)return [{title,group,...evidenceRequest('chapter1',title,notes,goals,papers,0),part:0,total:1}];
+  if(index===0)return [{title,group,input:{notes,objectives:goals},...evidenceRequest('chapter1',title,notes,goals,papers,0),part:0,total:1}];
   if(index!==1)return [{title,group,prompt:notesPrompt(group,title,notes),papers,part:0,total:1}];
   if(goals.length<2||goals.length>3)throw Error('Save two or three specific objectives before drafting the literature review.');
   // Share each paper with only one theme. Prefer the objective with the closest vocabulary.
@@ -23,7 +25,7 @@ export function proposalBatches(index:number,title:string,notes:string,objective
   }
   return goals.map((_,part)=>{
     const fields:Record<string,string>=part===0?{introduction:'',body:''}:{body:''};
-    return {title,group:{section:'chapter2',fields},...evidenceRequest('chapter2',title,notes,goals,buckets[part],part),part,total:goals.length};
+    return {title,group:{section:'chapter2',fields},input:{notes,objectives:goals,focus:goals[part]},...evidenceRequest('chapter2',title,notes,goals,buckets[part],part),part,total:goals.length};
   });
 }
 
@@ -33,6 +35,11 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
   const {group,papers}=batch;
   const response=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
   const parsed=response?.fields??response;
+  // Some models echo the request context. Discard only exact copies, never
+  // altered objectives or a different theme masquerading as the current one.
+  for(const [key,value] of Object.entries(batch.input??{})){
+    if(!(key in group.fields)&&JSON.stringify(parsed?.[key])===JSON.stringify(value))delete parsed[key];
+  }
   if(parsed?.title===title&&!('title' in group.fields))delete parsed.title;
   if(parsed?._note===null)delete parsed._note;
   if(parsed?.['']==='')delete parsed[''];
@@ -57,6 +64,9 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
             break;
           }catch{continue}
         }
+      }
+      if(id==='statementOfProblem'&&timingTopic(title)&&!parsed[id].some((row:any)=>typeof row?.finding==='string'&&timingRate(row.finding)&&html.includes(row.finding.replace(/[.?!]+$/,'')))){
+        problems.push(id+': Check the timing of the first antenatal visit. Delivery location, number of contacts and travel time are not measures of early attendance. Add a directly supported rate or explain the gap.');
       }
       const [item]=readNotesDraft({section:group.section,fields:{[id]:instruction}},JSON.stringify({[id]:html}),refs,papers,title,protocol);
       if(group.section==='chapter2'||['background','statementOfProblem'].includes(id))checkedAttribution(item.html,papers);
@@ -85,7 +95,11 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
   return {items,problems};
 }
 
-export function literatureCoverage(html:string,papers:ChapterSource[]){
-  const count=citedStudies(papers,html).length;
-  return count<20?'Only '+count+' distinct matched works detected in this body. Check the 20 in-text citations and at least 20 distinct cited references in the full document. Do not add unrelated studies.':'';
+export function literatureCoverage(html:string,papers:ChapterSource[],title=''){
+  const matched=citedStudies(papers,html);
+  const contextual=matched.filter(p=>contextualStudy(title,p));
+  const warnings=[];
+  if(matched.length<20)warnings.push('Only '+matched.length+' distinct matched works detected in this body. Check the 20 in-text citations and at least 20 distinct cited references in the full document. Do not add unrelated studies.');
+  if(contextual.length)warnings.push('Check the population or measure in '+contextual.map(p=>p.citationText).join('; ')+'. Use these studies for context only unless the findings directly address your objective.');
+  return warnings.join(' ');
 }

@@ -1,5 +1,5 @@
 import type {ChapterSource} from './chapterWorkspace';
-import {checkedAttribution} from './apaEvidence';
+import {checkedAttribution,timingTopic,timingRate} from './apaEvidence';
 import {sectionInstruction} from './ugandaSectionGuide';
 import {extractResearchCitations} from './researchCitations';
 
@@ -14,6 +14,7 @@ export function evidenceRequest(section:string,title:string,notes:string,goals:s
     'introduction: a plain string listing Chapter One sections.',
     'background: array of five paragraph objects moving from wider evidence towards Uganda and the local inquiry. Use different sources. About 70 words per paragraph.',
     'statementOfProblem: array of three paragraph objects. Ideal practice, actual supported magnitude with ONE exact percentage if available, consequences and precise gap. A total of 140-175 words. Use source:0 and finding:"" in paragraphs with only study plans or rationale.',
+    ...(timingTopic(title)?['Measure timing of the FIRST antenatal visit. Never substitute facility delivery, adequacy, total contacts or travel duration for early attendance. '+(papers[0]&&timingRate(papers[0].notes)?'Use the exact first-visit timing percentage from paper 1 with its actual subgroup and period. Do not claim that this is the proposed hospital rate.':'If no timing percentage is supported, state the evidence gap without a substitute statistic.')]:[]),
     'justification: plain string on why this study is needed now, 70-90 words. significance: plain string, beneficiaries and practical uses in 80-100 words. scope: object with three short strings {"content":"...","geographical":"...","time":"..."} without labels, combined under 100 words.',
     ...['background','statementOfProblem','justification','significance','scope'].map(id=>sectionInstruction(section,id))
   ];

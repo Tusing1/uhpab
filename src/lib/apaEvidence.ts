@@ -33,6 +33,17 @@ function linkedStudy(row:Linked):ChapterSource[] {
   return [{...row,id:crypto.randomUUID(),title:'',authors:match[1].trim(),year:match[2],citationText:'('+name+', '+match[2]+')',url:'',intendedUse:''}];
 }
 export type StudySearch = (terms:string[])=>Promise<ChapterSource[]>;
+export const timingTopic=(title:string)=>/\b(?:antenatal|prenatal|ANC)\b/i.test(title)&&/\b(?:timing|early|late|booking|initiation)\b/i.test(title);
+const timingMeasure=(s:string)=>/\b(?:first trimester|first three months|(?:early|late|timely|delayed) (?:initiation|booking|attendance|antenatal|prenatal|ANC)|(?:initiat\w+|book\w+|attend\w+) (?:\w+ ){0,4}(?:early|late|within|before|by))\b/i.test(s)
+  &&/\b(?:ANC|antenatal|prenatal)\b/i.test(s);
+export function timingRate(text:string){
+  return text.split(/[.!?]\s+|;\s+/).some(sentence=>
+    (sentence.match(/\d\s*%/g)||[]).length===1&&!/\b(?:CI|confidence interval|odds ratio|delivered|facility delivery)\b/i.test(sentence)&&timingMeasure(sentence));
+}
+export function backgroundEvidence(title:string,studies:ChapterSource[]){
+  const measured=timingTopic(title)&&studies.find(s=>timingRate(s.notes));
+  return (measured?[measured,...studies.filter(s=>s!==measured)]:studies).slice(0,6);
+}
 export async function prepareStudies(title:string,component:string,saved:ChapterSource[],linked:Linked[]=[],search:StudySearch=searchStudies,allSaved:ChapterSource[]=saved){
   const terms=topicPhrases(title);
   const wanted=component==='introduction'?3:component==='body'?26:6;
@@ -65,7 +76,7 @@ export async function prepareStudies(title:string,component:string,saved:Chapter
   }
   const unique=candidates.filter(s=>!candidates.some(other=>other!==s&&keyOf(other)===keyOf(s)));
   if(!unique.length)throw Error('Draft withheld. '+(problem||(!terms.length?'Choose public search words for this topic.':'No unambiguous study with a usable finding was found.'))+' Open Find supporting studies or save a source with its author, year, APA reference and finding. Your writing is unchanged.');
-  return unique.slice(0,wanted);
+  return component==='background'?backgroundEvidence(title,unique):unique.slice(0,wanted);
 }
 export function evidencePrompt(studies:ChapterSource[],limit=12000) {
   const rows:string[]=[];

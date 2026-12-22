@@ -10,7 +10,7 @@ export function recommendationGaps(text:string){
   if(!role.test(text))gaps.push('who is responsible');
   if(!/\b(?:should|could|must|needs? to|recommend\w*|is to|are to|ought to)\s+\w+/i.test(text))gaps.push('the action');
   if(!/\b(?:using|through|by (?!next|the end)|with|via|comparing|monitor\w*|audit\w*|checklists?|register|training|workshops?|sessions?|supervision|records?|meetings?|reviewing|review totals|logging|counsel(?:ling)?\b[^.!?]*\b(?:at|during)\s+discharge)\b/i.test(text))gaps.push('how to carry it out');
-  if(!/\b(?:before|after|within|during|every|prior to|next|weekly|daily|monthly|quarterly|annually|each|by\s+(?:\w+\s+)?\d{4})\b/i.test(text))gaps.push('when');
+  if(!/\b(?:before|after|within|during|every|prior to|next|weekly|fortnightly|daily|monthly|quarterly|annually|each|by\s+(?:\w+\s+)?\d{4})\b/i.test(text))gaps.push('when');
   return gaps;
 }
 

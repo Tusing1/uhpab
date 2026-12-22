@@ -1,6 +1,7 @@
 // Remove only the limitation, not later claims in the same sentence.
 export function causalClaim(value:string) {
   const remaining = value
+    .replace(/\b(?:cannot|could not|can['’]t) be attributed to (?:a|any) (?:specific |single )?cause\b/gi,'')
     .replace(/\bno cause(?: or frequency of visits)? can be (?:attributed|inferred|concluded|established)\b/gi,'')
     .replace(/\bnot (?:measured|established|proven) causes?\b/gi,'')
     .replace(/\bwithout (?:assuming|implying|establishing|proving|inferring|demonstrating|claiming) (?:a |any )?(?:causes?|causation|causal (?:link|effect|relationship)s?)\b/gi,'')

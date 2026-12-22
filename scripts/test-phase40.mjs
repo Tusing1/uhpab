@@ -21,12 +21,15 @@ await build({
     "export {fitsOpeningPage} from '@/lib/manuscriptPdfRuntime';",
     "export {findingIssue} from '@/lib/findingCheck';",
     "export {proposalBatches,reviewBatch} from '@/lib/proposalBatches';",
-    "export {planEvidenceRepair} from '@/lib/evidenceRepair';",
+    "export {planEvidenceRepair,repairAllowance,repairPreview,contextualStudy} from '@/lib/evidenceRepair';",
+    "export {backgroundEvidence,timingRate} from '@/lib/apaEvidence';",
     "export {questionFocus,questionsFromSpecificObjectives} from '@/lib/researchFormulation';",
     "export {citationAudit} from '@/lib/studentPlan';",
     "export {majorityLabel,reasoningIssue,withoutProtocolBounds} from '@/lib/reportReasoning';",
     "export {withoutSourceBounds,causalClaim} from '@/lib/reportReasoning';",
     "export * from '@/lib/manuscriptReadiness';",
+    "export {plannedMethods} from '@/lib/reportTransition';",
+    "export {recommendationGaps} from '@/lib/chapterFiveReview';",
   ].join('\n')},
   bundle:true,platform:'node',format:'esm',packages:'external',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
@@ -171,10 +174,61 @@ assert.equal(repair.count,1);
 assert.throws(()=>repair.merge('[]'));
 const modified=JSON.parse(repair.merge(JSON.stringify([{index:0,source:2,lead:'',finding:'Hand hygiene compliance increased in the hospitals.',analysis:''}])));
 assert.equal(modified.background[0].source,1);
+assert.equal(modified.background[0].finding,'Hand hygiene compliance reached 999%.');
+assert.deepEqual([0,4,5,6,100,NaN].map(n=>app.repairAllowance(n,4)),[0,0,1,2,2,0]);
+const skippedBatch={...theme.at(-1),title:'Health practices',papers:[sources[0],sources[2],{...sources[2],id:'duplicate'}]};
+assert.equal(app.contextualStudy('Hand hygiene among nurses',sources[2]),true);
+assert.equal(app.contextualStudy('Hand hygiene among nurses',{...sources[0],title:'Handwashing among mothers'}),true);
+assert.equal(app.contextualStudy('Hand hygiene among nurses',{...sources[0],title:'Handwashing among nurses'}),false);
+assert.equal(app.contextualStudy('Timing of antenatal care attendance',{...sources[1],title:'Vaccine uptake among antenatal care attendees'}),true);
+assert.equal(app.timingRate('Of antenatal attendees, 76.6% delivered in a health facility.'),false);
+assert.equal(app.timingRate('The odds of attending antenatal care early were lower (95% CI: 0.2 to 0.6).'),false);
+assert.equal(app.timingRate('Of mothers, 41% attended their initial ANC visit within the first trimester.'),true);
+const timing={...sources[1],notes:'Of mothers, 41% attended their initial ANC visit within the first trimester.'};
+const candidates=[...sources,...sources,timing];
+assert.equal(app.backgroundEvidence('Timing of antenatal care attendance',candidates)[0],timing);
+assert.equal(app.backgroundEvidence('Hand hygiene',candidates)[0],sources[0]);
+assert.equal(candidates[0],sources[0]);
+const originalRow={source:1,finding:'Observed hand hygiene compliance increased in the hospitals.'};
+const evidenceBody=JSON.stringify({body:{heading:'Practice',paragraphs:[originalRow],synthesis:'Measures differ.'}});
+const skipped=app.planEvidenceRepair(skippedBatch,evidenceBody,true);
+assert.equal(skipped.skipped,1);
+assert.equal(skipped.count,1);
+const suggestion={index:0,finding:'Female respondents had undergone cervical cancer screening.',analysis:'This was self-reported practice.'};
+const revisedBody=JSON.parse(skipped.merge(JSON.stringify([suggestion]))).body;
+assert.equal(revisedBody.paragraphs.length,2);
+assert.deepEqual(revisedBody.paragraphs[0],originalRow);
+assert.equal(revisedBody.paragraphs[1].source,2);
+for(const invalid of [null,{...suggestion,index:1},{...suggestion,source:1},{...suggestion,finding:'Cervical cancer screening reached 999%.'}]){
+  assert.equal(skipped.merge(JSON.stringify([invalid])),evidenceBody);
+}
+let attempts=0;
+const noExtra=async()=>{attempts++;throw Error('Offline')};
+assert.equal((await app.repairPreview(skippedBatch,evidenceBody,0,noExtra)).count,0);
+assert.equal(attempts,0);
+const retained=await app.repairPreview(skippedBatch,evidenceBody,2,noExtra);
+assert.equal(attempts,1);
+assert.equal(retained.raw,evidenceBody);
+assert.equal(retained.notice,'Offline');
+assert.equal((await app.repairPreview(skippedBatch,evidenceBody,2,async()=>'[null]')).count,1);
+const prompts=[];
+const twoPass=await app.repairPreview(batch,raw,99,async prompt=>{
+  prompts.push(prompt);
+  return JSON.stringify([{index:0,finding:'Hand hygiene compliance reached 999%.'}]);
+});
+assert.equal(prompts.length,2);
+assert.notEqual(prompts[0],prompts[1]);
+assert.equal(twoPass.raw,raw);
+console.log('PASS Phase 40.3: unused studies, duplicate works, immutable source bindings, request reserve and interruption');
 assert.equal(modified.introduction,JSON.parse(raw).introduction);
 console.log('PASS question alignment, unique references, majority, timing and isolated paragraph repair');
 const envelope={...JSON.parse(raw),title:first.title,_note:null,'':''};
 assert.deepEqual(app.reviewBatch(batch,JSON.stringify(envelope),'',first.title,'').items,result.items);
+const echoed={...envelope,...batch.input};
+assert.deepEqual(app.reviewBatch(batch,JSON.stringify(echoed),'',first.title,'').items,result.items);
+for(const extra of [{notes:'Changed'},{objectives:['To change the outcome']},{focus:'Different objective'},{unknown:1}]){
+  assert.throws(()=>app.reviewBatch(batch,JSON.stringify({...echoed,...extra}),'',first.title,''),/Unexpected response fields/);
+}
 assert.throws(()=>app.reviewBatch(batch,JSON.stringify({...envelope,title:'Unrelated topic'}),'',first.title,''));
 assert.throws(()=>app.reviewBatch(batch,JSON.stringify({...envelope,'':'Hidden claim'}),'',first.title,''));
 const cited='The cited survey examined women aged 15 to 49 in the 2022 Uganda Demographic and Health Survey.';
@@ -184,10 +238,23 @@ assert.match(app.withoutSourceBounds(cited.replace('cited','local'),cited),/2022
 assert.match(app.withoutSourceBounds(cited+' Local uptake was 72%.',cited),/72%/);
 assert.equal(app.causalClaim('No cause can be attributed. These are possibilities, not measured causes.'),false);
 assert.equal(app.causalClaim('No cause can be attributed. This causes illness.'),true);
+assert.equal(app.causalClaim('The pattern cannot be attributed to a specific cause.'),false);
+assert.equal(app.causalClaim('It cannot be attributed to a specific cause, but transport cost causes delays.'),true);
+assert.equal(app.causalClaim('It can be attributed to a specific cause.'),true);
 const content={chapter1:{background:'WHO and HIV are mentioned. WHO again.'},chapter3:{researchInstruments:'It has four items: D1, A1, B1.'},
   appendices:{tools:'<table>'+[['D1','Age group?','Age bands'],['A1','Do you agree?','Yes; No'],['B1','Have you attended?','Yes<br>No'],['B1','Key','Code']].map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'}};
 assert.deepEqual(app.abbreviationEntries(content).map(e=>e.term),['HIV','WHO']);
 assert.deepEqual(app.instrumentDefinitions(content).map(e=>e.term),['A1','B1']);
+const boxes={appendices:{tools:content.appendices.tools.replace('Yes<br>No','Yes &nbsp; \u25a1 No \u2610')}};
+assert.deepEqual(app.instrumentDefinitions(boxes).map(e=>e.term),['A1','B1']);
+assert.equal(app.instrumentDefinitions({appendices:{tools:boxes.appendices.tools.replace('No \u2610','No or unsure')}}).length,1);
+const quoted='The study will use a questionnaire. A1 will read, “Will you attend?”';
+const transition=app.plannedMethods({chapter3:{researchInstruments:'<p>'+quoted+'</p>'}});
+assert.match(transition[0].items[0].proposed,/would use.*would read, “Will you attend\?”/);
+assert.ok(!app.recommendationGaps('Hospital nurses should check supplies fortnightly using a register.').includes('when'));
+assert.ok(app.recommendationGaps('Hospital nurses should check supplies using a register.').includes('when'));
+const benefits=app.plannedMethods({chapter1:{significance:'<p>The findings will benefit nurses.</p>'}});
+assert.equal(benefits[0].items[0].suggestion,'The findings could benefit nurses.');
 assert.match(app.instrumentCountPreview(content),/3 coded questions/);
 assert.match(content.chapter3.researchInstruments,/four items/);
 assert.throws(()=>app.termPage('acronyms',[{term:'abc',meaning:'one'},{term:'ABC',meaning:'two'}]));

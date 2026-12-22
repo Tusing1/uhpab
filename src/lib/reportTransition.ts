@@ -26,15 +26,20 @@ const sections:Record<string,Record<string,string>>={
 
 function proposedText(part:string,section:string){
   // Preserve markup byte for byte. Never convert a plan to an assertion of fieldwork.
-  if(/["“”]|&quot;|https?:|\[\[/.test(part.replace(/<[^>]+>/g,''))||
+  const question=/([“"][^"“”<>]*\?[”"])/g;
+  const outsideQuestions=section==='chapter3'?part.replace(question,''):part;
+  if(/["“”]|&quot;|https?:|\[\[/.test(outsideQuestions.replace(/<[^>]+>/g,''))||
     /<(?!(?:\/?(?:p|span|strong|em|b|i|u|br|a)\b))/i.test(part))return part;
-  return part.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<[^>]+>)/gi).map(chunk=>{
-    if(chunk.startsWith('<'))return chunk;
+  return part.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<[^>]+>|[“"][^"“”<>]*\?[”"])/gi).map(chunk=>{
+    if(/^[<“"]/.test(chunk))return chunk;
     return chunk.split(/(?<=[.!?])(?=\s)/).map(sentence=>{
       if(!plannedPhrases(sentence).length)return sentence;
-      if(section!=='chapter3'&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!/\b(?:this|the|an anonymous|our)\s+(?:proposed |planned |anonymous )?(?:survey|study|research|project|investigation|census)\b|^\s*(?:It|(?:The )?findings) will (?:distinguish|estimate|describe|examine|assess|not represent|be reported)\b/i.test(sentence))return sentence;
+      const studySubject=/\b(?:this|the|an|our|a short)\s+(?:proposed |planned |descriptive |anonymous )?(?:survey|study|research|project|investigation|census)\b/i;
+      const findingSubject=/^\s*(?:It|(?:The )?findings) will (?:distinguish|estimate|describe|examine|assess|benefit|not represent|be reported|be presented|be usable|be limited|be useful)\b/i;
+      if(section!=='chapter3'&&!/\b(?:practical use|implementation|application) will depend on\b/i.test(sentence)&&!studySubject.test(sentence)&&!findingSubject.test(sentence))return sentence;
       if(/\b(?:future research|future stud\w+|further research|future survey|predicts?|according to(?! institutional (?:review )?requirements)|said|believes?|et al\.?)\b/i.test(sentence))return sentence;
       return sentence
+        .replace(/\b([Ff]indings) will benefit\b/g,'$1 could benefit')
         .replace(/\b(The|This) (survey|study) will (cover|describe|run|ask|examine|estimate)\b/g,'$1 $2 was designed to $3')
         .replace(/\bThe study was designed to run from/g,'The proposed study period was from')
         .replace(/\bAn anonymous survey will describe\b/g,'The proposed anonymous survey was designed to describe')
