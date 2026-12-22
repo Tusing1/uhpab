@@ -6,7 +6,7 @@ import { comparisonChoices } from './objectiveWriting';
 import { recommendationGaps } from './chapterFiveReview';
 import { reviewObjectives } from './literatureNotes';
 import { paragraphs, resultSentence, selectedSentence } from './researchSynthesis';
-import { reasoningIssue, majorityLabel, withoutProtocolBounds, withoutSourceBounds } from './reportReasoning';
+import { reasoningIssue, majorityLabel, withoutProtocolBounds, withoutSourceBounds, lifetimeConflict } from './reportReasoning';
 import { extractResearchCitations } from './researchCitations';
 import {getDocumentMarkingGuide} from '../data/markingGuide';
 import {sectionReviewed} from './projectWritingFlow';
@@ -200,7 +200,10 @@ export function reportRequest(title:string,c:Chapters,simulation:boolean,sources
     'No numbers, digits, citations, author names, headings or formatting: exact results and the cited statement are inserted separately. Never rank studies or scales, use majority language, infer reasons or causation, promise outcomes or generalise. Avoid higher, lower, more than, less than, greater than and causal terms even in caveats. Focus on what each measure captures.',
     'The app prints the original cited finding just before your discussion. Do not refer to it by author, year or statistics. Never repeat it. The discussion must interpret the specific answer, compare the actual measures and populations, explain plausible alternative interpretations as uncertainties, and end with a practice implication and a limit. Avoid stock text. No numerical paraphrases (fractions, ratios, percentages, counts in words). Use early attendance, the study age group or the defined period rather than repeating numbers. A negative answer to early attendance may include no attendance. Cost is not travel time. Awareness, knowledge and uptake are different. Self-report is not observation. Do not call simulated answers participants or infer a working facility. Use a balanced account of ties. No heading or result label.',
     'For a simulation, describe records and item responses, never the behaviour of actual people. Course is the author’s programme, not a characteristic of respondents. Name the response label exactly (for example Yes or No) when describing the pattern. Do not say most, half, minority or majority. Do not mention a comparison statement, supplied material, or mode. Explain the comparison naturally.',
-    'Every recommendation must name a responsible professional, state a feasible action using a specific tool or process, and give a definite time for checking it. Use this sentence pattern: [actor] should [action] using [method] during [time] and review [indicator] monthly. Vary the actions. Avoid treatment or referral advice from simulated results. Do not repeat the statistics, not even as words or fractions. For ties use the word tied, not half. For timing objectives say early attendance without restating the week number.',
+    'Keep each recall period exact. An EVER question covers lifetime experience at any facility, not just this site or study month. No means no reported history, not simply no recent test. It cannot establish the date of a test. Do not repeat statistics in words. For ties use tied. For timing objectives say early attendance without restating the week number.',
+    simulation
+      ? 'Recommendations and implications are for a classroom exercise only. Direct each recommendation to a tutor, supervisor or student. Use a concrete review task, tool and time, specific to this item. Do not tell a facility or clinical staff to change services, practice, treatment or policy based on simulated records.'
+      : 'Every recommendation must name a responsible professional, state a feasible action using a specific tool or process, and give a definite time for checking it. Use this sentence pattern: [actor] should [action] using [method] during [time] and review [indicator] monthly. Vary the actions.',
     JSON.stringify({title,course:project?.course?.trim()||'Health profession practice',evidence})
   ].join('\n');
   if(prompt.length>32000)throw Error('The reviewed evidence exceeds the full report request limit. Draft each objective separately.');
@@ -254,6 +257,10 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
       throw Error('Check the AI response for '+field+': missing or unsupported wording.');
     const issue=reasoningIssue(value,lead?majorityLabel(lead.valid,lead.rows):undefined,field.startsWith('Discussion'),comparison);
     if(issue)throw Error(field+': '+issue);
+    if(lead&&lifetimeConflict(lead.measure,value))throw Error(field+': preserve the lifetime screening question. It is not limited to the study period or facility.');
+    if(simulation&&/^(?:Recommendation|Implication)/.test(field)&&
+      /\b(?:midwives|nurses?|hospitals?|clinics?|staff|team|officers?|in-charge|facilities|clinicians?)\s+(?:should|must|need to|ought to)\b/i.test(value))
+      throw Error(field+': simulated records cannot justify service changes. Address a classroom exercise to a student or tutor.');
     return value.trim();
   }
   const next:Chapters={...c,responseDataOrigin:simulation?'simulated':'collected'}, changes:{section:string;key:string;body:string}[]=[];
@@ -328,7 +335,7 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     const abstract=paragraph(notice+check(data.aim,'Aim'))+
       paragraph(description+' Each of the '+results.length+' items was summarised using its own valid responses.')+
       grouped.map(g=>paragraph((g.summary+' '+g.abstractAnswer).trim())).join('')+
-      paragraph(grouped.map(g=>g.recommendations).join(' ')+' '+grouped[0].implicationsToNursingPractice);
+      paragraph((simulation?'For training only: ':'')+grouped.map(g=>g.recommendations).join(' ')+' '+grouped[0].implicationsToNursingPractice);
     const words=plain(abstract).split(/\s+/).length;
     if(words>300)throw Error('Abstract: '+words+' words. Shorten the aim, conclusions, recommendations or first implication to fit 300 words.');
     fill(prelim,'abstract',abstract);
@@ -343,6 +350,6 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
   fill('chapter5','introduction',paragraph(notice+'This chapter discusses the findings in relation to earlier research, then presents recommendations, conclusions and implications for professional practice.'));
   fill('chapter5','discussionOfFindings',grouped.map(g=>g.heading+paragraph(g.keyResult)+g.discussion).join(''));
   for(const key of ['recommendations','conclusions','implicationsToNursingPractice'] as const)
-    fill('chapter5',key,grouped.map(g=>paragraph(g[key])).join(''));
+    fill('chapter5',key,grouped.map((g,i)=>paragraph((simulation&&!i&&key!=='conclusions'?'For training only: ':'')+g[key])).join(''));
   return {title:reportTitle,chapters:next,changes,notices};
 }

@@ -83,6 +83,11 @@ const raw=JSON.stringify({aim:'This exercise describes placement experiences.',o
   implication:'Self reports cannot establish actual behaviour or its causes.'
 }))});
 const draft=assembleReport(title,chapters,true,choices,raw,'',project).chapters;
+assert.match(draft.chapter5.recommendations,/For training only/);
+assert.match(draft.preliminaryPages.abstract,/For training only/);
+const instruction=raw.replace('Tutors could check the register before the next placement.', 'The hospital team should change its service using a new register this week.');
+assert.throws(()=>assembleReport(title,chapters,true,choices,instruction,'',project),/cannot justify service changes/);
+assert.doesNotMatch(assembleReport(title,chapters,false,choices,instruction,'A signed survey of attendance.',project).chapters.chapter5.recommendations,/For training only/);
 assert.equal(draft.chapter2?.introduction,chapters.chapter2?.introduction,'Never insert a generic literature introduction');
 assert.match(draft.preliminaryPages.abstract,/A2 .*2 of 2/);
 assert.doesNotMatch(draft.preliminaryPages.abstract,/A1 /);

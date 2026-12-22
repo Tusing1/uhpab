@@ -64,7 +64,9 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
           try{
             const contextual=evidenceSection(id,[{source:row.source,finding:row.finding}],papers,batch.part,[]);
             if(!items.find(i=>i.id==='background')?.html.includes(contextual.slice(3,-4)))continue;
-            html=contextual+'<p>This finding provides context but does not establish the local magnitude of the problem.</p>'+html;
+            const first=html.indexOf('</p>')+4;
+            const insert=parsed[id][0]?.source===0&&html.includes('</p><p>')?first:0;
+            html=html.slice(0,insert)+contextual.replace(/<\/p>$/,' This finding provides context but does not establish the local magnitude of the problem.</p>')+html.slice(insert);
             problems.push(id+': a background finding from the same paper is shown for context. Check relevance and add direct evidence of the problem.');
             break;
           }catch{continue}

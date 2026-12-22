@@ -11,6 +11,8 @@ import {instrumentDiscrepancy} from './manuscriptReadiness';
 import {instrumentChecks} from './draftQuality';
 import {manuscriptProseMetrics} from './manuscriptContent';
 import {precisionNotice} from './manuscriptPrecision';
+import {sectionDraftBudget} from './sectionDraftBudgets';
+import {lifetimeConflict} from './reportReasoning';
 import type { StudentPlan, PlanStep } from './studentPlan';
 
 type Finding = { rule: string; message: string; pending: boolean; targets: PlanStep[] };
@@ -86,6 +88,12 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     }
   }
   const literature=find('chapter2','body');
+  const design=method('studyDesign'), budgetGuide=sectionDraftBudget('chapter3','studyDesign');
+  if(design?.text&&budgetGuide){
+    const size=manuscriptProseMetrics(raw(design));
+    if(size.words>budgetGuide.maxWords||size.characters>budgetGuide.maxCharacters)
+      add('design-length','Study design is '+size.words+' words and '+size.characters+' characters. Aim for '+budgetGuide.target+'. Avoid repeating the full title. This is drafting guidance, not a mark deduction.',true,design);
+  }
   for(const step of [find('chapter1','statementOfProblem'),literature]){
     if(!step?.text)continue;
     const {words}=manuscriptProseMetrics(raw(step));
@@ -128,6 +136,10 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
       add('profile-evidence','Item response totals are not a demographic profile. Report only characteristics actually collected, or explain why none were collected.',true,profile);
     const recommendations=find('chapter5','recommendations');
     const discussion=find('chapter5','discussionOfFindings');
+    for(const step of [discussion,find('chapter5','conclusions')]){
+      if(step?.text&&tools?.text&&lifetimeConflict(tools.text,step.text))
+        add('lifetime-screening','Check the screening question. "Ever" covers any time and place; a study month does not limit past screening history.',true,tools,step);
+    }
     if(recommendations?.text||discussion?.text){
       const {checks,actions}=chapterFiveReview(chapters);
       for(const issue of checks)add('discussion-evidence',issue,true,discussion,literature,findings);

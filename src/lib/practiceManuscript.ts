@@ -113,9 +113,9 @@ export async function practise(t:PracticePlan,papers:ChapterSource[],cap:number,
     const spare=()=>cap-spent-(batches.length-index-1)-2;
     let validEnvelope=true;
     try{JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''))}catch{validEnvelope=false}
-    if(batch.input&&validEnvelope&&spare()>1){
+    if(batch.input&&validEnvelope&&spare()>0){
       let failed:unknown;
-      const checked=await repairPreview(batch,raw,spare()-1,async prompt=>{
+      const checked=await repairPreview(batch,raw,spare(),async prompt=>{
         try{return await ask(prompt,stage+': evidence and length')}
         catch(e){failed=e;throw e}
       });

@@ -129,7 +129,7 @@ export default function PracticePage(){
           {busy?<Button variant="outline" onClick={()=>task.current?.abort()}><Square size={15}/>Stop after this request</Button>:
             <Button disabled={!consent||saving||run.attempts>=cap} onClick={start}><Play size={16}/>{run.attempts?'Resume practice':'Start practice'}</Button>}
         </>}
-        {!!run.attempts&&<p>{run.attempts} requests · {[...new Set(run.providers)].join(', ')}</p>}
+        {!!run.attempts&&<p>{run.attempts} {run.attempts===1?'request':'requests'}{run.providers.length?' · '+[...new Set(run.providers)].join(', '):''}</p>}
         <p className="text-muted-foreground">Practice drafts are temporary. Download before leaving or refreshing. Word uses Times New Roman. PDF uses the selected font or Tinos.</p>
         <p role="status" className="font-medium">{status}</p>
         {error&&<p role="alert" className="text-destructive">{error}</p>}

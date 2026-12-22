@@ -22,7 +22,7 @@ export const proposalGroups = [
     body:'Aim for 1,550-1,850 words of comparative literature in 2.1 when supported. Use at least 20 author-year citations drawn from the supplied evidence. Never pad or repeat a citation to meet a count. Never infer page count from word count. Use numbered h3 subheadings beginning at 2.1.1 in objective order. Compare methods, populations and findings. Synthesize differences and limitations. End with the local gap. Use every relevant supplied study, without overstating abstract evidence.'}},
   {label:'Design and sampling',section:'chapter3',fields:{
     introduction:previewPrompt('chapter3')+' Use future tense for planned methods.',
-    studyDesign:'Name and justify design against the objectives, including its limits. Maximum 65 words.',
+    studyDesign:'One paragraph in three short sentences. Name the design, justify it for the two or three measures and explain its principal limit. Do not repeat the full objectives, age range, dates or location. Aim for 50 words, maximum 65.',
     studySetting:'Give verified location and rationale; distinguish planned access. Aim for 90-150 words, only where facts support it.',
     studyPopulation:'Define target and accessible populations. Maximum 65 words.',
     sampleSize:'Match the margin of error to the formula (a divisor of 0.10 squared means 10%, not 5%). Explain the supplied calculation, assumptions, rounding, nonresponse and alternative for a small population. No invented enrolment.',

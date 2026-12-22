@@ -1,3 +1,12 @@
+// Lifetime screening history does not have a clinic or survey-period cut-off.
+// It also cannot tell us the date of the last screening.
+export function lifetimeConflict(measure:string,text:string){
+  if(!/\bever\b/i.test(measure)||!/\bscreen\w*/i.test(measure))return false;
+  return /\b(?:cannot|does not|do not|did not|unable to)\s+(?:distinguish|separate|differentiate)\s+(?:between )?never[- ]screened\b/i.test(text)||
+    /\bscreening (?:offered |done |performed )?(?:elsewhere|at another (?:site|facility|hospital))\b[^.!?]{0,65}\b(?:not capture\w*|excluded|missed)\b/i.test(text)||
+    /\b(?:question|item|survey) (?:was |is )?(?:limited|restricted) to (?:screening |tests? )?(?:during|within|at this)\b/i.test(text);
+}
+
 // Remove only the limitation, not later claims in the same sentence.
 export function causalClaim(value:string) {
   const remaining = value

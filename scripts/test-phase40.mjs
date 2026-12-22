@@ -35,6 +35,7 @@ await build({
     "export * from '@/lib/practicePlans';",
     "export * from '@/lib/practiceManuscript';",
     "export {synthesisIssues} from '@/lib/evidenceParagraphs';",
+    "export {lifetimeConflict} from '@/lib/reportReasoning';",
     "export {instrumentChecks} from '@/lib/draftQuality';",
     "export {currentAnalysis} from '@/lib/responseAnalysis';",
   ].join('\n')},
@@ -42,6 +43,11 @@ await build({
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'},outfile
 });
 const app=await import(pathToFileURL(outfile));
+const lifetime='Have you ever undergone cervical cancer screening?';
+assert.equal(app.lifetimeConflict(lifetime,'The records do not distinguish never-screened from unscreened within the defined period.'),true);
+assert.equal(app.lifetimeConflict(lifetime,'Screening offered elsewhere that the item did not capture.'),true);
+assert.equal(app.lifetimeConflict(lifetime,'A self-report cannot establish when the last screening took place.'),false);
+assert.equal(app.lifetimeConflict('Did you attend screening last month?','The item is limited to screening during March.'),false);
 for(const topic of app.practicePlans){
   const c=app.practiceBase(topic);
   assert.deepEqual(app.instrumentChecks(c.appendices.tools,topic.notes),[]);
@@ -50,6 +56,8 @@ for(const topic of app.practicePlans){
   assert.deepEqual(app.currentAnalysis(report).map(f=>[f.valid,f.missing,f.rows[0].frequency]),[[29,1,topic.yes[0]],[30,0,topic.yes[1]]]);
   assert.equal(c.chapter4,undefined);
   const preview=app.practiceCopy(topic,c,'proposal',[]);
+  const long=app.practiceCopy(topic,{...c,chapter3:{studyDesign:'<p>'+'Long description. '.repeat(40)+'</p>'}},'proposal',[]);
+  assert.ok(long.issues.some(message=>message.startsWith('Study design is 80 words')));
   assert.match(preview.project.chapters.appendices.budget,/73,100/);
   assert.match(preview.project.chapters.preliminaryPages.declaration,/Not for submission/);
   assert.equal(c.appendices.budget,undefined);

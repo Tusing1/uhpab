@@ -51,7 +51,7 @@ export function chapterFiveReview(chapters:Record<string,any>){
     }
   }
   const actionLines=recommendations.filter(line=>!/^Objective \d+[:.]/i.test(line)||/\b(?:could|should|must)\b/i.test(line));
-  const distinct=new Set(actionLines.map(p=>p.toLowerCase().replace(/^\d+[.)]\s*/,'')));
+  const distinct=new Set(actionLines.map(p=>p.toLowerCase().replace(/^for training only:\s*/,'').replace(/^\d+[.)]\s*/,'')));
   if(recommendations.length){
     if(distinct.size<objectives.length)actions.push('Check for a distinct action linked to each of the '+objectives.length+' objectives. Only '+distinct.size+' separate recommendation paragraphs detected.');
     for(const [i,line] of actionLines.entries()){
