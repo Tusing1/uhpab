@@ -10,6 +10,7 @@ import { triggerBrowserDownload } from '@/lib/download';
 import { generateWriting } from '@/lib/personalWritingProvider';
 import { writingFailure } from '@/lib/writingFailure';
 import { readResearchList } from '@/lib/researchFormulation';
+import { pairedObjectiveGuide } from '@/lib/researchStudyTools';
 import type { WritingForm } from '@/lib/projectWritingFlow';
 import DraftComparison from './DraftComparison';
 const labels = { 'needs-attention': 'Needs attention', manual: 'Check manually', passed: 'Passed' };
@@ -78,7 +79,8 @@ export function CheckList({ items, onNavigate, disabled, onOpenTool, navigable=t
     </div>;
     return compact?<details className="border-y py-3"><summary className="cursor-pointer text-sm font-medium">Tool checks · {items.filter(item=>item.status==='needs-attention').length} need attention</summary><div className="mt-3">{content}</div></details>:content;
 }
-export default function ResearchProjectTools({ form, type, disabled, onChange, onNavigate: navigateToSection, onBusy, onOpenChange, expanded, initialTab = 'profile', chapterScope, selectedIds }: {
+export default function ResearchProjectTools({ form, type, disabled, onChange, onNavigate: navigateToSection, onBusy, onOpenChange, expanded, initialTab = 'profile', chapterScope, selectedIds, saveAction }: {
+    saveAction?: React.ReactNode;
     expanded?: boolean;
     form: WritingForm;
     type: 'proposal' | 'report';
@@ -107,6 +109,7 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
     const request = useRef(0);
     useEffect(() => () => { request.current++; }, []);
     const profile = studyProfile(form, type);
+    const guide = pairedObjectiveGuide(form.title);
     const instrument = instrumentFromProject(form);
     const checks = instrumentChecks(instrument, form, type);
     const locked = disabled || working;
@@ -150,9 +153,19 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
     return <details open={expanded} ref={detailsRef} onToggle={e => { setOpen(e.currentTarget.open); onOpenChange?.(e.currentTarget.open); }} className="my-4 border-y py-3"><summary className="cursor-pointer text-sm font-semibold">Study tools</summary><div className="mt-4 min-w-0 space-y-4">
     <Tabs value={tab} onValueChange={setTab}><TabsList className="grid h-auto w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal md:grid-cols-4"><TabsTrigger value="profile">Study profile</TabsTrigger><TabsTrigger value="alignment">Consistency</TabsTrigger><TabsTrigger value="instrument">Questionnaire / guide</TabsTrigger><TabsTrigger value="readiness">Readiness</TabsTrigger></TabsList>
       <TabsContent value="profile" className="space-y-4"><p className="break-words text-sm font-medium">{form.title}</p>
+        {guide.length > 0 && <div className="space-y-2 border-l-2 border-primary pl-3 text-sm">
+          <p className="font-medium">Two objectives suggested by your title</p>
+          <ol className="list-decimal space-y-1 pl-5">{guide.map(line => <li key={line}>{line}</li>)}</ol>
+          {!profile.objectives?.trim() && <Button variant="outline" disabled={locked} onClick={() => {
+            onChange(updateStudyProfile(form,type,{objectives:guide.join('\n')},2));
+            setError('');
+            setImpact('Review the two suggestions, then confirm your study details. Chapter One is unchanged.');
+          }}>Use these objectives</Button>}
+        </div>}
         <label className="block space-y-2 text-sm">Number of specific objectives<select disabled={locked} className="min-h-11 w-full rounded-md border bg-background px-3" value={form.chapters._objectiveCount===2?'2':'3'} onChange={e=>onChange(updateStudyProfile(form,type,{},Number(e.target.value) as 2|3))}><option value="3">3 objectives</option><option value="2">2 objectives</option></select></label>
         {studyFields.map(field => <label key={field.key} className="block space-y-2 text-sm"><span className="flex flex-wrap items-center gap-2">{field.label}<span className="text-xs text-muted-foreground">{fieldConfirmed(form, type, field.key) ? 'Confirmed by you' : 'Suggested / needs confirmation'}</span></span><Textarea disabled={locked} value={profile[field.key] || ''} placeholder={field.placeholder} onChange={e => { setImpact(`${field.label} changed. Review: ${profileImpact(field.key)}. Existing writing has not been rewritten.`); onChange(updateStudyProfile(form,type,{[field.key]:e.target.value})); }}/></label>)}{impact && <p role="status" className="text-sm text-amber-800 dark:text-amber-300">{impact}</p>}<Button disabled={locked} onClick={() => { try {
         onChange(confirmStudyProfile(form, type));
+        setImpact('Completed fields confirmed. Save the project to keep these details.');
         setError('');
     }
     catch (error) {
@@ -204,6 +217,6 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
         setError('Resolve the tool checks before adding the appendix.');
         return;
     } const current = latest.current; onChange({ ...current, chapters: { ...current.chapters, appendices: { ...studySection(current, 'appendices'), tools: instrumentHtml(instrument, readResearchList(studyProfile(current, type).objectives)) } } }); setInsertPreview(false); }}/>}
-    <div className="border-t pt-3"><Button variant="outline" disabled={locked} onClick={() => { closeTools(); detailsRef.current?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); }}><ArrowLeft size={16} className="mr-2"/>Back to writing</Button></div>
+    <div className="flex flex-wrap items-center gap-2 border-t pt-3">{saveAction}<Button variant="outline" disabled={locked} onClick={() => { closeTools(); detailsRef.current?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); }}><ArrowLeft size={16} className="mr-2"/>Back to writing</Button></div>
   </div></details>;
 }

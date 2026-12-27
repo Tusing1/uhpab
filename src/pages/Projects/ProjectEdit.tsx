@@ -2810,6 +2810,10 @@ const ProjectEdit = () => {
             <React.Suspense fallback={<p role="status" className="py-3 text-sm">Loading study tools...</p>}>
             <ResearchProjectTools form={isEditing?{...formData,chapters:{...formData.chapters,[selectedSection]:{...formData.chapters[selectedSection],[selectedComponent]:temporaryContent}}}:formData} type={projectData?.type || 'proposal'} disabled={isSaving || isGenerating || readingSupport || !!pendingDraft} onBusy={setToolsBusy} onOpenChange={setToolsOpen}
             expanded={toolsOpen}
+            saveAction={toolsOpen && (pendingChanges || pendingEvidence || isSaving) &&
+              <Button disabled={isSaving || isGenerating || toolsBusy || readingSupport || appendixBusy || !!pendingDraft} onClick={handleSave}>
+                <Save size={16} className="mr-2"/>{isSaving ? 'Saving...' : 'Save project'}
+              </Button>}
             onChange={next => { setFormData(next); if(isEditing)setTemporaryContent(getComponentContent(next.chapters,selectedSection,selectedComponent)); setReviewed(false); setGenerationError(null); }}
             onNavigate={(section,id) => { const available = writingSections(projectData?.type || 'proposal',section); const target = available.find(([key])=>key===id || (legacySectionAliases[id]||[]).includes(String(key)) || (section==='chapter4'&&id==='results'&&key==='objectiveFindings')); if(target) {void selectComponent(section,String(target[0])); editorPanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'});} else toast.info('Open this page from the research roadmap to check its current version.'); }} />
             </React.Suspense>}

@@ -25,6 +25,28 @@ const fixture=()=>({instructions:'The purpose of this study is to assess handwas
 const parsed=()=>instrument.parseInstrument(JSON.stringify(fixture()),confirmed(),'proposal','questionnaire');
 let count=0;
 async function check(name,run){await run();count++;console.log(`PASS ${name}`);}
+const {practicePlans}=await bundle('src/lib/practicePlans.ts','practice');
+for(const title of [...practicePlans.map(p=>p.title),'Self-reported hand hygiene practices and water access barriers among inpatient nurses at a selected hospital in Kampala, Uganda']){
+  await check('Ordinary student profile and question alignment: '+title,()=>{
+    const lines=tools.pairedObjectiveGuide(title);
+    assert.equal(lines.length,2);
+    const form={title,progress:{},chapters:{}};
+    const withObjectives=items=>tools.updateStudyProfile(form,'proposal',{objectives:items.join('\n')},2);
+    const saved=tools.confirmStudyProfile(withObjectives(lines),'proposal');
+    assert.ok(tools.fieldConfirmed(saved,'proposal','objectives'));
+    assert.deepEqual(form.chapters,{});
+    assert.throws(()=>tools.confirmStudyProfile(withObjectives([lines[0],lines[0]]),'proposal'),/Objective 2/);
+    assert.throws(()=>tools.confirmStudyProfile(withObjectives([lines[0].replace(/Uganda/i,'Kenya'),lines[1]]),'proposal'),/Objective 1/);
+    const questions=engine.normalizeUhpabGeneratedDraft('',{...objectiveContext,projectTitle:title,objectiveCount:2,componentId:'researchQuestions',specificObjectives:lines.join('\n')});
+    assert.equal(questions.match(/\?/g)?.length,2);
+    assert.equal(questions.match(/uganda/ig)?.length,2);
+    assert.doesNotMatch(questions,/what is the self-reported .* practices among/i);
+  });
+}
+await check('Ambiguous and incomplete titles do not invent objectives',()=>{
+  for (const title of ['Attendance and wellbeing among students','Knowledge and practices regarding screening among women in Uganda','Self-reported hand hygiene practices and barriers'])
+    assert.deepEqual(tools.pairedObjectiveGuide(title),[]);
+});
 await check('Justification does not demand citations or citation-needed placeholders',()=>{
   const context={projectTitle:topic,projectType:'proposal',sectionKey:'chapter1',componentId:'justification',componentLabel:'Justification'};
   const prompt=engine.buildUhpabGenerationPrompt(context,'draft');

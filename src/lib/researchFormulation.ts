@@ -1,5 +1,5 @@
 export type ObjectiveCount = 2 | 3;
-export type ResearchApproach = 'factors' | 'predictors' | 'determinants' | 'barriers' | 'kap' | 'knowledge' | 'prevalenceFactors' | 'prevalence' | 'utilization';
+export type ResearchApproach = 'factors' | 'predictors' | 'determinants' | 'barriers' | 'kap' | 'knowledge' | 'prevalenceFactors' | 'prevalence' | 'utilization' | 'paired';
 
 export class ResearchFormulationError extends Error {}
 
@@ -37,16 +37,29 @@ export interface ParsedResearchTopic {
   populationAndSetting: string;
   noun: string;
   relationship: string;
+  focuses?: [string, string];
+}
+
+// Split only explicit paired constructs. An arbitrary "and" can be part of a
+// population, site or single outcome and is not evidence of two objectives.
+function pairedFocus(issue: string): [string, string] | undefined {
+  const kp = issue.match(/^knowledge and practices? (regarding|towards|of|on) (.+)$/i);
+  if (kp) return ['knowledge '+kp[1]+' '+kp[2], 'practices '+kp[1]+' '+kp[2]];
+  const barriers = issue.match(/^((?:self[- ]reported .+ practices|timing of .+ attendance)) and ((?:[\w-]+ ){0,4}barriers)$/i);
+  if (barriers) return [barriers[1], /^barriers$/i.test(barriers[2])
+    ? 'barriers to '+barriers[1].replace(/^self[- ]reported /i,'') : barriers[2]];
 }
 
 export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   const title = clean(value);
-  const spec = approaches.find(([, pattern]) => pattern.test(title));
+  const focuses = pairedFocus(title.split(/\s+among\s+/i)[0]);
+  const spec = focuses ? ['paired', /^/, '', ''] as const : approaches.find(([, pattern]) => pattern.test(title));
   if (!spec) throw new ResearchFormulationError('Use a supported topic approach, such as factors, predictors, barriers, prevalence, or knowledge, attitude and practices.');
   const [approach, prefix, noun, defaultRelationship] = spec;
   const remainder = sentenceText(title.replace(prefix, ''));
   // Prefer "among" so an "in" inside the health issue cannot truncate it.
   const populationIndex = remainder.search(/\bamong\s+/i);
+  if (focuses && populationIndex < 1) throw new ResearchFormulationError('Add "among" followed by the respondent group and study setting.');
   const boundary = populationIndex >= 0 ? populationIndex : remainder.search(/\bin\s+/i);
   if (boundary < 1) throw new ResearchFormulationError('Add a specific respondent group and named study setting to the topic before generating objectives.');
   const issue = remainder.slice(0, boundary).trim();
@@ -61,7 +74,7 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   }
   if (!hasSpecificStudySetting(setting)) throw new ResearchFormulationError('Use a named village, health centre, hospital, or other specific setting; Uganda or a district alone is too broad.');
   const relationship = approach === 'factors' ? (title.match(prefix)?.[1] || defaultRelationship).toLowerCase() : defaultRelationship;
-  return { title: title.toUpperCase(), sentence: sentenceText(title), approach, issue, population, setting, populationAndSetting, noun, relationship };
+  return { title: title.toUpperCase(), sentence: sentenceText(title), approach, issue, population, setting, populationAndSetting, noun, relationship, focuses };
 };
 
 export const readResearchList = (value = '') => {
@@ -122,6 +135,20 @@ const fixedFocusObjectives = (topic: ParsedResearchTopic, count: ObjectiveCount)
 
 export const normalizeSpecificObjectives = (value: string, topic: ParsedResearchTopic, count: ObjectiveCount = 3) => {
   const items = readResearchList(value);
+  if (topic.focuses) {
+    const focuses = topic.focuses;
+    if (count !== 2) throw new ResearchFormulationError('This topic has two distinct measures. Select 2 objectives.');
+    if (!value.trim()) return focuses.map((focus, i) =>
+      'To '+(i && /barriers$/i.test(focus) ? 'identify ' : 'assess ')+sentenceText(focus)+' '+topic.populationAndSetting+'.');
+    if (items.length !== 2) throw new ResearchFormulationError('Enter one objective per line for the two measures.');
+    return items.map((item,i) => {
+      const action = item.match(new RegExp('^To ('+measurableVerbs+')\\s+(?:the\\s+)?','i'));
+      const expected = sentenceText(focuses[i])+' '+topic.populationAndSetting;
+      if (!action || clean(item.slice(action[0].length)).toLowerCase() !== expected.toLowerCase())
+        throw new ResearchFormulationError('Objective '+(i+1)+': use a measurable verb followed by "'+expected+'".');
+      return clean(item)+'.';
+    });
+  }
   if (topic.approach === 'kap' || topic.approach === 'knowledge') {
     const objectives = fixedFocusObjectives(topic, count);
     if (count !== objectives.length) throw new ResearchFormulationError(`This topic measures ${objectives.length} constructs. Use ${objectives.length} objectives or update the topic so its constructs match the chosen count.`);
@@ -162,7 +189,7 @@ export const questionsFromSpecificObjectives = (objectives: string[]) => objecti
   const action = objective.match(new RegExp(`^To (${measurableVerbs})\\s+`, 'i'));
   if (!action) throw new ResearchFormulationError('Save measurable specific objectives before generating research questions.');
   const focus = clean(objective.slice(action[0].length)).replace(/^the\s+/i, '');
-  const plural = !/^(?:proportion|percentage|prevalence|frequency|number|level|rate)\b/i.test(focus) && /^(?:.*\b(?:factors|predictors|determinants|barriers)\b|practices\b|knowledge and attitude\b)/i.test(focus);
+  const plural = !/^(?:proportion|percentage|prevalence|frequency|number|level|rate)\b/i.test(focus) && /^(?:.*\b(?:factors|predictors|determinants|barriers)\b|(?:self[- ]reported .+ )?practices\b|knowledge and attitude\b)/i.test(focus);
   return `What ${plural ? 'are' : 'is'} the ${focus}?`;
 });
 

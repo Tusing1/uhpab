@@ -363,7 +363,7 @@ const NewProject = () => {
                   {missingIdentity.length > 0 && (
                     <WorkspaceStatusNote
                       title="Title-page details missing"
-                      description={`Missing: ${missingIdentity.join(', ')}. These details can be added later.`}
+                      description={`Missing: ${missingIdentity.join(', ')}. On the Title Page, choose Edit section and replace the bracketed details before submitting.`}
                       tone="warning"
                     />
                   )}

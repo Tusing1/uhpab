@@ -198,6 +198,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
   const activeHasContent = Boolean(plainText);
   const hasContent = isEditing ? Boolean(currentValue?.trim()) : activeHasContent;
   const [chapter,component]=(sectionKey||'').split('.');
+  const incompleteCover = component === 'titlePage' && plainText.includes('[[');
   const budget=sectionDraftBudget(chapter,component);
   const counts=React.useMemo(()=>manuscriptProseMetrics(citationText||''),[citationText]);
   const over=budget && (counts.words>budget.maxWords || counts.characters>budget.maxCharacters);
@@ -223,7 +224,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
             {numbered && <span aria-hidden="true" className="draft-number">Section {numbered[1]}</span>}
             <span className="inline-flex items-center gap-1.5" data-checked={reviewed && activeHasContent}>
               {reviewed && activeHasContent && !isEditing ? <CheckCircle2 size={15} aria-hidden="true" /> : <span className="draft-dot" aria-hidden="true" />}
-              {isEditing ? 'Editing' : reviewed && activeHasContent ? 'Reviewed' : activeHasContent ? 'Ready to review' : isDeferredFinalPage ? 'Finish later' : 'Not started'}
+              {isEditing ? 'Editing' : incompleteCover ? 'Add cover details' : reviewed && activeHasContent ? 'Reviewed' : activeHasContent ? 'Ready to review' : isDeferredFinalPage ? 'Finish later' : 'Not started'}
             </span>
           </div>
           <h3 id={headingId} ref={headingRef} tabIndex={-1} data-section-heading className="project-editor-scroll-target focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
@@ -380,7 +381,8 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
           )}
           {chapter==='chapter2' && component==='introduction' && <OpeningLength html={(isEditing ? temporaryContent : currentValue) || ''} />}
           {isEditing && activeHasContent && checkPrompt && <p className="mt-4 text-sm font-medium">{checkPrompt}</p>}
-          {onReview && activeHasContent && <label className="review-confirmation flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={reviewed} onChange={event => onReview(event.target.checked)} />I have checked this section's wording, facts and sources.</label>}
+          {incompleteCover && <p className="mt-3 text-sm font-medium text-amber-800 dark:text-amber-300">Replace the bracketed cover details before marking this page reviewed.</p>}
+          {onReview && activeHasContent && !incompleteCover && <label className="review-confirmation flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={reviewed} onChange={event => onReview(event.target.checked)} />I have checked this section's wording, facts and sources.</label>}
         </div>
       </div>
       <div ref={actionBarRef} data-workspace-action-bar data-editing={isEditing} aria-label="Section save and navigation" hidden={toolsOpen} className="fixed inset-x-0 bottom-0 z-40 space-y-1 border-t bg-background px-2 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:space-y-2 sm:py-3 sm:sticky sm:inset-x-auto sm:z-20 sm:px-0">

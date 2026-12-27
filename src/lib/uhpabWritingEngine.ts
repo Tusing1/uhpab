@@ -211,7 +211,7 @@ const getGeneralObjectiveStarterHtml = (context: UhpabWritingContext) =>
 
 const getSpecificObjectivesStarterHtml = (context: UhpabWritingContext) => {
   const topic = parseResearchTopic(context.projectTitle);
-  if (topic.approach === 'kap' || topic.approach === 'knowledge') {
+  if (topic.focuses || topic.approach === 'kap' || topic.approach === 'knowledge') {
     return formulationListHtml(normalizeSpecificObjectives('', topic, context.objectiveCount ?? 3));
   }
   return '<p>[Add distinct measurable objectives for this topic, using the same health issue, population and setting in every item.]</p>';
@@ -495,7 +495,7 @@ export const getUhpabSectionContract = (context: UhpabWritingContext) => {
   if (context.sectionKey === 'chapter1' && context.componentId === 'specificObjectives') {
     try {
       const approach = parseResearchTopic(context.projectTitle).approach;
-      if (approach === 'kap' || approach === 'knowledge') return { ...contract, mode: 'deterministic' as const };
+      if (approach === 'paired' || approach === 'kap' || approach === 'knowledge') return { ...contract, mode: 'deterministic' as const };
     } catch (failure) {
       // Contract metadata must not prevent manual editing of a legacy topic.
       if (!(failure instanceof ResearchFormulationError)) throw failure;

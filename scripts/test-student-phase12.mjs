@@ -101,4 +101,8 @@ check('Writing stages and reference advice change with the active draft',()=>{
   assert.match(review,/aria-current="step"[^>]*>3. Check/);
   assert.match(review,/Author and year matched/);
   assert.doesNotMatch(review,/Check these references/);
+  const cover=render({sectionKey:'preliminaryPages.titlePage',isAutoFilled:true,currentValue:'<p>BY</p><p>[[HTIN]]</p>',onReview:()=>{}});
+  assert.match(cover,/Add cover details/);
+  assert.doesNotMatch(cover,/Ready to review|review-confirmation/);
+  assert.match(render({sectionKey:'preliminaryPages.titlePage',isAutoFilled:true,currentValue:'<p>BY</p><p>TEST-41</p>',onReview:()=>{}}),/review-confirmation/);
 });

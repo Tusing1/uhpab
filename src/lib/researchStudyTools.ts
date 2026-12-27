@@ -37,6 +37,12 @@ export function studyProfile(form: WritingForm, type: 'proposal' | 'report'): Re
     return { ...context, objectives: plainObjectives(context.objectives || studySection(form, 'chapter1').specificObjectives || ''), design: context.design || plainChapterText(methods.studyDesign || ''), sample: context.sample || plainChapterText(methods.sampleSize || ''), sampling: context.sampling || plainChapterText(methods.samplingMethod || '') };
 }
 export const plainObjectives = (value: string) => readResearchList(value).join('\n');
+export function pairedObjectiveGuide(title: string) {
+    try {
+        const topic = parseResearchTopic(title);
+        return topic.focuses ? normalizeSpecificObjectives('', topic, 2) : [];
+    } catch { return []; }
+}
 export function updateStudyProfile(form: WritingForm, type:'proposal'|'report', patch: Partial<Record<StudyField,string>>, count?:2|3):WritingForm {
     const context:Record<string,string>={...studyProfile(form,type),...patch,objectiveCount:String(count || (form.chapters._objectiveCount===2?2:3))};
     const next={...form,chapters:{...form.chapters,_studyContext:context,_objectiveCount:count || (form.chapters._objectiveCount===2?2:3)}};
