@@ -8,6 +8,7 @@ import {assess,difference,sentences,correctionPrompt,localEdit,passages,reviewEd
 type Props = {context:CorrectionContext; disabled:boolean; busy:(b:boolean)=>void; apply:(html:string)=>void; preview?:boolean};
 export function SectionCorrection(props:Props){
   const [open,setOpen]=useState(false);
+  if (!props.preview) return <CorrectionReview key={JSON.stringify(props.context)} {...props}/>;
   return <details className="my-2 min-w-0 border-y text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer py-3 font-medium text-primary">{props.preview ? 'Review and correct this section' : 'Review a passage'}</summary>
     {open && <CorrectionReview key={JSON.stringify(props.context)} {...props}/>}
@@ -20,6 +21,7 @@ function CorrectionReview({context:c,disabled,busy,apply,preview}:Props){
   const [index,select]=useState(()=>Math.max(0,texts.findIndex(t=>localEdit(c.id,t))));
   const [line,pick]=useState(0);
   const [focus,choose]=useState('Improve clarity and remove unnecessary wording');
+  const [note,setNote]=useState('');
   const [edit,setEdit]=useState<ReturnType<typeof reviewEdit>>();
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(false);
@@ -37,7 +39,7 @@ function CorrectionReview({context:c,disabled,busy,apply,preview}:Props){
     if(ai){setLoading(true);busy(true)}
     try{
       if(!ai){setEdit(reviewEdit(c,index));return}
-      const prompt=correctionPrompt(c,target,focus);
+      const prompt=correctionPrompt(c,target,focus,note);
       const result=managedWriting?await studentWriting(prompt):{text:await generateWriting(prompt),provider:''};
       if(!result.text)throw Error('No correction returned.');
       const change=reviewEdit(c,index,result.text,target);
@@ -78,8 +80,13 @@ function CorrectionReview({context:c,disabled,busy,apply,preview}:Props){
           {['Improve clarity and remove unnecessary wording','Shorten without losing evidence','Use neutral academic language','Clarify proposed versus completed work',...issues].map(i=><option key={i}>{i}</option>)}
         </select>
       </label>
-      <p className="text-muted-foreground">Regeneration sends the highlighted sentence and goal to the writing provider and uses one request. Exclude personal details.</p>
-      <Button type="button" disabled={disabled||loading} onClick={()=>request(true)}>{loading?'Reviewing passage...':'Regenerate passage'}</Button>
+      <label className="block font-medium">Supervisor feedback (optional)
+        <textarea rows={2} maxLength={400} value={note} disabled={loading} onChange={e=>{setNote(e.target.value);setError('')}}
+          placeholder="For example: clarify which finding belongs to the earlier study."
+          className="mt-1 block w-full rounded-md border bg-background p-3 font-normal"/>
+      </label>
+      <p className="text-muted-foreground">One request sends the highlighted sentence, goal and feedback to the writing provider. Leave out names and private information. For new evidence or changed results, edit the section yourself.</p>
+      <Button type="button" disabled={disabled||loading} onClick={()=>request(true)}>{loading?'Reviewing passage...':'Suggest wording'}</Button>
     </>}
     {error&&<p role="alert" className="text-destructive">{error}</p>}
   </div>;

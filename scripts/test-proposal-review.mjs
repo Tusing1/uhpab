@@ -298,6 +298,10 @@ for(const [from,to] of [['2027','2028'],['may support','supports'],['May','June'
 assert.throws(()=>applyPhrase(line,change('sessions','lessons'),'Another sentence.'));
 assert.throws(()=>applyPhrase('Kado (2024) described attendance.',change('Kado','Miro')));
 assert.ok(!correctionPrompt({id:'studySetting',html:'PRIVATE',notes:'PRIVATE',refs:'PRIVATE'},line,'Shorten').includes('PRIVATE'));
+const targeted=correctionPrompt({type:'report',id:'studySetting',html:'PRIVATE',notes:'PRIVATE',refs:'PRIVATE'},line,'Shorten','Simplify the wording');
+assert.match(targeted,/report/);
+assert.match(targeted,/Simplify the wording/);
+assert.ok(!targeted.includes('PRIVATE'));
 const formula='A 5% margin of error: 1.96 squared times 0.5 times 0.5 divided by 0.10 squared, which equals 96.04.';
 assert.match(localEdit('sampleSize',formula).after,/10%/);
 assert.equal(localEdit('sampleSize',formula.replace('96.04','385.00')),undefined);
@@ -310,6 +314,11 @@ assert.match(flags('samplingMethod','<p>We will use convenience sampling.</p>','
 assert.match(flags('studyDesign','<p>The survey will establish causation.</p>','cross-sectional'),/causation/);
 assert.doesNotMatch(flags('studyDesign','<p>This cross-sectional study cannot prove causation.</p>','cross-sectional'),/cause|causation/);
 assert.match(flags('ethicalConsiderations','<p>Ethical approval was granted.</p>'),/approval record/);
+assert.doesNotMatch(flags('ethicalConsiderations','No permission has been granted.'),/approval record/);
+assert.match(flags('ethicalConsiderations','No permission has been granted. Consent was obtained.'),/approval record/);
+const grid='<table><tr><th>Code</th><th>Question</th><th>Yes</th><th>No</th></tr><tr><td>Q1</td><td>Was water available?</td><td></td><td></td></tr></table>';
+assert.doesNotMatch(flags('tools',grid),/response choices/);
+assert.match(flags('tools',grid.replace('Yes','')),/response choices/);
 assert.doesNotMatch(flags('ethicalConsiderations','<p>Approval will be sought.</p>'),/approval record/);
 assert.match(flags('tools','<table><tr><td>B1</td><td>Surely you agree?</td></tr><tr><td>B1</td><td>Why?</td></tr></table>','B1 B2'),/Repeated.*B2.*leading/);
 assert.equal(flags('tools','<table><tr><td>B1</td><td>Was water available?</td></tr></table><h3>Analyst key</h3><table><tr><td>B1</td><td>Yes</td></tr></table>','B1'),'');

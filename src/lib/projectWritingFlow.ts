@@ -4,6 +4,7 @@ import { newChapterWorkspace, plainChapterText, type ChapterWorkspace, type Chap
 import { parseResearchTopic, readResearchList } from './researchFormulation';
 
 type Chapters = Record<string, unknown> & {
+  _writingUndo?: Record<string, string>;
   _studyContext?: Record<string, string>; _sectionReviews?: Record<string, string>;
   _objectiveCount?: number; _sourcesLibrary?: ChapterSource[];
 };
@@ -113,6 +114,10 @@ export function mergeActiveWriting(data: WritingForm, type: 'proposal' | 'report
   const chapters: Chapters = { ...data.chapters, [section]: { ...sectionData(data.chapters, section), ...(content === undefined ? {} : { [id]: content }) }, _activeWritingStep: resume,
     _sectionReviews: { ...data.chapters._sectionReviews } };
   const value = content ?? sectionData(chapters, section)[id] ?? '';
+  const previous = sectionData(data.chapters, section)[id];
+  if (/^chapter[1-5]$/.test(section) && typeof previous === 'string' && previous.trim() && previous !== value) {
+    chapters._writingUndo = { ...data.chapters._writingUndo, [section+'.'+id]:previous };
+  }
   if (reviewed && plainChapterText(value) && !/\[\[/.test(value)) chapters._sectionReviews[`${section}.${id}`] = reviewFingerprint(value, data.title, chapters, section, id);
   else delete chapters._sectionReviews[`${section}.${id}`];
   const result = { ...data, chapters, progress: { ...data.progress } };

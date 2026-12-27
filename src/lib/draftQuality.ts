@@ -10,14 +10,24 @@ function percentages(text:string) {
 export function instrumentChecks(html:string, notes:string) {
   const issues:string[]=[];
   const respondent=html.split(/<h[2-6]\b[^>]*>(?:(?!<\/h[2-6]>)[\s\S])*?(?:analyst|scoring key|answer key|coding guide)/i)[0];
-  const rows=Array.from(respondent.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), m=>
-    Array.from(m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), c=>manuscriptPlainText(c[1]).trim()));
+  const matrixRows = new Set<string[]>();
+  const rows=respondent.split(/<\/?table\b[^>]*>/i).flatMap(table=>{
+    const group=Array.from(table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), m=>
+      Array.from(m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), c=>manuscriptPlainText(c[1]).trim()));
+    const header=group[0];
+    if(header?.length>=4 && /question|statement|item/i.test(header[1]) && header.slice(2).every(Boolean) &&
+      new Set(header.slice(2).map(v=>v.toLowerCase())).size===header.length-2) {
+      for(const row of group.slice(1)) if(row.length===header.length) matrixRows.add(row);
+    }
+    return group;
+  });
   const items=rows.filter(row=>row.length && /^[A-Z]{1,4}\d+[.)]?$/i.test(row[0]));
   const codes=items.map(row=>row[0].replace(/[.)]$/,'').toUpperCase());
   const duplicates=codes.filter((code,i)=>codes.indexOf(code)!==i);
   if(duplicates.length) issues.push('Repeated questionnaire codes: '+[...new Set(duplicates)].join(', ')+'. Give each item a unique code.');
   const seen=new Map<string,string>();
-  for(const [label,prompt='',answers=''] of items){
+  for(const row of items){
+    const [label,prompt='',answers='']=row;
     const key=prompt.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     // Do not collapse different time windows, negations or ages at a past event.
     const age=/^(?:(?:what is |please state )?your (?:current )?age(?: group| band| in years)?|age(?: group| band| in years)?|how old are you(?: now)?|which age (?:group|band) (?:do you belong to|are you in))$/.test(key);
@@ -26,7 +36,7 @@ export function instrumentChecks(html:string, notes:string) {
     const first=seen.get(field);
     if(first&&first!==label)issues.push('Check '+first+' and '+label+': '+(age?'current age is requested twice.':'the same question appears twice.')+' Keep a repeat only if the study design requires it.');
     else seen.set(field,label);
-    if(!answers&&items.some(row=>row.length>=3))issues.push('Check the response choices for '+label+'.');
+    if(!answers&&!matrixRows.has(row)&&items.some(row=>row.length>=3))issues.push('Check the response choices for '+label+'.');
   }
   const missing=[...new Set(notes.match(/\b[A-Z]\d{1,2}\b/g))].filter(code=>!codes.includes(code));
   if(missing.length) issues.push('Check item codes against the notes. Not found in the first column: '+missing.join(', ')+'.');
@@ -73,7 +83,7 @@ export function draftQuality(section:string,id:string,html:string,notes:string,r
   }
   if(/\b(?:guarantees?|will (?:eliminate|ensure improved|prevent all)|will directly (?:improve|reduce))\b/i.test(text.replace(/\b(?:cannot|does not|will not|may not|no) guarantees?\b/gi,'')))
     issues.push('Distinguish intended benefits from guaranteed outcomes.');
-  if(/\b(?:ethical (?:clearance|approval)|permission|consent) (?:has been|was|had been|is already) (?:granted|obtained|secured)\b/i.test(text))
+  if(/\b(?:ethical (?:clearance|approval)|permission|consent) (?:has been|was|had been|is already) (?:granted|obtained|secured)\b/i.test(text.replace(/\bno\s+(?:ethical (?:clearance|approval)|permission|consent)\b/gi,'')))
     issues.push('Verify the approval record before describing permission as granted.');
   if(section==='chapter3' || id==='tools'){
     if(/\bcross[- ]sectional\b/i.test(notes) && /\b(?:will (?:prove|establish|demonstrate) (?:a )?caus|will (?:use|employ|adopt) (?:a |an )?(?:prospective cohort|longitudinal|experimental))\w*/i.test(text))

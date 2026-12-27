@@ -1,5 +1,10 @@
 import { v5 } from 'uuid';
 import { readFramework } from './studyFramework';
+import { getComponentContent } from './studentContent';
+import { reviewObjectives, objectiveKey } from './literatureNotes';
+import { writingSections } from './projectWritingFlow';
+import { addStudies } from './apaEvidence';
+import { isSimulatedResponseData } from './responseAnalysis';
 import { instrumentFromProject } from './researchInstrument';
 import type { Project } from '@/types';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
@@ -42,4 +47,38 @@ export function draftFromSavedProposal(displayed: Project, saved: Project | null
 export function originId(report: Project) {
   const link = report.chapters._reportOrigin ?? report.chapters._studyLink;
   if (report.type === 'report' && link && typeof link === 'object' && 'proposalId' in link && typeof link.proposalId === 'string') return link.proposalId;
+}
+
+// A report may have been started before the proposal was finished. Never
+// synchronise over wording, response columns, results or review decisions.
+export function proposalGaps(report: Project, proposal: Project) {
+  if (!report.userId || report.userId !== proposal.userId || report.schoolId !== proposal.schoolId ||
+      proposal.type !== 'proposal' || originId(report) !== proposal.id || report.title !== proposal.title) return null;
+  const objectives = (p: Project) => reviewObjectives(p.chapters).map(objectiveKey);
+  if (objectives(report).length && JSON.stringify(objectives(report)) !== JSON.stringify(objectives(proposal))) return null;
+  const from = proposal.chapters;
+  const chapters = {...report.chapters};
+  if (isSimulatedResponseData(from, proposal.title) && !isSimulatedResponseData(chapters, report.title)) return null;
+  const labels: string[] = [];
+  for (const section of ['preliminaryPages','chapter1','chapter2','chapter3','references','appendices']) {
+    const current = chapters[section];
+    if (current != null && (typeof current !== 'object' || Array.isArray(current))) continue;
+    const next: Record<string,unknown> = typeof current === 'object' && current ? {...current} : {};
+    for (const [key, item] of writingSections('report', section)) {
+      const id = String(key);
+      if (section === 'preliminaryPages' && !['definitions','acronyms'].includes(id)) continue;
+      if (section === 'appendices' && !Object.prototype.hasOwnProperty.call(proposalStructure.appendices.sections || {}, id)) continue;
+      if (getComponentContent(chapters, section, id).trim() || next[id] != null && typeof next[id] !== 'string') continue;
+      const value = getComponentContent(from, section, id);
+      if (!value.trim() || value.includes('[[')) continue;
+      next[id] = value;
+      labels.push(typeof item === 'object' && item && 'title' in item ? String(item.title) : id);
+      chapters[section] = next;
+    }
+  }
+  if (!labels.length) return null;
+  if (Array.isArray(from._sourcesLibrary) && (chapters._sourcesLibrary == null || Array.isArray(chapters._sourcesLibrary))) {
+    chapters._sourcesLibrary = addStudies(Array.isArray(chapters._sourcesLibrary) ? chapters._sourcesLibrary : [], from._sourcesLibrary);
+  }
+  return {labels, project:{...report, chapters}};
 }

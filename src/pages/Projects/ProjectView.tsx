@@ -1,6 +1,6 @@
 import './project-library.css';
 import { linkedProposal } from '@/lib/submissionReview';
-import { originId } from '@/lib/reportDraft';
+import { originId, proposalGaps } from '@/lib/reportDraft';
 import { FilePlus2 } from 'lucide-react';
 import { ResearchCompanion } from '@/components/projects/ResearchCompanion';
 import { ResearchReview } from '@/components/projects/ResearchReview';
@@ -50,6 +50,40 @@ import { runtimeConfig } from '@/lib/runtimeConfig';
 import { documentDeletionEnabled, documentDeletionNotice } from '@/lib/researchRetention';
 
 const ProjectReviewHistoryDevelopment = import.meta.env.DEV ? React.lazy(() => import('@/components/projects/ProjectReviewHistoryDevelopment')) : null;
+function FillReport({report, proposal}: {report: Project; proposal: Project}) {
+  const {readSavedProject, updateProject} = useProjects();
+  const [open,setOpen] = React.useState(false);
+  const [busy,setBusy] = React.useState(false);
+  const plan = React.useMemo(()=>proposalGaps(report,proposal),[report,proposal]);
+  if (!plan) return null;
+  const fill = async () => {
+    setBusy(true);
+    try {
+      const saved = await readSavedProject(proposal.id);
+      if (!saved || saved.updatedAt !== proposal.updatedAt) throw Error('The proposal changed. Reload before copying.');
+      await updateProject(plan.project);
+      setOpen(false);
+      toast.success('Blank sections filled. Check the methods against what you actually did.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Reload your report and try again.');
+    } finally { setBusy(false); }
+  };
+  return <AlertDialog open={open} onOpenChange={value=>{if(!busy)setOpen(value);}}>
+    <AlertDialogTrigger asChild><Button variant="outline"><FilePlus2 className="mr-2 h-4 w-4"/>Fill gaps from proposal</Button></AlertDialogTrigger>
+    <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+      <AlertDialogHeader>
+        <AlertDialogTitle>Copy into {plan.labels.length} blank report sections?</AlertDialogTitle>
+        <AlertDialogDescription>Existing text, results and the proposal stay unchanged. New sources are added to your library. Review the methods and references before exporting.</AlertDialogDescription>
+      </AlertDialogHeader>
+      <ul className="list-disc pl-5 text-sm">{plan.labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <Button disabled={busy} onClick={fill}>{busy?'Copying...':'Copy blank sections only'}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
 function ReportLink({source}: {source: Project}) {
   const {projects, startReport} = useProjects();
   const navigate = useNavigate();
@@ -57,7 +91,10 @@ function ReportLink({source}: {source: Project}) {
   const [open,setOpen] = React.useState(false);
   const linked = projects.find(p=>p.userId===source.userId && p.schoolId===source.schoolId &&
     (source.type==='proposal' ? originId(p)===source.id : p.type==='proposal' && p.id===originId(source)));
-  if (linked) return <Button asChild variant="outline"><Link to={'/projects/'+linked.id}>Open linked {linked.type}</Link></Button>;
+  if (linked) return <>
+    <Button asChild variant="outline"><Link to={'/projects/'+linked.id}>Open linked {linked.type}</Link></Button>
+    {source.type==='report' && <FillReport key={source.updatedAt+linked.updatedAt} report={source} proposal={linked}/>}
+  </>;
   if (source.type!=='proposal') return null;
   const create = async () => {
     setBusy(true);
@@ -168,7 +205,8 @@ const ProjectView = () => {
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
       if (report && report.url) {
-        const fileName = `${sanitizeFileName(projectData.title || 'research')}.${report.format}`;
+        const stem = sanitizeFileName(projectData.title || 'research').slice(0, 92).replace(/[, .-]+$/, '');
+        const fileName = stem + ' - ' + projectData.type + (reviewCopy ? ' review' : '') + '.' + report.format;
         triggerBrowserDownload(report.url, fileName, { notify: false });
         setLastDownload({ url: report.url, fileName });
         toast.success("Download started", {

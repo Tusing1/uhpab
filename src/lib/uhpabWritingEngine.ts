@@ -84,6 +84,7 @@ export const stripHtmlWithBreaks = (html = '') =>
   html
     .replace(/<li[^>]*>/gi, '\n- ')
     .replace(/<\/li>/gi, '\n')
+    .replace(/([^\n])<(?:div|p)\b[^>]*>/gi, '$1\n')
     .replace(/<\/(h[1-6]|p|div|tr)>/gi, '\n\n')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/td>\s*<td[^>]*>/gi, ' ')

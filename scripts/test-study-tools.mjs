@@ -27,7 +27,34 @@ let count=0;
 async function check(name,run){await run();count++;console.log(`PASS ${name}`);}
 const {practicePlans}=await bundle('src/lib/practicePlans.ts','practice');
 const {instrumentBridge}=await bundle('src/lib/instrumentBridge.ts','bridge');
-const {sharedReportChapters}=await bundle('src/lib/reportDraft.ts','report-copy');
+const {sharedReportChapters,proposalGaps}=await bundle('src/lib/reportDraft.ts','report-copy');
+await check('Enter separates objectives even before numbering',()=>{
+  assert.equal(engine.stripHtmlWithBreaks('First<div>Second</div>'),'First\nSecond');
+});
+await check('Revising prose keeps the previous version and reopens only that review',()=>{
+  const data=base();
+  data.chapters.chapter2={body:'Original'};
+  data.chapters._sectionReviews={'chapter2.body':'old','chapter1.background':'unchanged'};
+  const next=flow.mergeActiveWriting(data,'report','chapter2','body','Revised',false);
+  assert.equal(next.chapters._writingUndo['chapter2.body'],'Original');
+  assert.equal(next.chapters._sectionReviews['chapter2.body'],undefined);
+  assert.equal(next.chapters._sectionReviews['chapter1.background'],'unchanged');
+  assert.equal(data.chapters.chapter2.body,'Original');
+});
+await check('Linked report fills blanks once without replacing saved data, reviews or legacy wording',()=>{
+  const source={...base(),id:'p',userId:'owner',type:'proposal'};
+  Object.assign(source.chapters,{chapter2:{body:'New literature'},chapter3:{studyDesign:'Planned design'},chapter4:{results:'Not findings'},_sourcesLibrary:[{id:'s'}]});
+  const target={...base(),id:'r',userId:'owner',type:'report'};
+  Object.assign(target.chapters,{_reportOrigin:{proposalId:'p'},chapter2:{literatureReview:'Earlier'},chapter4:{results:'Existing'},_sectionReviews:{'chapter4.results':'ok'},_sourcesLibrary:[{id:'original'}]});
+  const before=structuredClone(target);
+  const {project}=proposalGaps(target,source);
+  assert.equal(project.chapters.chapter3.studyDesign,'Planned design');
+  for(const key of ['chapter2','chapter4','_sectionReviews'])assert.deepEqual(project.chapters[key],before.chapters[key]);
+  assert.equal(project.chapters._sourcesLibrary.length,2);
+  assert.deepEqual(target,before);
+  assert.equal(proposalGaps(project,source),null);
+  for(const patch of [{userId:'another'},{schoolId:'other'},{id:'other'},{title:'different'},{chapters:{...source.chapters,responseDataOrigin:'simulated'}},{chapters:{...source.chapters,chapter1:{specificObjectives:'To examine a different objective.'}}}])assert.equal(proposalGaps(target,{...source,...patch}),null);
+});
 const {dataset}=await bundle('src/lib/studyData.ts','sheet');
 const {responseBatch}=await bundle('src/lib/responseBatch.ts','batch');
 const {publishAnalysis,currentAnalysis}=await bundle('src/lib/responseAnalysis.ts','analysis');

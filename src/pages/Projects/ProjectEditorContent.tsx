@@ -115,6 +115,9 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
   const [guideOpen, setGuideOpen] = React.useState(false);
   const [pageView, setPageView] = React.useState(false);
   const guideId = React.useId();
+  const revisionId = React.useId();
+  const [revising, setRevising] = React.useState(false);
+  React.useEffect(() => { setRevising(false); }, [sectionKey, isEditing]);
   const guideButton = React.useRef<HTMLButtonElement>(null);
   const [focusKey,setFocusKey] = React.useState<string | null>(null);
   const focused = isEditing && !toolsOpen && focusKey === (sectionKey || label);
@@ -243,6 +246,10 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
                 <Button onClick={startEditing} className="min-h-11 gap-2">
                   <Pencil className="h-4 w-4" />{hasContent ? 'Edit section' : 'Write myself'}
                 </Button>
+                {correction && <Button type="button" variant="outline" aria-expanded={revising}
+                  aria-controls={revisionId} onClick={() => setRevising(!revising)}>
+                  <Quote size={16} aria-hidden="true"/>Revise passage
+                </Button>}
                 {showDraftAction && !hasContent && (
                   <Button variant="outline" onClick={() => requestDraft()} className="min-h-11 gap-2">
                     <Wand className="h-4 w-4" />
@@ -274,6 +281,7 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
               <CircleHelp size={16} aria-hidden="true" />Guide
             </Button>}
           </div>
+          {correction && <div id={revisionId} hidden={!revising} className="min-w-0 text-sm">{revising && correction}</div>}
         </div>
         <aside id={guideId} className="section-guide" data-open={guideOpen} hidden={focused} aria-label="Section guide">
           <div className="guide-heading">
@@ -297,7 +305,6 @@ export const ProjectEditorContent: React.FC<ProjectEditorContentProps> = ({
           <div className="guide-tools">
             {guidance}
             {supportingMaterial}
-            {correction}
             {!isEditing && (showPolishActions || savedReview) && (
               <details key={sectionKey} className="group">
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-primary">Improve the full section</summary>

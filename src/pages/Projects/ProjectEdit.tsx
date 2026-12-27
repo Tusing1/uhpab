@@ -2888,7 +2888,13 @@ const ProjectEdit = () => {
                     <span>I approve sending the saved synthetic topic, selected section, study decisions and source notes to DeepSeek or Gemini when I request a draft. No real participant information is included. Drafts need review and are not saved automatically.</span></label>
                   <p className="text-muted-foreground">Keys stay on the server. Reopening an existing request recovers its status without another paid generation.</p>
                 </div>}
-                {formData.chapters._writingUndo?.[`${selectedSection}.${selectedComponent}`] && <Button variant="outline" size="sm" className="mb-3" disabled={isSaving || isGenerating || toolsBusy || !!pendingDraft} onClick={()=>{if(window.confirm('Restore the previous generated version? Your current version will be kept for another undo.')){const previous=formData.chapters._writingUndo[`${selectedSection}.${selectedComponent}`];setFormData((prev:typeof formData)=>({...prev,chapters:{...prev.chapters,_writingUndo:{...prev.chapters._writingUndo,[`${selectedSection}.${selectedComponent}`]:isEditing?temporaryContent:selectedContent}}}));setTemporaryContent(previous);setIsEditing(true);setReviewed(false);}}}>Undo generated replacement</Button>}
+                {!isEditing && formData.chapters._writingUndo?.[`${selectedSection}.${selectedComponent}`] &&
+                  <Button variant="outline" size="sm" className="mb-3" disabled={planBusy || !!pendingDraft} onClick={()=>{
+                    setTemporaryContent(formData.chapters._writingUndo[`${selectedSection}.${selectedComponent}`]);
+                    setIsEditing(true);
+                    setReviewed(false);
+                    toast.info('Earlier wording opened in the editor. Save to restore it, or cancel to keep the current version.');
+                  }}>Preview previous version</Button>}
                 {pendingDraft && <DraftComparison open studies={pendingDraft.cited} notices={pendingDraft.notices} title="Compare section drafts" current={pendingDraft.current} proposed={pendingDraft.proposed} onDismiss={()=>setPendingDraft(null)} onAccept={()=>{
                   if(pendingDraft.project!==projectId || pendingDraft.section!==selectedSection || pendingDraft.component!==selectedComponent || (isEditing?temporaryContent:selectedContent)!==pendingDraft.current || JSON.stringify(latestWritingForm.current)!==pendingDraft.fingerprint){setPendingDraft(null);toast.error('The section or study details changed. Generate another draft to compare with your latest text.');return;}
                   const proposal=pendingDraft;
@@ -3082,11 +3088,11 @@ const ProjectEdit = () => {
                       />}
                       <SectionExplanation key={selectedSection + "." + selectedComponent} guide={guide} />
                     </>}
-                    correction={projectData?.type==='proposal' && !privateDraftFlow && !isEditing && !fixedSection && selectedContent.trim() &&
-                      (['chapter1','chapter2','chapter3'].includes(selectedSection) || selectedComponent==='tools') &&
-                      !['specificObjectives','generalObjective','researchQuestions','introduction'].includes(selectedComponent) &&
+                    correction={!privateDraftFlow && !isEditing && !fixedSection && selectedContent.trim() &&
+                      (/^chapter[1-5]$/.test(selectedSection) || selectedComponent==='tools' || selectedComponent==='abstract') &&
+                      !['specificObjectives','generalObjective','researchQuestions'].includes(selectedComponent) &&
                       <SectionCorrection key={projectId+selectedSection+selectedComponent} disabled={planBusy} busy={setToolsBusy}
-                        context={{section:selectedSection,id:selectedComponent,html:selectedContent,refs:formData.chapters.references?.content||'',sources:formData.chapters._sourcesLibrary,notes:study.prompt}}
+                        context={{type:projectData.type,section:selectedSection,id:selectedComponent,html:selectedContent,refs:formData.chapters.references?.content||'',sources:formData.chapters._sourcesLibrary,notes:study.prompt}}
                         apply={html=>{
                           setTemporaryContent(html);setReviewed(false);setIsEditing(true);
                           setDraftNotices(study.review(selectedContent,html));
