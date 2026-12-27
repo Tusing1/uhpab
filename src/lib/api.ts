@@ -123,6 +123,12 @@ const paragraph = (
     children: [textRun(text, { bold: options.bold, italics: options.italics })],
   });
 
+const signingLines = () => ['Supervisor', 'Principal'].flatMap(role => [
+  paragraph(role, {bold:true, alignment:AlignmentType.LEFT, spacingAfter:180}),
+  paragraph('Name: ______________________________________________', {alignment:AlignmentType.LEFT}),
+  paragraph('Signature: _______________________     Date: ______________', {alignment:AlignmentType.LEFT, spacingAfter:480}),
+]);
+
 const heading = (
   text: string,
   level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1,
@@ -379,7 +385,8 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
   if(layout)return addRegisteredChapter4Assets(children,projectData,layout);
   children.push(heading(displayTitle, HeadingLevel.HEADING_2));
   const references = manuscriptReferenceLinks(getNestedValue(projectData?.chapters, ['references', 'content']));
-  if (path[1]==='scope' || references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references }));
+  const tableLabel=projectData.chapters?._publishedData && path[0]==='chapter3' && path[1]==='studyVariables' ? 'Table 3.1: Study variables and measurements' : undefined;
+  if (path[1]==='scope' || references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references, tableLabel }));
   else if (path[0] === 'chapter4' && path[1] === 'objectiveFindings' && projectData?.chapters?._objectiveFindings?.publication) children.push(...chapterManuscriptBlocks(rawContent, placeholderText));
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
   if(findings)addRegisteredChapter4Assets(children,projectData);
@@ -465,6 +472,7 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     const saved = getTemplateContent(projectData, ['preliminaryPages', key]);
     if(projectData.reviewCopy === true && (key==='declaration'||key==='approval')) {
       prelim.push(paragraph(key==='declaration'?'This working manuscript is provided for review. No signed candidate declaration is included.':'No supervisor endorsement, institutional permission or ethical clearance is certified by this review copy.'));
+      if(key==='approval') prelim.push(...signingLines());
     }
     else if (key === 'tableOfContents') prelim.push(new TableOfContents('', { hyperlink: true, headingStyleRange: '1-3' }));
     else if (key === 'listOfTables') {
@@ -472,7 +480,8 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
-      if (hasCaptions) prelim.push(new TableOfContents('', { hyperlink: true, stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
+      const recordTables=projectData.chapters?._publishedData && [projectData.chapters.chapter3?.studyVariables,projectData.chapters.appendices?.tools].some(value=>typeof value==='string' && /<table\b/i.test(value));
+      if (hasCaptions || recordTables) prelim.push(new TableOfContents('', { hyperlink: true, stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
       else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
       else if(projectData.reviewCopy===true)prelim.push(paragraph('No captioned tables, figures or pictures were identified.',{italics:true}));
       else prelim.push(...listOfTablesPicturesFigures(projectData));
@@ -488,7 +497,10 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
       }));
     } else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
     else if (key === 'declaration') prelim.push(paragraph(`I, ${name}, declare that this research ${projectType} entitled "${title}" is my original work and has not been submitted elsewhere for an academic award.`), paragraph('Signature: __________________ Date: __________________'));
-    else if (key === 'approval') prelim.push(paragraph(`Approval page template for this research ${projectType}. Approval must be completed and authenticated by the authorised supervisor and principal; it has not been verified by this tool.`), paragraph('Supervisor name: __________________ Signature: __________________ Date: __________'), paragraph('Principal name: __________________ Signature: __________________ Date: __________'));
+    else if (key === 'approval') {
+      if (student.schoolName?.trim()) prelim.push(paragraph(student.schoolName.trim(), {alignment:AlignmentType.CENTER, bold:true}));
+      prelim.push(paragraph('For completion by the authorised supervisor and principal after review of this research ' + projectType + '.', {spacingAfter:480}), ...signingLines());
+    }
     else if(projectData.reviewCopy===true)prelim.push(paragraph('Not supplied for this review.',{italics:true}));
     else prelim.push(...contentOrPlaceholder('', section.description));
   }
@@ -528,7 +540,8 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
         continue;
       }
     }
-    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools' }) : contentOrPlaceholder(saved, section.description)));
+    const tableLabel=projectData.chapters?._publishedData && key==='tools' ? 'Table A' : undefined;
+    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools',tableLabel }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
       const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;
       main.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240,before:160,after:120},children:[new ImageRun({type:ref.mimeType==='image/png'?'png':'jpg',data:image.bytes,transformation:{width:ref.width*scale,height:ref.height*scale},altText:{name:ref.id,title:caption,description:caption}})]}),new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:480,after:160},children:[textRun(caption)]}));

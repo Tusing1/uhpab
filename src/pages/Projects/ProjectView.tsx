@@ -115,8 +115,10 @@ function ReportLink({source}: {source: Project}) {
         <AlertDialogTitle>Create a separate report?</AlertDialogTitle>
         <AlertDialogDescription>
           Your proposal stays unchanged. The report copies saved Chapters 1–3, references, sources and shared appendix text once. Later edits stay separate.
-          Update the methods to reflect what you actually did. Front matter, findings, discussion and review progress start fresh.
-          {(!Array.isArray(source.chapters?._dataQuestions) || !source.chapters._dataQuestions.length) && ' No response columns are linked yet. To analyse a survey file, build the questionnaire in Chapter Three first or add it separately in the report.'}
+          Update the methods to reflect what you actually did. Findings, discussion and review progress start fresh.
+          {source.chapters?._publishedData===true
+            ? ' Published records mode, definitions and abbreviations carry over. Add the verified data and source in Chapter Four.'
+            : (!Array.isArray(source.chapters?._dataQuestions) || !source.chapters._dataQuestions.length) && ' No response columns are linked yet. To analyse a survey file, build the questionnaire in Chapter Three first or add it separately in the report.'}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>

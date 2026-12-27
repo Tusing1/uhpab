@@ -25,7 +25,8 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
     return match ? Number(match[1]) * ({ in: 1440, pt: 20, px: 15, em: 240 }[match[2].toLowerCase()] || 1) : 0;
   };
   const indent = length('text-indent');
-  const isHeading = /^h[1-6]$/.test(element?.name || '');
+  const isHeading = /^h[1-6]$/.test(element?.name || '') ||
+    (!tableCell && !bibliography && /^([1-5]\.\d+\.\d+)\s+\p{Lu}[^\n.!?]{1,110}$/u.test(inlineText(nodes).trim()));
   const isCaption = /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/i.test(inlineText(nodes).trim());
   const parts: InlinePart[] = [...(prefix ? [{ value: prefix, bold: false, italics: false, underline: false }] : []), ...inline(nodes, forceBold || isHeading)];
   if (isHeading || isCaption) {
@@ -69,7 +70,7 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
 function tableRows(node: Element): Element[] {
   return node.children.flatMap(child => child instanceof Element ? child.name === 'tr' ? [child] : tableRows(child) : []);
 }
-export function chapterManuscriptBlocks(html: string, placeholder: string, options: { preserveTableHeaders?: boolean; references?: ManuscriptReferenceLink[]; bibliography?: boolean; instrument?:boolean } = {}): Array<Paragraph | Table> {
+export function chapterManuscriptBlocks(html: string, placeholder: string, options: { preserveTableHeaders?: boolean; references?: ManuscriptReferenceLink[]; bibliography?: boolean; instrument?:boolean; tableLabel?:string } = {}): Array<Paragraph | Table> {
   if (!html.trim()) return [new Paragraph({ spacing: { line: 480 }, children: [text(`[[${placeholder}]]`, false, true)] })];
   const nodes = htmlToDOM(html);
   const inspect = (items: DOMNode[], inTable = false) => {
@@ -82,6 +83,7 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
     }
   };
   inspect(nodes);
+  let tableNumber=0;
   const blocks = (nodes: DOMNode[], forceBold = false, tableCell = false): Array<Paragraph | Table> => {
     const makeParagraph = (children: DOMNode[], element?: Element, prefix = '', forceBold = false) => {
       // Short respondent sections flow together. Keep keys off the participant sheet.
@@ -103,7 +105,15 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
         child instanceof Element && ['td', 'th'].includes(child.name)));
       const values = cells.map(row => row.map(cell => inlineText(cell.children as DOMNode[])));
       const periods = ganttPeriods(values.map(row => row.map(value => value.trim())));
+      const preceding=nodes.slice(0,nodes.indexOf(node)).reverse().find(n=>n instanceof Element);
+      const label=preceding instanceof Element?inlineText(preceding.children as DOMNode[]).trim():'';
+      const captioned=/^Table\s+[A-Z]?\d/i.test(label)||node.children.some(n=>n instanceof Element&&n.name==='caption');
+      const tableIndex=++tableNumber;
+      const caption=!options.tableLabel || periods || captioned ? '' : options.tableLabel==='Table A'
+        ? 'Table A'+tableIndex+': '+(preceding instanceof Element && preceding.name==='h3' && label && label.length<=90 ? label.replace(/^Tool \d+:\s*/i,'') : 'Data extraction sheet')
+        : options.tableLabel+(tableIndex>1?' (continued)':'');
       const table = (columnWidths: number[], rows: TableRow[]) => [
+        ...(caption?[new Paragraph({style:'ResearchCaption',keepNext:true,keepLines:true,children:[text(caption,true)]})]:[]),
         new Table({ width: { size: 9026, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED, rows }),
         // Word needs a paragraph between tables; avoid an empty trailing page.
         new Paragraph({ spacing: { line: 20, before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] }),

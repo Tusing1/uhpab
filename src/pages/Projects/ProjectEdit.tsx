@@ -235,7 +235,9 @@ const getAutoFilledPreview = (component: string, projectTitle: string, user: any
   }
 
   if (['approval', 'approvalSheet', 'iiApproval'].includes(component)) {
-    return `<p>Approval must be completed by the authorised supervisor and institution before submission. No approval has been verified by this tool.</p><p>Supervisor: __________________ Signature: __________________ Date: __________________</p><p>Principal: __________________ Signature: __________________ Date: __________________</p>`;
+    const school=user?.schoolName?.trim();
+    const lines=['Supervisor','Principal'].map(role=>'<p><strong>'+role+'</strong></p><p>Name: ______________________________________________</p><p>Signature: _______________________ &nbsp; Date: ______________</p>').join('');
+    return (school?'<p><strong>'+escapeHtml(school)+'</strong></p>':'')+'<p>For completion by the authorised supervisor and principal after review.</p>'+lines;
   }
 
   if (['tableOfContents', 'viTableOfContents'].includes(component)) {
@@ -636,6 +638,7 @@ const ProjectEdit = () => {
     ]
   });
   const [resultPaste, setResultPaste] = useState('');
+  const [noteEdit,setNoteEdit]=useState<{project:string; id:string; original:string; text:string}|null>(null);
   const [sourceDraft, setSourceDraft] = useState({
     title: '',
     authors: '',
@@ -746,7 +749,8 @@ const ProjectEdit = () => {
   const pendingEvidence = hasUnaddedSource || hasUnaddedReference;
   const latestWritingForm = React.useRef(formData); latestWritingForm.current = formData;
   const leavingWithCopy = React.useRef(false);
-  useWritingNavigationGuard(pendingChanges || pendingEvidence || isGenerating || toolsBusy || appendixBusy || !!pendingDraft, leavingWithCopy);
+  const unsavedNote=!!noteEdit && noteEdit.project===projectId && noteEdit.text!==noteEdit.original;
+  useWritingNavigationGuard(pendingChanges || pendingEvidence || unsavedNote || isGenerating || toolsBusy || appendixBusy || !!pendingDraft, leavingWithCopy);
 
   // Track recently edited sections
   const [recentSections, setRecentSections] = useState<Array<{
@@ -2258,7 +2262,24 @@ const ProjectEdit = () => {
                         </div>
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium">{sourceUseOptions.find((option) => option.value === source.intendedUse)?.label || 'Other'}</span>
                       </div>
-                      {source.notes && <p className="mt-2 text-xs">{source.notes}</p>}
+                      {noteEdit && noteEdit.project===projectId && noteEdit.id===source.id ?
+                        <div className="mt-3 space-y-2">
+                          <label className="block">Source finding
+                            <textarea rows={4} className="mt-1 w-full rounded border bg-background p-2" value={noteEdit.text} disabled={planBusy}
+                              onChange={e=>setNoteEdit({...noteEdit,text:e.target.value})}/>
+                          </label>
+                          <p className="text-xs text-muted-foreground">Keep each figure with its measure, year and denominator. Saved citations and references stay unchanged.</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" disabled={planBusy||pendingChanges||pendingEvidence||!noteEdit.text.trim()||noteEdit.text.trim()===noteEdit.original} onClick={async()=>{
+                              if((source.notes||'')!==noteEdit.original){toast.error('This source changed. Reopen the note before editing.');return;}
+                              const updated=sourceItems.map(item=>item.id===source.id?{...item,notes:noteEdit.text.trim()}:item);
+                              if(await saveWriting(undefined,{...formData,chapters:{...formData.chapters,_sourcesLibrary:updated}})){
+                                setNoteEdit(null);toast.success('Source note saved. Check any writing that uses this finding.');
+                              }
+                            }}>Save note</Button>
+                            <Button size="sm" variant="outline" disabled={isSaving} onClick={()=>setNoteEdit(null)}>Cancel</Button>
+                          </div>
+                        </div> : source.notes && <p className="mt-2 whitespace-pre-line text-xs">{source.notes}</p>}
                       <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{source.apaReference}</p>
                       <div className="mt-3 flex flex-wrap gap-1">
                         <Button size="sm" variant="outline" disabled={!citationAllowed} title={!selectedSection.startsWith('chapter') ? 'Open the writing section that needs this citation first' : 'Insert in the current writing section'} onClick={() => handleInsertSourceCitation(source)}>
@@ -2275,7 +2296,10 @@ const ProjectEdit = () => {
                             Open
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => handleDeleteSource(source.id)}>
+                        <Button size="sm" variant="outline" disabled={planBusy||pendingChanges||pendingEvidence||!!(noteEdit&&noteEdit.project===projectId)} onClick={()=>setNoteEdit({project:projectId!,id:source.id,original:source.notes||'',text:source.notes||''})}>
+                          <Pencil className="mr-1 h-3 w-3"/>Edit note
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={!!(noteEdit&&noteEdit.project===projectId)} onClick={() => handleDeleteSource(source.id)}>
                           <Trash2 className="mr-1 h-3 w-3" />
                           Delete
                         </Button>
@@ -2796,7 +2820,7 @@ const ProjectEdit = () => {
 
           {/* Main Content Area */}
           <div className="study-tools-panel flex min-w-0 flex-wrap items-center gap-x-5 border-b [&>details]:my-0 [&>details]:border-none [&>details[open]]:w-full [&_summary]:min-h-11 [&_summary]:py-3">
-            {projectData?.type==='proposal' && !privateDraftFlow && <ProposalNotes key={projectId} title={formData.title} plan={plan}
+            {projectData?.type==='proposal' && !privateDraftFlow && <ProposalNotes key={projectId} title={formData.title} plan={plan} published={formData.chapters._publishedData===true}
               refs={formData.chapters.references?.content||''} sources={formData.chapters._sourcesLibrary}
               disabled={planBusy||isEditing} busy={setToolsBusy} apply={(section,items,papers)=>{
                 setFormData(prev=>{
@@ -3016,7 +3040,7 @@ const ProjectEdit = () => {
                             setReviewed(false);setIsEditing(true);
                           }} />
                       </>}
-                      {((selectedSection==='chapter3' && ['studyDesign','researchInstruments'].includes(selectedComponent)) || selectedSection==='appendices' || selectedSection==='chapter4') &&
+                      {((selectedSection==='chapter3' && ['studyDesign','researchInstruments'].includes(selectedComponent)) || selectedComponent==='titlePage' || selectedSection==='appendices' || selectedSection==='chapter4') &&
                         <div className="my-3 space-y-2 text-sm">
                           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={planBusy} checked={formData.chapters._publishedData===true} onChange={event=>{
                             const checked=event.target.checked;

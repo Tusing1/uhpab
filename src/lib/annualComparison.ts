@@ -14,6 +14,23 @@ export function annualComparison(text: string) {
   return {names:header.slice(1),rows};
 }
 
+export function annualSummary(text:string) {
+  const {names,rows}=annualComparison(text);
+  const first=rows[0], last=rows[rows.length-1];
+  const measures=(['a','b'] as const).map((key,i)=>{
+    const values=rows.map(row=>row[key]);
+    return names[i]+': '+first[key]+'% in '+first.year+' and '+last[key]+'% in '+last.year+
+      '. The annual estimates ranged from '+Math.min(...values)+'% to '+Math.max(...values)+'%.';
+  });
+  const gaps=rows.map(row=>row.gap);
+  return [
+    'The comparison covered '+rows.length+' paired annual records from '+first.year+' to '+last.year+'.'+
+      (+last.year- +first.year+1===rows.length?'':' Years without paired estimates were not interpolated.'),
+    ...measures,
+    'The signed difference ('+names[0]+' minus '+names[1]+') ranged from '+Math.min(...gaps)+' to '+Math.max(...gaps)+' percentage points. It was '+first.gap+' in '+first.year+' and '+last.gap+' in '+last.year+'.',
+  ];
+}
+
 export function annualChart(text:string){
   const {names,rows}=annualComparison(text);
   const c=document.createElement('canvas');

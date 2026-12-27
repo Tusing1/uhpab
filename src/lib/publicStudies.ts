@@ -2,6 +2,8 @@ import type { ChapterSource } from './chapterWorkspace';
 
 // Only these public phrases, never free text or facility names, leave the editor automatically.
 const concepts = [
+  'dtp vaccine|dtp1|dtp3|dpt1|dpt3|pentavalent vaccine',
+  'vaccination coverage|vaccine coverage|immunisation coverage|immunization coverage',
   'hand hygiene|handwashing|hand washing','exclusive breastfeeding|exclusive breast feeding','breastfeeding|breast feeding',
   'antenatal care|antenatal attendance|prenatal care|antenatal visits','postnatal care|postpartum care','postpartum haemorrhage|postpartum hemorrhage',
   'pre-eclampsia|preeclampsia','eclampsia','obstructed labour|obstructed labor','birth preparedness','birth asphyxia',

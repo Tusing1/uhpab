@@ -81,7 +81,7 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
 export const readResearchList = (value = '') => {
   const htmlItems = [...value.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(match => match[1]);
   return (htmlItems.length ? htmlItems : value.replace(/<\/?(?:p|div)\b[^>]*>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').split(/\n+/))
-    .map(item => item.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\*\*/g, '').replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim())
+    .map(item => item.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\*\*/g, '').replace(/^\s*(?:[-*]|\d+[.)]|\(?i{1,3}[.)](?=\s*(?:to|what|which|how|when|where|who|why|is|are|does|do|did)\b))\s*/i, '').trim())
     .filter(item => item && !/^(?:```(?:html)?|specific objectives?:?|research questions?:?)$/i.test(item));
 };
 

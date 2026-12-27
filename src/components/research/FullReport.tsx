@@ -1,4 +1,5 @@
 import MethodReview from './MethodReview';
+import {annualSummary} from '@/lib/annualComparison';
 import {chapterFiveReview} from '@/lib/chapterFiveReview';
 import {useMemo,useState} from 'react';
 import {BookOpenCheck, ChevronDown} from 'lucide-react';
@@ -19,8 +20,51 @@ export default function FullReport(props:Props){
   const [open,toggle]=useState(false);
   return <details className="group/report rounded-lg border bg-card px-4 text-sm" onToggle={e=>{if(e.currentTarget.open)toggle(true)}}>
     <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-primary"><BookOpenCheck size={18}/>Draft full report<ChevronDown className="ml-auto" size={16}/></summary>
-    {open&&<><MethodReview {...props}/><Builder {...props}/></>}
+    {open&&<><MethodReview {...props}/>{props.chapters._publishedData===true?<PublishedReport {...props}/>:<Builder {...props}/>}</>}
   </details>
+}
+function PublishedReport({chapters,disabled,onNavigate,title,save}:Props){
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  let summary:string[]=[];
+  try { if(chapters._annualSeries)summary=annualSummary(chapters._annualSeries); }
+  catch { /* The annual comparison editor explains invalid rows. */ }
+  const steps=[
+    ['chapter4','introduction','4.0 Introduction'],
+    ['chapter4','demographicCharacteristics','4.1 Characteristics of the records'],
+    ['chapter4','objectiveFindings','4.2 Findings and annual comparison'],
+    ['chapter5','introduction','5.0 Introduction'],
+    ['chapter5','discussionOfFindings','5.1 Discussion'],
+    ['chapter5','recommendations','5.2 Recommendations'],
+    ['chapter5','conclusions','5.3 Conclusions'],
+    ['chapter5','implicationsToNursingPractice','5.4 Implications for practice'],
+    ['preliminaryPages','abstract','Abstract'],
+  ];
+  const changes=summary.length?['demographicCharacteristics','objectiveFindings'].flatMap((key,i)=>{
+    if(chapters.chapter4?.[key] || (!i && chapters.chapter4?.demographics) || (i && chapters.chapter4?.results))return [];
+    const body=(i?summary.slice(1):summary.slice(0,1)).map(t=>'<p>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>').join('');
+    return [{section:'chapter4',key,body}];
+  }):[];
+  const apply=async()=>{
+    if(disabled||busy||!changes.length)return;
+    setBusy(true);setMessage('');
+    try{
+      const chapter4={...chapters.chapter4,...Object.fromEntries(changes.map(c=>[c.key,c.body]))};
+      await save({title,chapters:{...chapters,chapter4},changes,notices:[]});
+      setMessage('Saved. Review the figures and add the source, release and denominator.');
+    }catch{setMessage('Could not save. Check the saved version before trying again.');}
+    finally{setBusy(false);}
+  };
+  return <section className="space-y-3 border-t py-4">
+    <h3 className="font-semibold">Published records</h3>
+    {summary.length>0 && <div className="space-y-2">{summary.map((s,i)=><p className="break-words" key={i}>{s}</p>)}</div>}
+    {changes.length>0 && <Button disabled={disabled||busy} onClick={apply}>{busy?'Saving...':'Save summary to empty sections'}</Button>}
+    {message&&<p role="status">{message}</p>}
+    <div className="grid gap-x-4 sm:grid-cols-2">{steps.map(([section,key,label])=>
+      <button key={key} className="flex min-h-11 items-center justify-between gap-3 border-b py-2 text-left text-primary" disabled={disabled||busy||!onNavigate} onClick={()=>onNavigate?.(section,key)}>
+        {label}<span className="text-xs text-muted-foreground">{paragraphs(chapters[section]?.[key]).length?'Draft':'Open'}</span>
+      </button>)}</div>
+  </section>;
 }
 function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavigate}:Props){
   const {user}=useAuth();

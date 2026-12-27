@@ -20,11 +20,12 @@ export function withReviewProgress(batch:ProposalBatch,html:string,papers:Chapte
   const instruction='For this theme aim for '+target+' words including citations and synthesis. Consider '+studies+' distinct relevant papers if supported. Do not pad or add unrelated findings.';
   return {...next,prompt:instruction+'\n'+batch.prompt};
 }
-export function proposalBatches(index:number,title:string,notes:string,objectives:string,papers:ChapterSource[]):ProposalBatch[]{
+export function proposalBatches(index:number,title:string,notes:string,objectives:string,papers:ChapterSource[],published=false):ProposalBatch[]{
   const group=proposalGroups[index];
+  if(published)notes='Study design: secondary analysis of published records only. Use an extraction sheet, not participant recruitment. '+notes;
   const goals=readResearchList(objectives).filter(s=>/^to\s/i.test(s));
   if(index===0)return [{title,group,input:{notes,objectives:goals},...evidenceRequest('chapter1',title,notes,goals,papers,0),part:0,total:1}];
-  if(index!==1)return [{title,group,prompt:notesPrompt(group,title,notes),papers,part:0,total:1}];
+  if(index!==1)return [{title,group,prompt:notesPrompt(group,title,notes,published),papers,part:0,total:1}];
   if(goals.length<2||goals.length>3)throw Error('Save two or three specific objectives before drafting the literature review.');
   // Share each paper with only one theme. Prefer the objective with the closest vocabulary.
   const buckets=goals.map(()=>[] as ChapterSource[]);

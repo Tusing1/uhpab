@@ -17,7 +17,8 @@ import {SectionCorrection} from './SectionCorrection';
 import {draftQuality} from '@/lib/draftQuality';
 import type {StudentPlan} from '@/lib/studentPlan';
 
-export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
+export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,published=false}:{
+  published?:boolean;
   title:string;plan:StudentPlan;refs:string;sources:unknown;disabled:boolean;
   apply:(section:string,items:{id:string;html:string}[],papers:ChapterSource[])=>void;busy:(state:boolean)=>void;
 }){
@@ -37,7 +38,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
   const snapshot=(inserted: ReturnType<typeof readNotesDraft> = [], added:ChapterSource[]=[])=>{
     const library=added.length?addStudies(Array.isArray(sources)?sources:[],added):sources;
     const bibliography=inserted.reduce((value,item)=>appendCitedReferences(value,item.html,Array.isArray(library)?library:[]),refs);
-    return JSON.stringify([title,bibliography,library,plan.steps.map(s=>{
+    return JSON.stringify([title,published,bibliography,library,plan.steps.map(s=>{
     const next=s.section===group.section && inserted.find(i=>i.id===s.component);
     return next?stripHtmlWithBreaks(next.html).replace(/&nbsp;|\u00a0/g,' ').trim():s.text;
   })]);};
@@ -56,7 +57,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
       const literature=group.section==='chapter2';
       const objectives=plan.steps.find(s=>s.section==='chapter1'&&s.component==='specificObjectives')?.text||'';
       const tasks=repair?.tasks??series?.tasks??proposalBatches(index,title,notes,objectives,
-        literature||group.section==='chapter1'?await prepareStudies(title,literature?'body':'background',known):known);
+        literature||group.section==='chapter1'?await prepareStudies(title,literature?'body':'background',known):known,published);
       const parts=series?.parts??[];
       const papers=tasks.flatMap(b=>b.papers);
       const task=withReviewProgress(tasks[parts.length],parts.join(''),papers);
@@ -141,10 +142,11 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy}:{
     <summary className="cursor-pointer font-medium text-primary">Draft from study notes</summary>
     <div className="my-3 max-w-3xl space-y-3">
       <label className="block">Proposal sections
-        <select className="mt-1 block w-full rounded border p-2" disabled={loading||!!preview||!!repair||!!series} value={index} onChange={e=>{select(Number(e.target.value));setError('')}}>
+        <select aria-label="Proposal sections" className="mt-1 block w-full rounded border p-2" disabled={loading||!!preview||!!repair||!!series} value={index} onChange={e=>{select(Number(e.target.value));setError('')}}>
           {proposalGroups.map((g,i)=><option key={g.label} value={i}>{g.label}</option>)}
         </select>
       </label>
+      {published && <p className="font-medium">Secondary analysis of published records</p>}
       <label className="block">Objectives, study decisions and evidence with author and year
         <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||!!repair||loading||!!series} value={notes} onChange={e=>setNotes(e.target.value)}/>
       </label>

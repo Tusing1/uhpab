@@ -6,7 +6,7 @@ const normalise = (text: string) => text.toLowerCase()
   .replace(/\bfrom (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?%)/g, 'from $1% to $2')
   .replace(/\b(\d+)\.0+%/g, '$1%');
 export const findingNumbers = (text: string): string[] =>
-  normalise(text).match(/\d+(?:\.\d+)?%?/g) || [];
+  normalise(text).replace(/\b(?:dtp|dpt)[13]\b/g,'').match(/\d+(?:\.\d+)?%?/g) || [];
 
 const measures = [
   /\b(?:compliance|complied|comply|adher\w*|completed|completion|attended|contacts?|visits?)\b/,
@@ -114,6 +114,12 @@ export function findingIssue(sentence: string, notes: string) {
   if (!possible.length)
     return 'Check the figures. Use one result from one study per sentence, with the original denominator.';
   const sameGroup = possible.filter(passage => !changedGroup(claim, passage));
+  const doses = (s:string) => [...new Set(Array.from(s.matchAll(/\b(?:dtp|dpt)([13])\b/g),m=>m[1]))];
+  const labels = doses(claim);
+  if (labels.length && percent(claim).length && (labels.length!==1 || !sameGroup.some(line=>{
+    const saved=doses(line);
+    return saved.length===1 && saved[0]===labels[0] && consistent(claim,line);
+  }))) return 'Check the vaccine dose against its own percentage. Give each dose and estimate in a separate source sentence.';
   if (!sameGroup.length)
     return 'The study group or region differs from the source. Check who was studied and where before using this figure.';
   if (!sameGroup.some(passage => consistent(claim, passage)))
