@@ -46,6 +46,14 @@ export function manuscriptColumnWidths(rows: string[][], total = 9026): number[]
     return [total-n-choices.reduce((sum,width)=>sum+width,0),n,...choices];
   }
   const labelLength = Math.max(0,...data.map(row=>(row[0] || '').length));
+  if(columns>=4 && columns<=6 && /^(?:code|item|no\.?)$/i.test(rows[0][0]) &&
+    /^(?:question|statement)$/i.test(rows[0][1]) && labelLength<=7 &&
+    data.some(row=>row[1]?.length>=18) && data.every(row=>row.slice(2).every(v=>v.trim().length<=2))) {
+    const code=Math.round(total*0.105);
+    const choices=rows[0].slice(2).map(label=>Math.round(total*(label.length>=10?0.18:label.length>=5?0.12:0.09)));
+    const question=total-code-choices.reduce((a,b)=>a+b,0);
+    if(question>=total*0.32)return [code,question,...choices];
+  }
   if(columns>=4 && columns<=8 && data.length && labelLength<=7 &&
       data.some(row=>row[1].length>=18) && rows.every(row=>row.slice(2).every(v=>v.trim().length<=2))){
     const code=Math.round(total*0.12),choice=Math.round(total*0.083);

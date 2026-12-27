@@ -38,7 +38,7 @@ export default function MethodReview({title,chapters,save,disabled,onNavigate}:{
     try{
       const changes=included.map(({section,key,body})=>({section,key,body}));
       await save({title,...applyRevisions(chapters,changes)});
-      status('Saved '+changes.length+' sections. Previous wording is available with Undo in each section.');
+      status('Saved '+changes.length+' sections. Open a changed section and choose Preview previous version to check or restore its earlier wording.');
       review(null);confirm(false);choose({});
     }catch(e){status(e instanceof Error?e.message:'Unable to save changes.')}
     finally{setBusy(false)}

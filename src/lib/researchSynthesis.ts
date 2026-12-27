@@ -27,6 +27,7 @@ const plain = (value: string) => !!line(value) && !/<\/?[a-z][^>]*>|\[\[|\[(?:in
 export function paragraphs(value: unknown) {
   if (typeof value !== 'string') return [];
   return value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(?:p|div|li|h[1-6])\b[^>]*>/gi, '\n')
     .replace(/<\/(?:p|div|li|h[1-6])>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
     .replace(/&nbsp;|&#160;/gi, ' ').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')

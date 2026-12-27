@@ -281,7 +281,10 @@ export function assembleReport(title:string,c:Chapters,simulation:boolean,source
     if(typeof value!=='string')throw Error('Missing '+field);
     const scoped=comparison?withoutSourceBounds(value,comparison):value;
     const prose=withoutProtocolBounds(scoped,[title,objective,lead?.measure,...(field==='Aim'?objectives:[])].join(' '));
-    const checked=field==='Aim'?prose.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):prose;
+    // An exact code for the reviewed item is a label, not a new statistic.
+    // Only mask it for the numeric check; mismatched codes and percentages still fail.
+    const checked=field==='Aim'?prose.replace(/\b(?:19|20)\d\d\b/g,y=>years.has(y)?'':y):
+      prose.replace(/\b[A-Z]{1,4}\d+\b/g,code=>code===lead?.code?'item':code);
     if(/\b(?:(?:a|one|two|three|four)\s+(?:in\s+\w+|quarters?|thirds?|fifths?|tenths?)|half of|per cent|percent)\b/i.test(checked))
       throw Error(field+': use the exact results supplied by the table rather than a verbal estimate.');
     if(extractResearchCitations(value).length)throw Error(field+': the selected citation is inserted automatically. Remove author names and years from this response.');

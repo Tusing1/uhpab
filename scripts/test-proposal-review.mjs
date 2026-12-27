@@ -349,6 +349,9 @@ const comparisonWidths=manuscriptColumnWidths([['Measure','Valid n','Never n (%)
 assert.equal(comparisonWidths.reduce((a,b)=>a+b),9026);
 assert.ok(comparisonWidths[3]>comparisonWidths[2] && comparisonWidths[1]<comparisonWidths[2]);
 const widths=manuscriptColumnWidths([['Item','Question','Y','N','U'],['K1','Before touching a patient','','','']]);
+const matrix=manuscriptColumnWidths([['Code','Question','Yes','No','Not applicable','Not sure'],['Q1','Did you clean your hands before every patient contact?','','','','']]);
+assert.equal(matrix.reduce((sum,v)=>sum+v),9026);
+assert.ok(matrix[1]>matrix[2]*4 && matrix[4]>matrix[2]);
 assert.equal(widths.reduce((n,w)=>n+w),9026);
 assert.ok(widths[1]>widths[2]*4);
 console.log('PASS reference parsing, questionnaire layout, draft screening and warning cases');

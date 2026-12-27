@@ -54,7 +54,7 @@ export function chapterFiveReview(chapters:Record<string,any>){
   const actionLines=recommendations.filter(line=>!/^Objective \d+[:.]/i.test(line)||/\b(?:could|should|must)\b/i.test(line));
   const distinct=new Set(actionLines.map(p=>p.toLowerCase().replace(/^for training only:\s*/,'').replace(/^\d+[.)]\s*/,'')));
   if(recommendations.length){
-    if(distinct.size<objectives.length)actions.push('Check for a distinct action linked to each of the '+objectives.length+' objectives. Only '+distinct.size+' separate recommendation paragraphs detected.');
+    if(distinct.size<objectives.length)actions.push('Check for a distinct action linked to each of the '+objectives.length+' objectives. Distinct recommendation paragraphs found: '+distinct.size+'.');
     for(const [i,line] of actionLines.entries()){
       const gaps=recommendationGaps(line);
       if(gaps.length)actions.push('Recommendation '+(i+1)+': check '+gaps.join(', ')+'.');

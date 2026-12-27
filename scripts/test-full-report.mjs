@@ -93,6 +93,11 @@ const raw=JSON.stringify({aim:'This exercise describes placement experiences.',o
   implication:'Self reports cannot establish actual behaviour or its causes.'
 }))});
 const draft=assembleReport(title,chapters,true,choices,raw,'',project).chapters;
+const named=raw.replace('The settings','For A2 the settings');
+assert.doesNotThrow(()=>assembleReport(title,chapters,true,choices,named,'',project));
+for(const invalid of ['A20','B1','A2 33%','A2 with 40 records']) {
+  assert.throws(()=>assembleReport(title,chapters,true,choices,named.replace('A2',invalid),'',project),/unsupported wording/);
+}
 assert.match(draft.chapter5.recommendations,/For training only/);
 assert.match(draft.preliminaryPages.abstract,/For training only/);
 const instruction=raw.replace('Tutors could check the register before the next placement.', 'The hospital team should change its service using a new register this week.');
@@ -196,6 +201,8 @@ assert.deepEqual(recommendationGaps('By the end of the term, tutors should revie
 assert.match(plannedMethods({chapter1:{significance:'<p>The proportions will allow the team to plan.</p>'}})[0].items[0].suggestion,/proportions would allow/);
 assert.equal(recommendationGaps('Changes are needed.').length,4);
 assert.ok(chapterFiveReview(ready).actions.some(t=>t.includes('distinct action')));
+const mixed={...ready,chapter5:{...ready.chapter5,recommendations:'Tutor should review attendance using registers before each placement.<div>Students should compare timing with the checklist during the next tutorial.</div>'}};
+assert.ok(!chapterFiveReview(mixed).actions.some(t=>t.includes('distinct action')));
 const links=chapterFiveReview(ready).evidenceLinks();
 assert.equal(links[0].studies.length,2);
 assert.equal(links[0].action,'');

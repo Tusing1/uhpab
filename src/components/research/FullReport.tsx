@@ -102,7 +102,7 @@ function Builder({title,chapters,disabled,save,course,responseDataOrigin,onNavig
       <div className="flex flex-wrap gap-x-4">{jump('chapter5','discussionOfFindings','5.1 · Review discussion')}{jump('chapter5','recommendations','5.2 · Confirm actions against findings')}</div>
     </details>}
     {(chapterFive.checks.length>0||chapterFive.actions.length>0)&&<details className="border-b pb-2">
-      <summary className="min-h-11 cursor-pointer py-3 font-medium">Chapter Five · {chapterFive.checks.length+chapterFive.actions.length} points to review</summary>
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">Chapter Five · {chapterFive.checks.length+chapterFive.actions.length} {chapterFive.checks.length+chapterFive.actions.length===1?'point':'points'} to review</summary>
       {chapterFive.checks.length>0&&jump('chapter5','discussionOfFindings','5.1 · Review discussion')}
       {chapterFive.checks.map((text,i)=><p key={i} className="mb-2">{text}</p>)}
       {chapterFive.actions.length>0&&jump('chapter5','recommendations','5.2 · Review recommendations')}

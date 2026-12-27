@@ -63,7 +63,7 @@ function FillReport({report, proposal}: {report: Project; proposal: Project}) {
       if (!saved || saved.updatedAt !== proposal.updatedAt) throw Error('The proposal changed. Reload before copying.');
       await updateProject(plan.project);
       setOpen(false);
-      toast.success('Blank sections filled. Check the methods against what you actually did.');
+      toast.success(plan.recheck ? 'Blank sections filled. Recheck your response file in Chapter Four.' : 'Blank sections filled. Check the methods against what you actually did.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Reload your report and try again.');
     } finally { setBusy(false); }
@@ -75,6 +75,7 @@ function FillReport({report, proposal}: {report: Project; proposal: Project}) {
         <AlertDialogTitle>Copy into {plan.labels.length} blank report sections?</AlertDialogTitle>
         <AlertDialogDescription>Existing text, results and the proposal stay unchanged. New sources are added to your library. Review the methods and references before exporting.</AlertDialogDescription>
       </AlertDialogHeader>
+      {plan.recheck && <p className="text-sm font-medium" role="alert">The questionnaire or objectives will change. You will need the original anonymous response file to recheck your results in Chapter Four. Cancel if you do not have it.</p>}
       <ul className="list-disc pl-5 text-sm">{plan.labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
@@ -205,7 +206,8 @@ const ProjectView = () => {
       if (request !== exportRequest.current) { if (report?.url) URL.revokeObjectURL(report.url); return; }
       
       if (report && report.url) {
-        const stem = sanitizeFileName(projectData.title || 'research').slice(0, 92).replace(/[, .-]+$/, '');
+        const title = sanitizeFileName(projectData.title || 'research');
+        const stem = (title.length>92 ? title.slice(0,93).replace(/\s+\S*$/, '') : title).replace(/(?:\s+(?:at|in|a|the|of|and|for))+$/i,'').replace(/[, .-]+$/, '') || 'research';
         const fileName = stem + ' - ' + projectData.type + (reviewCopy ? ' review' : '') + '.' + report.format;
         triggerBrowserDownload(report.url, fileName, { notify: false });
         setLastDownload({ url: report.url, fileName });

@@ -4,7 +4,7 @@ import { getComponentContent } from './studentContent';
 import { reviewObjectives, objectiveKey } from './literatureNotes';
 import { writingSections } from './projectWritingFlow';
 import { addStudies } from './apaEvidence';
-import { isSimulatedResponseData } from './responseAnalysis';
+import { analysisBasis, isSimulatedResponseData } from './responseAnalysis';
 import { instrumentFromProject } from './researchInstrument';
 import type { Project } from '@/types';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
@@ -80,5 +80,6 @@ export function proposalGaps(report: Project, proposal: Project) {
   if (Array.isArray(from._sourcesLibrary) && (chapters._sourcesLibrary == null || Array.isArray(chapters._sourcesLibrary))) {
     chapters._sourcesLibrary = addStudies(Array.isArray(chapters._sourcesLibrary) ? chapters._sourcesLibrary : [], from._sourcesLibrary);
   }
-  return {labels, project:{...report, chapters}};
+  const recheck = !!report.chapters._responseAnalysis && analysisBasis(report.chapters)!==analysisBasis(chapters);
+  return {labels, recheck, project:{...report, chapters}};
 }

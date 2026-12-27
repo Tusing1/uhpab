@@ -48,6 +48,9 @@ await check('Linked report fills blanks once without replacing saved data, revie
   Object.assign(target.chapters,{_reportOrigin:{proposalId:'p'},chapter2:{literatureReview:'Earlier'},chapter4:{results:'Existing'},_sectionReviews:{'chapter4.results':'ok'},_sourcesLibrary:[{id:'original'}]});
   const before=structuredClone(target);
   const {project}=proposalGaps(target,source);
+  const analysed={...target,chapters:{...target.chapters,_responseAnalysis:{version:1}}};
+  assert.equal(proposalGaps(analysed,source).recheck,false);
+  assert.equal(proposalGaps(analysed,{...source,chapters:{...source.chapters,appendices:{tools:'New questionnaire'}}}).recheck,true);
   assert.equal(project.chapters.chapter3.studyDesign,'Planned design');
   for(const key of ['chapter2','chapter4','_sectionReviews'])assert.deepEqual(project.chapters[key],before.chapters[key]);
   assert.equal(project.chapters._sourcesLibrary.length,2);
