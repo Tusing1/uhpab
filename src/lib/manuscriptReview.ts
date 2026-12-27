@@ -1,7 +1,36 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
+import { useQuery } from '@tanstack/react-query';
 
 export type ReviewRole = 'student' | 'supervisor';
+export type Deadline = {id:string;deadline:string;target:number;overdue:boolean;late:boolean|null};
+export type RegisterRow = {
+  project:string; title:string; kind:string; requested:string; student:string; registration:string; cohort:string|null;
+  supervisor:string|null; teacher:string|null; revision:number; version:number; sent:string|null;
+  outstanding:number; ready:number; total:number;
+} & (Deadline | {id:null;deadline:null;target:null;overdue:null;late:null});
+export type SchoolWorkspace = {
+  role:'admin'|'owner'|'teacher'|'student'|null; today:string; requested:string[]; deadlines:Deadline[];
+  teachers:{id:string;name:string}[]; register:RegisterRow[];
+};
+export const notificationNames = {
+  assigned:'Supervisor assigned', closed:'Review archived', deadline:'Submission deadline changed',
+  submitted:'New submission',resubmitted:'Revised manuscript received',comment:'Correction requested',
+  reply:'New reply', addressed:'Correction ready to check',resolve:'Correction resolved',reopen:'Correction reopened'
+};
+export type ReviewAlert = {
+  id:string;kind:keyof typeof notificationNames;created:string;partner:string;assignment:string;project:string;thread:string|null;
+};
+export async function schoolReview<T>(action:'workspace'|'alerts'|'seen'|'assign'|'close'|'replace'|'deadline'|'request'|'withdraw',input:Json={}):Promise<T>{
+  if(!supabase) throw Error('School reviews require a connected account.');
+  const {data,error}=await supabase.rpc('school_reviews',{p_action:action,p_input:input});
+  if(error || data===null) throw Error(error?.code==='P0001'?error.message:'Could not confirm the school update. Refresh before trying again.');
+  return data as T;
+}
+export function useReviewAlerts(userId?:string){
+  return useQuery({queryKey:['review-alerts',userId],queryFn:()=>schoolReview<ReviewAlert[]>('alerts'),
+    enabled:!!userId && !!supabase,staleTime:15000,refetchInterval:60000,retry:false,gcTime:0});
+}
 export type Assignment = {
   id: string; project: string; partner: string; role: ReviewRole; closed: boolean;
   title: string; version: number; sent: string | null; open: number;

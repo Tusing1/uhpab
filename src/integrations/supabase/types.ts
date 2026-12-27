@@ -113,6 +113,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      school_reviews: {
+        Args: { p_action: string; p_input?: Json }
+        Returns: Json
+      }
       manuscript_review: {
         Args: { p_action: string; p_assignment?: string; p_input?: Json }
         Returns: Json

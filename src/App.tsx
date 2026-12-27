@@ -13,6 +13,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { FeatureAccessProvider } from "@/contexts/FeatureAccessContext";
 import { FeedbackProvider } from "@/contexts/FeedbackContext";
 import { passwordCallback } from "@/integrations/supabase/client";
+import { isSupabaseConfigured } from "@/lib/runtimeConfig";
 
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -92,11 +93,16 @@ const AppRoutes = () => (
       <Route path="/chapter-work" element={privateRoute(<ChapterWork />)} />
       <Route path="/chapter-work/:workspaceId" element={privateRoute(<ChapterWork />)} />
       <Route path="/review-history" element={privateRoute(<Navigate to="/projects?view=archive" replace />)} />
+      {isSupabaseConfigured ? <>
+        {['/school-dashboard','/student-workspace','/supervisor-dashboard','/supervisor-students','/supervisor-students/:studentId'].map(path =>
+          <Route key={path} path={path} element={privateRoute(<Navigate replace to="/manuscript-review" />)} />)}
+      </> : <>
       <Route path="/school-dashboard" element={schoolAdminRoute(<SchoolDashboard />)} />
       <Route path="/student-workspace" element={schoolStudentRoute(<SchoolStudentWorkspace />)} />
       <Route path="/supervisor-dashboard" element={supervisorRoute(<SupervisorDashboard />)} />
       <Route path="/supervisor-students" element={supervisorRoute(<SupervisorStudents />)} />
       <Route path="/supervisor-students/:studentId" element={supervisorRoute(<SupervisorStudentReview />)} />
+      </>}
       <Route path="/projects" element={privateRoute(<ProjectsPage />)} />
       <Route path="/manuscript-review/:projectId?" element={privateRoute(<ManuscriptReview />)} />
       <Route path="/projects/new" element={privateRoute(<NewProject />)} />

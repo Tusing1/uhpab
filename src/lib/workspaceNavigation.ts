@@ -57,6 +57,7 @@ const labels: Record<string, string> = {
 };
 
 export function workspacePageLabel(pathname: string, search = '') {
+  if (pathname.startsWith('/manuscript-review')) return 'Supervisor review';
   if (pathname === '/projects/new') return 'Create project';
   if (/^\/projects\/[^/]+\/edit$/.test(pathname)) return new URLSearchParams(search).get('open') === 'sources' ? 'Project sources' : 'Write';
   if (/^\/projects\/[^/]+$/.test(pathname)) return 'Project overview';

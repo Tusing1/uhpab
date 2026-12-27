@@ -10,15 +10,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 mkdirSync('tmp/phase41',{recursive:true});
 const outfile=resolve('tmp/phase41/review.mjs');
-await build({stdin:{contents:'export {ReadingRoom} from "@/pages/ManuscriptReview"; export * from "@/lib/manuscriptReview";',resolveDir:process.cwd()},
+await build({stdin:{contents:'export {ReadingRoom} from "@/pages/ManuscriptReview"; export * from "@/lib/manuscriptReview"; export * from "@/components/school/SchoolReviews";',resolveDir:process.cwd()},
   outfile,bundle:true,packages:'external',format:'esm',platform:'node',jsx:'automatic',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty','.css':'empty'},
   plugins:[{name:'omit-outer-layout',setup(b) {
-    b.onResolve({filter:/^@\/(components\/layout\/DashboardLayout|contexts\/AuthContext)$/},args=>({path:args.path,namespace:'shell'}));
-    b.onLoad({filter:/.*/,namespace:'shell'},()=>({contents:'export default null; export const useAuth = undefined;'}));
+    b.onResolve({filter:/^@\/(components\/layout\/DashboardLayout|contexts\/AuthContext|contexts\/ProjectContext)$/},args=>({path:args.path,namespace:'shell'}));
+    b.onLoad({filter:/.*/,namespace:'shell'},()=>({contents:'export default null; export const useAuth = undefined; export const useProjects = undefined;'}));
   }}]
 });
-const {ReadingRoom,anchorIndex,threadsFor}=await import(pathToFileURL(outfile));
+const {ReadingRoom,anchorIndex,threadsFor,Register,ReviewUpdates,RequestSupervisor,Due}=await import(pathToFileURL(outfile));
 const section='chapter1.statementOfProblem';
 const root={action:'comment',actor:'supervisor',version:1,section,paragraph:0,id:'request',quote:'Original simulated paragraph',message:'Specify the local setting.'};
 const addressed={action:'addressed',actor:'student',version:2,parent:'request',id:'response',message:'Specified Kampala.'};
@@ -54,3 +54,29 @@ assert.equal(anchorIndex(review,original),-1);
 assert.equal(anchorIndex({...review,body:{[section]:[root.quote,root.quote]}},original),-1);
 assert.equal(anchorIndex({...review,body:{[section]:['New',root.quote]}},original),1);
 console.log('PASS student and supervisor views, version labels, edit links, read-only history, changed and duplicate paragraphs');
+
+const row={project:'test',title:'Hand hygiene',registration:'DEMO-1',student:'Student test',kind:'report',requested:'2026-12-27T18:00:00Z'};
+const school={role:'admin',register:[row],teachers:[{id:'t',name:'Research tutor'}],today:'2026-12-27'};
+const renderRegister=()=>renderToStaticMarkup(h(Register,{school,refresh(){}}));
+assert.match(renderRegister(),/>Assign</);
+assert.match(renderRegister(),/DEMO-1/);
+const tracked={...row,id:'a',version:1,supervisor:'Research tutor',outstanding:1,total:1,ready:0,deadline:'2026-12-26',target:2,overdue:true};
+school.register=[tracked];
+assert.match(renderRegister(),/Corrections open/);
+assert.match(renderRegister(),/Overdue · V2/);
+assert.match(renderRegister(),/>Manage</);
+tracked.ready=1;
+assert.match(renderRegister(),/Ready to check/);
+tracked.outstanding=0;
+tracked.ready=0;
+assert.match(renderRegister(),/Corrections resolved/);
+assert.match(renderToStaticMarkup(h(Due,{due:{...tracked,late:true},version:2})),/Submitted late/);
+assert.match(renderToStaticMarkup(h(RequestSupervisor,{project:'test',requested:false})),/Request supervisor/);
+assert.match(renderToStaticMarkup(h(RequestSupervisor,{project:'test',requested:true})),/Withdraw request/);
+const client=new QueryClient();
+client.setQueryData(['review-alerts','s'],[{id:'n',kind:'comment',created:row.requested,thread:'request',project:'test',assignment:'a',partner:'Tutor'}]);
+const updates=renderToStaticMarkup(h(QueryClientProvider,{client},h(StaticRouter,{location:'/'},h(ReviewUpdates,{userId:'s'}))));
+assert.match(updates,/Correction requested/);
+assert.match(updates,/test\?assignment=a&amp;thread=request/);
+client.clear();
+console.log('PASS school progress, student request, deadline status and notification deep link');

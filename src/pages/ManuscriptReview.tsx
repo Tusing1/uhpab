@@ -6,7 +6,10 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { WorkspacePage } from '@/components/workspace/WorkspacePage';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { useProjects } from '@/contexts/ProjectContext';
 import { manuscriptSections } from '@/lib/researchWorkspace/manuscriptSections';
+import { Due, Register, RequestSupervisor, ReviewUpdates } from '@/components/school/SchoolReviews';
+import { schoolReview, type SchoolWorkspace, type Deadline } from '@/lib/manuscriptReview';
 import { anchorIndex, requestReview, reviewPath, threadsFor, type Action, type Assignment, type Preview, type Review } from '@/lib/manuscriptReview';
 
 const options = { retry:false, gcTime:0, refetchOnWindowFocus:false, refetchOnReconnect:false };
@@ -22,21 +25,44 @@ function threadLabel(t:ReturnType<typeof threadsFor>[number]) {
 
 export default function ManuscriptReview() {
   const {user} = useAuth();
+  const {projects,isLoading:loadingProjects} = useProjects();
   const {projectId} = useParams();
   const [params] = useSearchParams();
   const inbox = useQuery({ ...options, queryKey:['review-list',user?.id], queryFn:()=>requestReview<Assignment[]>('list') });
+  const workspace = useQuery({...options,queryKey:['school-reviews',user?.id],queryFn:()=>schoolReview<SchoolWorkspace>('workspace')});
+  const refresh=()=>{void inbox.refetch();void workspace.refetch()};
+  const school=workspace.data;
+  const manager=school?.role==='admin'||school?.role==='owner';
   const items = inbox.data ?? [];
+  const pending = school?.role==='student' ? projects.filter(p=>school.requested.includes(p.id) && !items.some(a=>a.project===p.id&&!a.closed)) : [];
+  const ownProject = projects.find(p=>p.id===projectId && p.schoolId && p.schoolId===user?.schoolId);
+  const requestPage = !!projectId && !params.has('assignment') && school?.role==='student';
   const selected = projectId && items.find(a=>a.project===projectId && (!params.has('assignment') || a.id===params.get('assignment')));
   return <DashboardLayout>
     <WorkspacePage className="space-y-5 pb-8 [overflow-wrap:anywhere]">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Supervisor review</h1>
+        <h1 className="text-2xl font-semibold">{manager?'School review register':'Supervisor review'}</h1>
         {projectId ? <Button asChild variant="outline"><Link to="/manuscript-review"><ArrowLeft/>Review inbox</Link></Button>
-          : <Button variant="outline" disabled={inbox.isFetching} onClick={()=>void inbox.refetch()}><RefreshCw/>Refresh</Button>}
+          : <Button variant="outline" disabled={inbox.isFetching||workspace.isFetching} onClick={refresh}><RefreshCw/>Refresh</Button>}
       </header>
+      {!projectId && <ReviewUpdates userId={user?.id}/>}
+      {workspace.isError && <p role="alert">{workspace.error.message} <Button onClick={refresh} variant="outline">Retry</Button></p>}
+      {!projectId && manager && school && <Register school={school} refresh={refresh}/>}
+      {requestPage && !inbox.isError && !inbox.isPending && (!selected||selected.closed) &&
+        (ownProject ? <div className="space-y-3">
+          <h2 className="font-semibold">{ownProject.title}</h2>
+          <RequestSupervisor key={projectId} project={projectId} requested={school.requested.includes(projectId)} refresh={refresh}/>
+        </div> : <p role="status">{loadingProjects?'Checking project...':'This project is not linked to your current school.'}</p>)}
+      {!projectId && school?.role==='student' && <Link className="inline-block text-sm font-semibold text-primary underline" to="/projects">Choose a project to request supervision</Link>}
+      {!projectId && !!pending.length && <section className="space-y-2">
+        <h2 className="font-semibold">Awaiting supervisor assignment ({pending.length})</h2>
+        {pending.map(p=><Link key={p.id} to={'/manuscript-review/'+p.id} className="flex items-center justify-between gap-3 border-b py-3 text-sm text-primary">{p.title}<ChevronRight className="shrink-0"/></Link>)}
+      </section>}
       {inbox.isPending ? <p role="status">Loading reviews...</p> : inbox.isError ?
         <p role="alert">{inbox.error.message} <Button variant="outline" onClick={()=>void inbox.refetch()}>Try again</Button></p>
-        : selected ? <ReadingRoom key={selected.id+params.get('thread')} assignment={selected} thread={params.get('thread')}/>
+        : selected ? <ReadingRoom key={selected.id+params.get('thread')} assignment={selected} thread={params.get('thread')}
+          due={school?.deadlines.find(d=>d.id===selected.id)} onRefresh={refresh}/>
+        : ((manager||pending.length>0) && !projectId && !items.length) || (!projectId && workspace.isPending) || requestPage ? null
         : projectId || !items.length ? <div className={notice}>
           {projectId ? 'No review is available for this project. Ask your coordinator to check the supervisor assignment.'
             : 'No reviews yet. Students need a supervisor assigned to their project. Supervisors see a manuscript here after the student sends it.'}
@@ -47,6 +73,7 @@ export default function ManuscriptReview() {
             <div className="min-w-0 grow space-y-1">
               <p className={timeStyle}>{a.role==='student'?'Supervisor':'Student'}: {a.partner}</p>
               <p className="font-semibold">{a.title}</p>
+              <Due due={school?.deadlines.find(d=>d.id===a.id)} version={a.version}/>
               <p className="text-sm">{a.closed?'Archived':a.version?a.open+' unresolved':'Not submitted'}
                 {a.sent && ' · Version '+a.version+' · '+date(a.sent)}</p>
             </div><ChevronRight className="shrink-0"/>
@@ -56,7 +83,7 @@ export default function ManuscriptReview() {
   </DashboardLayout>;
 }
 
-export function ReadingRoom({assignment:a,thread}:{assignment:Assignment;thread:string|null}) {
+export function ReadingRoom({assignment:a,thread,due,onRefresh}:{assignment:Assignment;thread:string|null;due?:Deadline;onRefresh?:()=>void}) {
   const student = a.role==='student';
   const [version,choose] = useState<number>();
   const [section,select] = useState('');
@@ -127,6 +154,7 @@ export function ReadingRoom({assignment:a,thread}:{assignment:Assignment;thread:
     <div className="space-y-2 border-b pb-4">
       <p className="text-sm text-muted-foreground">{student?'Supervisor':'Student'}: {a.partner} · {a.closed?'Archived':current?open+' unresolved':'Not submitted'}</p>
       <h2 className="text-lg font-semibold">{preview?.title ?? current?.title ?? a.title}</h2>
+      {!a.closed && <Due due={due} version={data.latest}/>}
       <div className="flex flex-wrap items-center gap-2">
         {student && <Button variant="outline" asChild><Link to={'/projects/'+a.project}>Open project</Link></Button>}
         {current && !preview && <select aria-label="Submitted version" disabled={!ready} className={field} value={data.version}
@@ -134,7 +162,7 @@ export function ReadingRoom({assignment:a,thread}:{assignment:Assignment;thread:
           {data.copies.map(c=><option key={c.version} value={c.version}>Version {c.version} · {date(c.sent)}</option>)}
         </select>}
         {student && !locked && !preview && <Button disabled={!ready} onClick={()=>{if(discard())void perform('preview')}}>Preview saved draft</Button>}
-        {!preview && <Button variant="outline" disabled={!ready} onClick={()=>{setError('');setResult('');void query.refetch()}}><RefreshCw/>Refresh</Button>}
+        {!preview && <Button variant="outline" disabled={!ready} onClick={()=>{setError('');setResult('');onRefresh?.();void query.refetch()}}><RefreshCw/>Refresh</Button>}
       </div>
       {!preview && current?.summary && <p className="text-sm"><strong>Student note: </strong>{current.summary}</p>}
     </div>

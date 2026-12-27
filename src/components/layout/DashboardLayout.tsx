@@ -30,6 +30,7 @@ import {
   Presentation,
   MessageSquareWarning,
   MessagesSquare,
+  Bell,
   PenLine,
   Sparkles,
   Highlighter,
@@ -38,6 +39,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useReportProblem } from '@/contexts/feedbackContextValue';
 import { isSupabaseConfigured } from '@/lib/runtimeConfig';
+import { useReviewAlerts } from '@/lib/manuscriptReview';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
@@ -267,6 +269,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const reportProblem = useReportProblem();
+  const reviewAlerts = useReviewAlerts(user?.id);
+  const unread = reviewAlerts.data?.length ?? 0;
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -386,7 +390,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   };
 
   const breadcrumbs = workspaceBreadcrumbs(location.pathname, location.search, workspaceRole);
-  const showPrimaryAction = schoolStaff && location.pathname !== homeRoute;
+  const showPrimaryAction = schoolStaff && location.pathname !== homeRoute && !(isSupabaseConfigured && location.pathname==='/manuscript-review');
   const primaryActionLabel = schoolAdmin ? "School workspace" : schoolSupervisor ? "Supervisor workspace" : schoolStudent ? "Student workspace" : "Create project";
   const primaryActionRoute = schoolStaff ? homeRoute : "/projects/new";
   const planLabel = schoolAdmin ? "School plan" : schoolSupervisor ? "Supervisor" : schoolStudent ? "Student" : isPremium() ? "Premium" : "Free";
@@ -566,6 +570,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             
             <div className="ml-auto flex shrink-0 items-center sm:gap-2">
               <FindTool navigation={navigation} />
+              {unread>0 && <Button variant="ghost" size="icon" className="relative size-11 shrink-0 sm:size-9"
+                onClick={()=>navigate('/manuscript-review?updates=1')} title="Review notifications" aria-label={unread+' unread review updates'}>
+                <Bell size={18}/><span className="absolute right-0 top-0 min-w-4 rounded-full bg-primary px-1 text-[11px] text-primary-foreground">{unread>9?'9+':unread}</span>
+              </Button>}
               <Button variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground sm:size-9" onClick={() => reportProblem()} aria-label="Report a problem" title="Report a problem"><MessageSquareWarning size={18} /></Button>
               {showPrimaryAction && (
                 <Button
