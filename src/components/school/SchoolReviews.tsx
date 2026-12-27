@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, CheckCheck, ChevronRight, Search, UserPlus } from 'lucide-react';
+import { CalendarDays, CheckCheck, ChevronRight, Download, Search, UserPlus } from 'lucide-react';
+import { clearPreparedDownloads, triggerBrowserDownload } from '@/lib/download';
+import { progress, progressCsv, workload } from '@/lib/schoolProgress';
 import { Button } from '@/components/ui/button';
 import {
   type Deadline, type RegisterRow, type SchoolWorkspace, schoolReview, notificationNames, useReviewAlerts
@@ -68,35 +70,72 @@ export function RequestSupervisor({project,requested,refresh}:{project:string;re
   </section>;
 }
 
-function progress(row:RegisterRow){
-  if(!row.id)return 'Unassigned';
-  if(!row.version)return 'Awaiting submission';
-  if(row.outstanding)return row.ready===row.outstanding?'Ready to check':'Corrections open';
-  return row.total?'Corrections resolved':'Submitted';
+function ProgressDownload({rows,today}:{rows:RegisterRow[];today:string}){
+  useEffect(()=>()=>clearPreparedDownloads(),[]);
+  return <Button variant="outline" disabled={!rows.length} onClick={()=>{
+    const url=URL.createObjectURL(new Blob([progressCsv(rows)],{type:'text/csv;charset=utf-8'}));
+    triggerBrowserDownload(url,'school-progress-'+today+'.csv');
+    window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }}><Download/>Export CSV ({rows.length})</Button>;
 }
 
 export function Register({school,refresh}:{school:SchoolWorkspace;refresh:()=>void}){
   const [search,setSearch]=useState('');
   const [filter,setFilter]=useState('All projects');
+  const [teacher,setTeacher]=useState('');
+  const [cohort,setCohort]=useState('');
   const [selected,select]=useState('');
   const [confirmation,confirm]=useState('');
   const rows=school.register;
-  const filters=['All projects','Overdue',...new Set(rows.map(progress))];
-  const shown=rows.filter(r=>(!filters.includes(filter)||filter==='All projects'||filter===progress(r)||(filter==='Overdue'&&r.id&&r.overdue)) &&
+  const loads=workload(school);
+  const cohorts=[...new Set(rows.map(r=>r.cohort).filter((c):c is string=>!!c))].sort();
+  const filters=['All projects','Overdue','Submitted late',...new Set(rows.map(progress))];
+  const shown=rows.filter(r=>(!teacher||teacher===r.teacher) && (!cohort||cohort===r.cohort) &&
+    (!filters.includes(filter)||filter==='All projects'||filter===progress(r)||(filter==='Overdue'&&r.overdue)||(filter==='Submitted late'&&r.late)) &&
     [r.title,r.student,r.registration,r.cohort,r.supervisor].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  const reset=()=>{setTeacher('');setCohort('');setSearch('');setFilter('All projects');select('')};
   return <section className="space-y-5" aria-label="School review register">
     <dl className="grid grid-cols-2 gap-y-4 border-y py-4 sm:grid-cols-4">
       {Object.entries({'Requested projects':rows.length,Unassigned:rows.filter(r=>!r.id).length,
         Overdue:rows.filter(r=>r.id&&r.overdue).length,'Open corrections':rows.reduce((n,r)=>n+(r.outstanding??0),0)})
         .map(([label,value])=><div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-2xl font-semibold">{value}</dd></div>)}
     </dl>
-    <div className="flex flex-wrap items-center gap-3">
-      <label className="relative min-w-0 flex-[2_1_17rem]"><Search className="absolute left-3 top-3 text-muted-foreground" size={18}/>
+    {!!loads.length && <section className="space-y-2">
+      <h2 className="font-semibold">Supervisor workload</h2>
+      <ul className="max-h-72 divide-y overflow-auto">
+        {loads.map(t=><li key={t.id}>
+          <button type="button" aria-pressed={teacher===t.id} className="grid w-full gap-2 rounded-md p-3 text-left text-sm hover:bg-muted aria-pressed:bg-secondary sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+            onClick={()=>{reset();setTeacher(teacher===t.id?'':t.id)}}>
+            <strong>{t.name}</strong>
+            <span className="flex flex-wrap gap-x-4 gap-y-1">
+              <span>{t.projects} assigned</span><span>{t.waiting} awaiting first copy</span>
+              <span className={t.overdue?'font-semibold text-amber-800 dark:text-amber-300':''}>{t.overdue} overdue</span>
+              <span>{t.open?t.ready+' of '+t.open+' open corrections ready':'No open corrections'}</span>
+            </span>
+          </button>
+        </li>)}
+      </ul>
+    </section>}
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+      <h2 className="font-semibold">Student progress · {shown.length} of {rows.length} projects</h2>
+      <ProgressDownload rows={shown} today={school.today}/>
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label className="relative min-w-0"><Search className="absolute left-3 top-3 text-muted-foreground" size={18}/>
         <input className={field+' pl-10'} type="search" aria-label="Search school register" placeholder="Student, registration or project" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <select className={field+' flex-[1_1_12rem]'} aria-label="Filter by progress" value={filters.includes(filter)?filter:filters[0]} onChange={e=>setFilter(e.target.value)}>
+      <select className={field+' min-w-0'} aria-label="Filter by progress" value={filters.includes(filter)?filter:filters[0]} onChange={e=>setFilter(e.target.value)}>
         {filters.map(f=><option key={f}>{f}</option>)}
       </select>
+      <select className={field+' min-w-0'} aria-label="Filter by cohort" value={cohort} onChange={e=>setCohort(e.target.value)}>
+        <option value="">All cohorts</option>
+        {cohorts.map(c=><option key={c}>{c}</option>)}
+      </select>
+      <select className={field+' min-w-0'} aria-label="Filter by supervisor" value={teacher} onChange={e=>setTeacher(e.target.value)}>
+        <option value="">All supervisors</option>
+        {loads.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
     </div>
+    {(search||teacher||cohort||filter!=='All projects') && <Button size="sm" variant="outline" onClick={reset}>Clear filters</Button>}
     {confirmation && <p className="text-sm font-medium text-primary" role="status">{confirmation}</p>}
     {!school.teachers.length && <p className="text-sm">No verified supervisors in this school. A teacher membership is required to assign a reviewer.</p>}
     {!shown.length && <p>{rows.length?'No projects match this search.':'No students have requested supervision yet.'}</p>}
@@ -146,7 +185,7 @@ function AssignmentForm({row:r,school,done}:{row:RegisterRow;school:SchoolWorksp
       </select></label>}
       {needsTeacher && <label>Supervisor<select required className={field} value={supervisor} onChange={e=>select(e.target.value)}>
         <option value="">Select supervisor</option>
-        {school.teachers.filter(t=>t.id!==r.teacher).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+        {workload(school).filter(t=>t.id!==r.teacher).map(t=><option key={t.id} value={t.id}>{t.name} · {t.projects} assigned</option>)}
       </select></label>}
       {action!=='close' && <label className="min-w-0">Due by end of day (EAT)<input type="date" required min={school.today} value={deadline} className={field+' min-w-0'} onChange={e=>setDate(e.target.value)}/></label>}
     </div>

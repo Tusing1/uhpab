@@ -79,6 +79,8 @@ await build({
   entryPoints: ['src/components/layout/DashboardLayout.tsx'], outfile: 'tmp/dashboard-layout-qa.mjs',
   bundle: true, packages: 'external', platform: 'node', format: 'esm', jsx: 'automatic', alias: { '@': resolve('src') },
   plugins: [{ name: 'role-fixtures', setup(build) {
+    build.onResolve({ filter: /^@\/components\/school\/SchoolNotice$/ }, args => ({ path: args.path, namespace: 'school' }));
+    build.onLoad({ filter: /.*/, namespace: 'school' }, () => ({ contents: 'export const SchoolNotice=()=>null;' }));
     build.onResolve({ filter: /^@\/lib\/manuscriptReview$/ }, args => ({ path: args.path, namespace: 'alerts' }));
     build.onLoad({ filter: /.*/, namespace: 'alerts' }, () => ({ contents: 'export const useReviewAlerts=()=>({data:[]});' }));
     build.onResolve({ filter: /^@\/(contexts\/AuthContext|lib\/runtimeConfig)$/ }, args => ({ path: args.path, namespace: 'role' }));

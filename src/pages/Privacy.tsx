@@ -33,7 +33,8 @@ const Privacy = () => (
           </p>
           <p className="mt-3">
             When you request supervision, your school can see the project title, assignment and review progress.
-            Your assigned supervisor can read submitted copies and comments, not private drafts.
+            Administrators can download a progress register with names, HTINs, project titles, deadlines and
+            correction counts. Your assigned supervisor can read submitted copies and comments, not private drafts.
             Ending school access closes current assignments. Application, invitation, submission and review
             history are retained. Contact <Link className="text-primary underline" to="/feedback">support</Link> about incorrect records.
           </p>

@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useProjects } from '@/contexts/ProjectContext';
 import { manuscriptSections } from '@/lib/researchWorkspace/manuscriptSections';
 import { Due, Register, RequestSupervisor, ReviewUpdates } from '@/components/school/SchoolReviews';
+import { reviewQueue } from '@/lib/schoolProgress';
 import { schoolReview, type SchoolWorkspace, type Deadline } from '@/lib/manuscriptReview';
 import { anchorIndex, requestReview, reviewPath, threadsFor, type Action, type Assignment, type Preview, type Review } from '@/lib/manuscriptReview';
 
@@ -31,7 +32,7 @@ export default function ManuscriptReview() {
   const inbox = useQuery({ ...options, queryKey:['review-list',user?.id], queryFn:()=>requestReview<Assignment[]>('list') });
   const workspace = useQuery({...options,queryKey:['school-reviews',user?.id],queryFn:()=>schoolReview<SchoolWorkspace>('workspace')});
   const refresh=()=>{void inbox.refetch();void workspace.refetch()};
-  const school=workspace.data;
+  const school=workspace.isError?undefined:workspace.data;
   const manager=school?.role==='admin'||school?.role==='owner';
   const items = inbox.data ?? [];
   const pending = school?.role==='student' ? projects.filter(p=>school.requested.includes(p.id) && !items.some(a=>a.project===p.id&&!a.closed)) : [];
@@ -48,7 +49,7 @@ export default function ManuscriptReview() {
       </header>
       {!projectId && <ReviewUpdates userId={user?.id}/>}
       {workspace.isError && <p role="alert">{workspace.error.message} <Button onClick={refresh} variant="outline">Retry</Button></p>}
-      {!projectId && manager && school && <Register school={school} refresh={refresh}/>}
+      {!projectId && manager && school && <Register key={user?.id} school={school} refresh={refresh}/>}
       {requestPage && !inbox.isError && !inbox.isPending && (!selected||selected.closed) &&
         (ownProject ? <div className="space-y-3">
           <h2 className="font-semibold">{ownProject.title}</h2>
@@ -68,20 +69,53 @@ export default function ManuscriptReview() {
           {projectId ? 'No review is available for this project. Ask your coordinator to check the supervisor assignment.'
             : 'No reviews yet. Students need a supervisor assigned to their project. Supervisors see a manuscript here after the student sends it.'}
           <Link className="mt-3 block font-medium text-primary underline" to="/projects">My research</Link>
-        </div> : <ul className="divide-y border-y">{items.map(a=><li key={a.id}>
-          <Link to={reviewPath(a)} className="flex items-center gap-3 py-5 hover:bg-muted">
-            <FileText className="shrink-0 text-primary"/>
-            <div className="min-w-0 grow space-y-1">
-              <p className={timeStyle}>{a.role==='student'?'Supervisor':'Student'}: {a.partner}</p>
-              <p className="font-semibold">{a.title}</p>
-              <Due due={school?.deadlines.find(d=>d.id===a.id)} version={a.version}/>
-              <p className="text-sm">{a.closed?'Archived':a.version?a.open+' unresolved':'Not submitted'}
-                {a.sent && ' · Version '+a.version+' · '+date(a.sent)}</p>
-            </div><ChevronRight className="shrink-0"/>
-          </Link>
-        </li>)}</ul>}
+        </div> : <ReviewInbox items={items} deadlines={school?.deadlines??[]}/>}
     </WorkspacePage>
   </DashboardLayout>;
+}
+
+export function ReviewInbox({items,deadlines}:{items:Assignment[];deadlines:Deadline[]}) {
+  const [search,setSearch]=useState('');
+  const [view,setView]=useState('all');
+  const active=[...reviewQueue(items,deadlines,'supervisor'),...reviewQueue(items,deadlines,'student')];
+  const matches=(a:Assignment)=>[a.title,a.partner].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+  const visible=active.filter(({assignment:a,due})=>matches(a) && (view==='all'||(view==='open'?a.open>0:due?.overdue)));
+  const archived=items.filter(a=>a.closed && matches(a));
+  return <section className="space-y-4" aria-label="Review progress">
+    <div className="flex flex-wrap items-center gap-3">
+      <h2 className="mr-auto font-semibold">{active.some(i=>i.assignment.role==='supervisor')?'Assigned submissions':'My submissions'}</h2>
+      <input type="search" placeholder="Project or name" aria-label="Search reviews" value={search} onChange={e=>setSearch(e.target.value)} className={field+' min-w-0'}/>
+      {!!active.length && <select className={field} aria-label="Filter active reviews" value={view} onChange={e=>setView(e.target.value)}>
+        <option value="all">Active ({active.length})</option>
+        <option value="overdue">Overdue ({active.filter(i=>i.due?.overdue).length})</option>
+        <option value="open">Open corrections ({active.filter(i=>i.assignment.open>0).length})</option>
+      </select>}
+    </div>
+    {visible.length===0 && <p role="status" className="text-sm text-muted-foreground">{active.length?'No active reviews match.':'No active submissions.'}</p>}
+    <ul className="divide-y">{visible.map(({assignment:a,due,next})=><li key={a.id}>
+      <Link to={reviewPath(a)} className="flex items-center gap-3 py-5 hover:bg-muted">
+        <FileText className="shrink-0 text-primary"/>
+        <div className="min-w-0 grow space-y-1">
+          <p className={timeStyle}>{a.role==='student'?'Supervisor':'Student'}: {a.partner}</p>
+          <p className="font-semibold">{a.title}</p>
+          <Due due={due} version={a.version}/>
+          <p className="text-sm">{a.version?'V'+a.version+' · '+a.open+' unresolved':'Not submitted'}
+            {a.sent && ' · '+date(a.sent)}</p>
+          <p className="text-sm font-medium text-primary">{next}</p>
+        </div><ChevronRight className="shrink-0"/>
+      </Link>
+    </li>)}</ul>
+    {!!archived.length && <section className="border-t pt-4">
+      <h2 className="font-semibold">Archive ({archived.length})</h2>
+      <ul className="divide-y">{archived.map(a=><li key={a.id}>
+        <Link className="flex items-center gap-3 py-4 text-sm hover:bg-muted" to={reviewPath(a)}>
+          <span className="min-w-0 grow"><strong className="block">{a.title}</strong>
+            {a.partner} · Archived{a.version?' · Version '+a.version:''}{a.sent && ' · '+date(a.sent)}
+          </span><ChevronRight size={18}/>
+        </Link>
+      </li>)}</ul>
+    </section>}
+  </section>;
 }
 
 export function ReadingRoom({assignment:a,thread,due,onRefresh}:{assignment:Assignment;thread:string|null;due?:Deadline;onRefresh?:()=>void}) {

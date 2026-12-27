@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Download, Mail, Search, UserPlus, Users } from 'lucide-react';
+import { Copy, Download, Mail, Search, Share2, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { candidateList, type Candidate, type Invitation, type SchoolStatus } from '@/lib/schoolAccess';
@@ -75,11 +75,42 @@ function InviteForm({run}:{run:AccessRequest}) {
       </div>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={bulk && !preview.length}><UserPlus/>{bulk?'Invite class ('+preview.length+')':'Create invitation'}</Button>
-        <p className={hint}>In-app only. Share the link with invitees. Invitations expire after 7 days.</p>
+        <p className={hint}>Invitations appear after sign-in and expire in 7 days. Email and sharing are manual.</p>
       </div>
       {receipt && <p role="status" className="font-medium">{receipt}</p>}
     </form>
   </section>;
+}
+
+type Member=SchoolStatus['roster'][number];
+
+export function invitationText(row:Member,school:string,link:string) {
+  const expiry=new Date(row.expires).toLocaleString('en-GB',{timeZone:'Africa/Kampala',dateStyle:'medium',timeStyle:'short'});
+  return school+' has invited you to UHPAB Study as a '+(row.role==='student'?'student':'supervisor')+
+    '. Sign in or create an account with the invited email address, then check the invitation by '+expiry+' EAT. '+link;
+}
+
+function InvitationDelivery({row,school,link}:{row:Member;school:string;link:string}) {
+  const [notice,setNotice]=useState('');
+  const message=invitationText(row,school,link);
+  const share=async()=>{
+    try {
+      if(navigator.share) {
+        await navigator.share({title:'UHPAB Study invitation',text:message});
+        setNotice('Share window closed. Acceptance is shown in the register.');
+      } else {
+        await navigator.clipboard.writeText(message);
+        setNotice('Invitation copied. Send it to the invited person.');
+      }
+    } catch(e) {setNotice(e instanceof Error && e.name==='AbortError'?'':message)}
+  };
+  return <>
+    <Button variant="outline" size="sm" onClick={()=>void share()}><Share2/>{typeof navigator!=='undefined' && navigator.share?'Share':'Copy invite'}</Button>
+    <Button asChild variant="outline" size="sm">
+      <a href={'mailto:'+encodeURIComponent(row.email)+'?subject=UHPAB%20Study%20invitation&body='+encodeURIComponent(message)}><Mail/>Draft email</a>
+    </Button>
+    {notice && <p className="order-last w-full max-w-xs select-all text-sm" role="status">{notice}</p>}
+  </>;
 }
 
 export function SchoolRoster({status,run}:{status:SchoolStatus;run:AccessRequest}) {
@@ -115,15 +146,16 @@ export function SchoolRoster({status,run}:{status:SchoolStatus;run:AccessRequest
       </div>
       {!rows.length && <p className={hint}>{status.roster.length?'No matching members.':'No invitations yet.'}</p>}
       <ul className="divide-y">
-        {rows.map(row=><li key={row.id} className="grid items-center gap-3 py-4 text-sm md:grid-cols-[minmax(0,1fr)_10rem_auto]">
+        {rows.map(row=><li key={row.id} className="grid items-center gap-3 py-4 text-sm lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,23rem)]">
           <div className="space-y-1"><strong>{row.name || row.email}</strong>{row.name && <p>{row.email}</p>}
             <p className={hint}>{row.role==='teacher'?'Supervisor':'Student · '+row.registration+' · '+row.cohort}</p>
           </div>
-          <span className={row.active?'font-medium text-emerald-700':'text-muted-foreground'}>{row.active?'Active':row.expired?'Expired':'Pending until '+new Date(row.expires).toLocaleDateString('en-GB')}</span>
-          <div className="flex flex-wrap gap-2 md:justify-end">
-            {!row.active && !row.expired && <Button asChild variant="outline" size="sm">
-              <a href={'mailto:'+encodeURIComponent(row.email)+'?subject=UHPAB%20Study%20invitation&body='+encodeURIComponent('Your school has invited you to UHPAB Study. Sign in or register with this email address to review your invitation: '+link)}><Mail/>Draft email</a>
-            </Button>}
+          <span className={row.active?'font-medium text-emerald-700':'text-muted-foreground'}>{row.active?'Active':row.expired?'Expired':'Pending until '+new Date(row.expires).toLocaleString('en-GB',{timeZone:'Africa/Kampala',dateStyle:'medium',timeStyle:'short'})+' EAT'}</span>
+          <div className="flex flex-wrap gap-2 lg:justify-end">
+            {!row.active && !row.expired && <InvitationDelivery row={row} link={link} school={status.school!}/>}
+            {row.expired && <Button variant="outline" size="sm" onClick={()=>void run('invite',{rows:[{
+              email:row.email,role:row.role,registration:row.registration,cohort:row.cohort
+            }]},'Create a new seven-day invitation for '+row.email+'?')}>Invite again</Button>}
             <Button variant="outline" size="sm" onClick={()=>void run('revoke',{id:row.id,active:row.active},
               row.active?'End access for '+row.email+'? Current supervision assignments will close. Saved work will remain.':'Cancel this invitation for '+row.email+'?')}>
               {row.active?'End access':'Cancel invite'}

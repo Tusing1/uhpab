@@ -39,6 +39,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useReportProblem } from '@/contexts/feedbackContextValue';
 import { isSupabaseConfigured } from '@/lib/runtimeConfig';
 import { useReviewAlerts } from '@/lib/manuscriptReview';
+import { SchoolNotice } from '@/components/school/SchoolNotice';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
@@ -590,6 +591,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
           </div>
         </header>
         <PreparedDownloadRegion />
+        {isSupabaseConfigured && user?.id && !schoolAdmin && location.pathname!=='/school-access' && <SchoolNotice userId={user.id}/>}
         
         {/* Main */}
         {!isSupabaseConfigured && schoolStaff && (/^\/(school-dashboard|student-workspace|supervisor-dashboard|supervisor-students)/.test(location.pathname) || location.pathname === '/getting-started') && (

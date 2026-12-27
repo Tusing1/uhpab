@@ -11,7 +11,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 mkdirSync('tmp/phase41',{recursive:true});
 const outfile=resolve('tmp/phase41/review.mjs');
 await build({stdin:{contents:`
-  export {ReadingRoom} from "@/pages/ManuscriptReview";
+  export {ReadingRoom,ReviewInbox} from "@/pages/ManuscriptReview";
+  export * from "@/lib/schoolProgress";
+  export {schoolNotices} from "@/components/school/SchoolNotice";
+  export {invitationText} from "@/components/school/SchoolRoster";
   export * from "@/lib/manuscriptReview";
   export * from "@/components/school/SchoolReviews";
   export { SchoolPanel } from "@/pages/SchoolAccess";
@@ -134,3 +137,53 @@ for(const role of ['researcher','school-student','school-supervisor','school-adm
   for(const path of ['/school-access','/manuscript-review']) assert.equal(links.filter(url=>url===path).length,1);
 }
 console.log('PASS school sign-up isolation, confirmation return, student registration and role navigation');
+
+const {schoolNotices,invitationText,ReviewInbox,workload,progressCsv,reviewQueue}=await import(pathToFileURL(outfile));
+const applicant={id:'check',name:'School 1',email:'principal@example.invalid',district:'Kampala',code:'DN-1',created:row.requested};
+const notice={offers:[offer],queue:[applicant],verifier:false,role:null};
+assert.equal(schoolNotices(notice),'You have a school invitation');
+assert.equal(schoolNotices({...notice,offers:[{...offer,active:true}]}),'');
+assert.equal(schoolNotices({...notice,offers:[],verifier:true}),'1 school awaiting verification');
+assert.match(schoolNotices({...notice,offers:[],application:{decision:'declined'}}),/declined/);
+assert.match(access({...notice,verifier:true}),/School verification.*Invitation from/);
+const message=invitationText(offer,'Test School','https://example.invalid/school-access');
+assert.match(message,/Test School.*student.*EAT.*school-access/);
+assert.doesNotMatch(message,/student@example|DN\/001|invite=/);
+const expired=access({role:'admin',school:'Test',roster:[{...offer,expired:true}]});
+assert.match(expired,/Invite again/);
+assert.doesNotMatch(expired,/Draft email|Copy invite/);
+console.log('PASS notice routing, verification queue, private invitation text, expired invitation renewal');
+
+const pendingCopy={...tracked,teacher:'t',version:0,total:0,overdue:true,target:1};
+const late={...tracked,teacher:'t',version:1,target:1,overdue:false,late:true,ready:1,outstanding:1};
+school.teachers=[{id:'t',name:'Tutor'},{id:'u',name:'Tutor'}];
+school.register=[row,pendingCopy,late];
+assert.deepEqual(workload(school),[
+  {id:'u',name:'Tutor',projects:0,open:0,waiting:0,ready:0,overdue:0},
+  {id:'t',name:'Tutor',projects:2,open:1,waiting:1,ready:1,overdue:1}
+]);
+const report=renderRegister();
+assert.match(report,/Supervisor workload/);
+assert.match(report,/No open corrections/);
+assert.match(report,/2 assigned/);
+assert.match(report,/Export CSV \(3\)/);
+assert.match(report,/Submitted late/);
+const csvReport=progressCsv([{...late,title:' =SUM(2,4)\n"Study"',comment:'hidden review',email:'private@example.invalid'},pendingCopy]);
+assert.equal(csvReport.trim().split('\r\n').length,3);
+assert.ok(csvReport.includes('"\u0027=SUM(2,4) ""Study"""'));
+assert.match(csvReport,/Submitted late/);
+assert.match(csvReport,/Overdue/);
+assert.doesNotMatch(csvReport,/hidden review|private@example/);
+console.log('PASS separate supervisor loads, pending work, late vs overdue, private spreadsheet projection');
+
+const task={role:'student',project:'p',id:'first',partner:'Tutor',title:'Simulated hand hygiene',open:0,version:0,closed:false};
+const old={...task,id:'old',closed:true,version:2};
+const tutor={...task,id:'review',role:'supervisor',version:1,open:2};
+const due=[{...pendingCopy,id:'first'},{...late,id:'review'}];
+assert.equal(reviewQueue([old,tutor,task],due,'student').length,1);
+assert.equal(reviewQueue([{...task,id:'after',version:1},task],due,'student')[0].assignment.id,'first');
+const queue=items=>renderToStaticMarkup(h(StaticRouter,{location:'/'},h(ReviewInbox,{items,deadlines:due})));
+assert.match(queue([task,old]),/Submit your first copy.*Archive \(1\).*Version 2/);
+assert.match(queue([tutor]),/Assigned submissions.*2 unresolved.*Review corrections/);
+assert.doesNotMatch(queue([tutor]),/Export CSV|Assign supervisor|Approve school/);
+console.log('PASS supervisor queue, student next action, archived hand hygiene submission separated');
