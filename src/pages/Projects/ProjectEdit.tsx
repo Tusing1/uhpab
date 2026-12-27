@@ -103,6 +103,7 @@ import { generateReport } from '@/lib/api';
 import { ManuscriptDownload, focusManuscriptDownloads } from '@/components/projects/ManuscriptDownload';
 import {AnnualSeries} from '@/components/projects/AnnualSeries';
 import {SectionCorrection} from '@/components/projects/SectionCorrection';
+import {SupervisorCorrection} from '@/components/projects/SupervisorCorrection';
 import {ProposalNotes} from '@/components/projects/ProposalNotes';
 import {ManuscriptPages} from '@/components/projects/ManuscriptPages';
 import {instrumentCountPreview} from '@/lib/manuscriptReadiness';
@@ -592,6 +593,7 @@ const ProjectEdit = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const reviewParams = new URLSearchParams(location.search);
   const [correctionOpen, setCorrectionOpen] = useState(() => new URLSearchParams(location.search).get('review') === 'manuscript');
   const [error, setError] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
@@ -2017,6 +2019,9 @@ const ProjectEdit = () => {
             }finally{saveLock.current=false;setIsSaving(false)}
           }}/>}
         {!sourcesView && projectData.type==='report' && <ResultChanges chapters={formData.chapters} plan={plan} open={openPlanStep} disabled={planBusy}/>}
+        {user && reviewParams.get('assignment') && reviewParams.get('correction') &&
+          <SupervisorCorrection assignment={reviewParams.get('assignment')!} thread={reviewParams.get('correction')!}
+            project={projectData.id} owner={user.id} section={selectedSection+'.'+selectedComponent} disabled={planBusy || pendingChanges}/>}
         <header className="writing-controls min-w-0">
           <h1 className={sourcesView ? 'mb-2 text-xl font-semibold' : 'sr-only'}>{sourcesView ? 'Project sources' : projectData.type === 'proposal' ? 'Write proposal' : 'Write report'}</h1>
           <details ref={titleTools} className="min-w-0">

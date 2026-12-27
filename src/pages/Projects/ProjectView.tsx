@@ -1,7 +1,8 @@
 import './project-library.css';
 import { linkedProposal } from '@/lib/submissionReview';
 import { originId, proposalGaps } from '@/lib/reportDraft';
-import { FilePlus2 } from 'lucide-react';
+import { FilePlus2, MessagesSquare } from 'lucide-react';
+import { isSupabaseConfigured } from '@/lib/runtimeConfig';
 import { ResearchCompanion } from '@/components/projects/ResearchCompanion';
 import { ResearchReview } from '@/components/projects/ResearchReview';
 import { studentPlan, type PlanStep } from '@/lib/studentPlan';
@@ -344,6 +345,7 @@ const ProjectView = () => {
 
           <div className="project-plan-actions">
             <ReportLink key={'report-link-'+projectData.id} source={projectData}/>
+            {isSupabaseConfigured && <Button asChild variant="outline"><Link to={'/manuscript-review/'+projectData.id}><MessagesSquare size={16}/>Supervisor review</Link></Button>}
             <ResearchReview key={projectId} proposal={linkedProposal(projectData,projects)} project={projectData} plan={plan} open={openStep} disabled={isDeleting}
               revision={revisionKey(projectData)} files={focusManuscriptDownloads}
               defence={()=>navigate('/defence-slides?'+new URLSearchParams({[projectData.type==='report'?'report':'project']:projectData.id}))}

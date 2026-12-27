@@ -28,6 +28,7 @@ const ProjectsPage = lazy(() => import("./pages/Projects/ProjectsPage"));
 const PracticePage = lazy(() => import("./pages/Projects/PracticePage"));
 const NewProject = lazy(() => import("./pages/Projects/NewProject"));
 const ProjectView = lazy(() => import("./pages/Projects/ProjectView"));
+const ManuscriptReview = lazy(() => import("./pages/ManuscriptReview"));
 const ProjectEdit = lazy(() => import("./pages/Projects/ProjectEdit"));
 const Premium = lazy(() => import("./pages/Premium"));
 const Guidelines = lazy(() => import("./pages/Guidelines"));
@@ -97,6 +98,7 @@ const AppRoutes = () => (
       <Route path="/supervisor-students" element={supervisorRoute(<SupervisorStudents />)} />
       <Route path="/supervisor-students/:studentId" element={supervisorRoute(<SupervisorStudentReview />)} />
       <Route path="/projects" element={privateRoute(<ProjectsPage />)} />
+      <Route path="/manuscript-review/:projectId?" element={privateRoute(<ManuscriptReview />)} />
       <Route path="/projects/new" element={privateRoute(<NewProject />)} />
       <Route path="/projects/practice" element={privateRoute(<PracticePage />)} />
       <Route path="/projects/:projectId" element={privateRoute(<ProjectView />)} />
