@@ -127,7 +127,7 @@ import type { ChapterWorkspace } from '@/lib/chapterWorkspace';
 import { generationNeeds, workspaceWritingContext, reviewWorkspaceSection, sanitizeChapterHtml } from '@/lib/chapterWorkspace';
 import { mergeActiveWriting, projectChapterWorkspace, sectionReviewed, writingSections, updateProjectStudyWorkspace } from '@/lib/projectWritingFlow';
 import { projectWritingTarget, projectWritingSearch } from '@/lib/projectSectionNavigation';
-import { isWritingPageUpdateError, writingFailure } from '@/lib/writingFailure';
+import { exportFailure, isWritingPageUpdateError, writingFailure } from '@/lib/writingFailure';
 import { useWritingNavigationGuard } from '@/hooks/useWritingNavigationGuard';
 import { Label } from '@/components/ui/label';
 import { proposalStructure, reportStructure } from '@/data/uhpabGuidelines';
@@ -980,7 +980,7 @@ const ProjectEdit = () => {
       console.error("Download failed:", err);
       setDownloadProgress(0);
       setDownloadStatus('');
-      toast.error(err instanceof Error?err.message:"Failed to generate report. Please try again.", { id: downloadToastId });
+      toast.error(exportFailure(err), { id: downloadToastId });
     } finally {
       if (request === exportRequest.current) { downloadLock.current = false; setIsDownloading(false); }
       else toast.dismiss(downloadToastId);

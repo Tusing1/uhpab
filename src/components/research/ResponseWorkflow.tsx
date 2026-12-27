@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { triggerBrowserDownload, sanitizeFileName } from '@/lib/download';
 import { reviewObjectives } from '@/lib/literatureNotes';
 import { responseBatch } from '@/lib/responseBatch';
+import { exportFailure } from '@/lib/writingFailure';
 import { analysisBasis, analysisState, currentAnalysis, canChart, isSimulatedResponseData, type Finding, type Presentation, type ResponseDataOrigin } from '@/lib/responseAnalysis';
 import type { Dataset } from '@/lib/studyData';
 
@@ -97,18 +98,19 @@ export function ResultsJourney({chapters,title,disabled,open,unsaved,expanded}:{
       triggerBrowserDownload(url,sanitizeFileName(title).slice(0,85)+(discussion?'-chapter-five.':'-findings.')+format);
       setTimeout(()=>URL.revokeObjectURL(url),60000);
       setMessage('Download requested. Check Downloads for the report extract.');
-    }catch(e){setMessage(e instanceof Error?e.message:'Could not export findings.')}
+    }catch(e){setMessage(exportFailure(e,'Could not export findings.'))}
     finally{setBusy(false)}
   }
   async function download(){
-    setBusy(true);setMessage('');
+    setBusy(true);setMessage('Preparing report defence...');
     try {
       const {buildReportDefence}=await import('@/lib/reportDefence');
       const file=await buildReportDefence(title,chapters);
       const url=URL.createObjectURL(file);
       triggerBrowserDownload(url,sanitizeFileName(title).slice(0,85)+'-report-defence.pptx');
       setTimeout(()=>URL.revokeObjectURL(url),60000);
-    }catch(error){setMessage(error instanceof Error?error.message:'Unable to prepare the report presentation.')}
+      setMessage('Download requested. Check Downloads for the report defence.');
+    }catch(error){setMessage(exportFailure(error,'Unable to prepare the report presentation.'))}
     finally{setBusy(false)}
   }
   return <details open={expanded} className="min-w-0 text-sm [overflow-wrap:anywhere]">

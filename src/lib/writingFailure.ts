@@ -4,6 +4,13 @@ export function isWritingPageUpdateError(error: unknown) {
   return /failed to fetch dynamically imported module|importing a module script failed|loading chunk .+ failed|chunkloaderror|error loading dynamically imported module/i.test(researchErrorInfo(error).message);
 }
 
+export function exportFailure(error: unknown, fallback = 'Could not prepare your document. Please try again.') {
+  if (isWritingPageUpdateError(error)) {
+    return 'The download tool could not load. Check your connection and save your work, including any response file on this device. Then refresh this page and download again. You do not need to generate the text again.';
+  }
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export function writingFailure(error: unknown) {
   const { message: detail, status, code, retryAfter } = researchErrorInfo(error);
   if (detail.startsWith('Draft withheld.')) return {

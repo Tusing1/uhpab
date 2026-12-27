@@ -45,6 +45,7 @@ import { Progress } from '@/components/ui/progress';
 import type { Project } from '@/types';
 import { projectSectionLinks } from '@/lib/projectSectionNavigation';
 import { projectReferenceCount } from '@/lib/projectReferences';
+import { exportFailure } from '@/lib/writingFailure';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { documentDeletionEnabled, documentDeletionNotice } from '@/lib/researchRetention';
 
@@ -181,7 +182,7 @@ const ProjectView = () => {
     } catch (err) {
       if (request !== exportRequest.current) return;
       console.error("Download failed:", err);
-      const message=err instanceof Error?err.message:"Failed to generate report. Please try again.";
+      const message=exportFailure(err);
       setError(message);
       toast.error(message, { id: downloadToastId });
     } finally {
