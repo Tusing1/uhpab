@@ -9,6 +9,12 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      school_memberships: {
+        Row: { user_id: string; school_id: string; role: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       research_keyrings: {
         Row: { user_id: string; keys: Json; updated_at: string }
         Insert: { user_id: string; keys: Json; updated_at?: string }
@@ -113,6 +119,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      school_access: {
+        Args: { p_action: string; p_input?: Json }
+        Returns: Json
+      }
       school_reviews: {
         Args: { p_action: string; p_input?: Json }
         Returns: Json

@@ -11,6 +11,7 @@ export interface User {
   className?: string;
   researchTopic?: string;
   schoolId?: string;
+  schoolMembership?: string;
   schoolName?: string;
   schoolLocation?: string;
   supervisorId?: string;

@@ -81,7 +81,7 @@ export function dataset(grid:string[][]):Dataset {
   if(!rows.length)throw Error('Add at least one response below the headers.');
   return {headers,rows,trimmed};
 }
-export function parseSurvey(text:string) {
+export function delimitedRows(text:string) {
   if(text.length>2000000)throw Error('Use a file below 2 MB.');
   text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
   const first=text.split('\n',1)[0].replace(/"(?:""|[^"])*"/g,'');
@@ -104,7 +104,10 @@ export function parseSurvey(text:string) {
     else if(end||c==='"')throw Error('Check the quotation marks in the file.');
     else field+=c;
   }
-  return dataset(grid);
+  return grid;
+}
+export function parseSurvey(text:string) {
+  return dataset(delimitedRows(text));
 }
 export function summarise(data:Dataset,column:number,numeric:boolean,missingCode:string,options:string[]=[]) {
   const counts=new Map<string,{label:string;frequency:number}>();

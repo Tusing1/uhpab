@@ -33,13 +33,19 @@ const help: WorkspaceNavGroup = { label: 'Help', items: [
 ] };
 
 // Presentation only. Existing route guards and server permissions remain authoritative.
-export function workspaceNavigation(role: WorkspaceRole) {
-  const home = homes[role];
+export function workspaceNavigation(role: WorkspaceRole, online = false) {
+  const access: WorkspaceNavItem = {to:'/school-access',label:'School access',icon:'school'};
+  const inbox: WorkspaceNavItem = {to:'/manuscript-review',label:role==='school-admin'?'Review register':role==='school-supervisor'?'Assigned reviews':'Supervisor review',icon:'supervisor'};
+  const home = online && role==='school-admin' ? access : online && role==='school-supervisor' ? inbox : homes[role];
   const staff = role === 'school-admin' || role === 'school-supervisor';
   const primary: WorkspaceNavGroup = {
     label: role === 'school-admin' ? 'School' : role === 'school-supervisor' ? 'Supervision' : 'Workspace',
     items: [home, ...(staff ? [] : [projects]), ...(role === 'school-supervisor' ? [{ to: '/supervisor-students', label: 'Assigned students', icon: 'students' as const }] : [])],
   };
+  if (online) {
+    primary.items = staff ? [home, home===access ? inbox : access] :
+      [role==='school-student' ? inbox : home, projects, ...(role==='school-student' ? [] : [inbox]), access];
+  }
   return { home, groups: [primary, ...(staff ? [] : [work, review]), guidance, help] };
 }
 
@@ -58,6 +64,7 @@ const labels: Record<string, string> = {
 
 export function workspacePageLabel(pathname: string, search = '') {
   if (pathname.startsWith('/manuscript-review')) return 'Supervisor review';
+  if (pathname === '/school-access') return 'School access';
   if (pathname === '/projects/new') return 'Create project';
   if (/^\/projects\/[^/]+\/edit$/.test(pathname)) return new URLSearchParams(search).get('open') === 'sources' ? 'Project sources' : 'Write';
   if (/^\/projects\/[^/]+$/.test(pathname)) return 'Project overview';

@@ -29,7 +29,6 @@ import {
   PanelLeftOpen,
   Presentation,
   MessageSquareWarning,
-  MessagesSquare,
   Bell,
   PenLine,
   Sparkles,
@@ -96,6 +95,7 @@ const toolKeywords: Record<string, string> = {
   '/getting-started': 'roadmap steps',
   '/feedback': 'contact problem',
   '/manuscript-review': 'student supervisor feedback corrections submissions comments',
+  '/school-access': 'institution invites enrolment registration HTIN access members',
   '/settings': 'account privacy preferences',
 };
 
@@ -107,7 +107,6 @@ function FindTool({ navigation }: { navigation: ReturnType<typeof workspaceNavig
   const tools = navigation.groups.flatMap(group => group.items.map(item => ({
     group: group.label, to: item.to, label: item.label, icon: navigationIcons[item.icon],
   })));
-  if (isSupabaseConfigured) tools.push({group:'Projects', to:'/manuscript-review', label:'Supervisor review', icon:<MessagesSquare size={18}/>});
   tools.push({ group: 'Account', to: '/settings', label: 'Settings', icon: <Settings size={18} /> });
   const matches = tools.filter(item => {
     const haystack = [item.label, item.group, toolKeywords[item.to]].join(' ').toLowerCase();
@@ -287,7 +286,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const schoolStudent = isSchoolStudent();
   const schoolStaff = schoolAdmin || schoolSupervisor || schoolStudent;
   const workspaceRole: WorkspaceRole = schoolAdmin ? 'school-admin' : schoolSupervisor ? 'school-supervisor' : schoolStudent ? 'school-student' : 'researcher';
-  const navigation = workspaceNavigation(workspaceRole);
+  const navigation = workspaceNavigation(workspaceRole, isSupabaseConfigured);
   const homeRoute = navigation.home.to;
 
   const handleLogout = async () => {
@@ -493,7 +492,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
           </nav>
           
           <div className="shrink-0 space-y-1 border-t border-border px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            {isSupabaseConfigured && <NavItem to="/manuscript-review" icon={<MessagesSquare size={18} />} label="Supervisor review" active={isNavActive('/manuscript-review')} onClick={closeMobileSidebar} desktopCollapsed={isDesktopSidebarCollapsed && !isSidebarOpen} />}
             <NavItem to="/settings" icon={<Settings size={18} />} label="Settings" active={isNavActive('/settings')} onClick={closeMobileSidebar} desktopCollapsed={isDesktopSidebarCollapsed && !isSidebarOpen} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

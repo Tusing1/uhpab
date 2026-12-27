@@ -34,7 +34,10 @@ function readRegistrationDraft(): Record<string, string> {
 }
 
 const Register = () => {
-  const [initial] = useState(readRegistrationDraft);
+  const location = useLocation();
+  const destination = authDestination(location.state?.from, location.search);
+  const schoolJoin = destination === '/school-access';
+  const [initial] = useState<Record<string,string>>(() => schoolJoin ? {} : readRegistrationDraft());
   const [name, setName] = useState(initial.name ?? '');
   const [email, setEmail] = useState(initial.email ?? '');
   const [schoolId, setSchoolId] = useState(initial.schoolId ?? '');
@@ -49,8 +52,6 @@ const Register = () => {
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const { register, isLoading } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const destination = authDestination(location.state?.from, location.search);
   const requestedPage = destination ?? (topicMode === 'generate-topic'
     ? '/research-topic-generator?from=signup&type=proposal'
     : researchTopic.trim() ? '/projects/new?type=proposal' : '/getting-started');
@@ -69,6 +70,7 @@ const Register = () => {
     };
 
   useEffect(() => {
+    if (schoolJoin) return;
     const draft = {
       name,
       email,
@@ -85,7 +87,7 @@ const Register = () => {
     } catch {
       // Losing a draft should not block signup.
     }
-  }, [className, email, htin, name, researchTopic, schoolId, selectedCourse, topicMode]);
+  }, [className, email, htin, name, researchTopic, schoolId, selectedCourse, topicMode, schoolJoin]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,8 +98,8 @@ const Register = () => {
     const submittedPassword = String(submittedForm.get('new-password') || password);
     const submittedConfirmPassword = String(submittedForm.get('confirm-password') || confirmPassword);
 
-    if (!name.trim() || !htin.trim()) {
-      setError('Enter your full name and HTIN.');
+    if (!name.trim() || (!schoolJoin && !htin.trim())) {
+      setError(schoolJoin ? 'Enter your full name.' : 'Enter your full name and HTIN.');
       return;
     }
     if (submittedPassword !== submittedConfirmPassword) {
@@ -110,12 +112,12 @@ const Register = () => {
       return;
     }
 
-    if (!findSchoolById(schoolId) && !isCustomSchool(schoolId)) {
+    if (!schoolJoin && !findSchoolById(schoolId) && !isCustomSchool(schoolId)) {
       setError('Please choose your school from the list or add it as a new school.');
       return;
     }
 
-    if (!className.trim()) {
+    if (!schoolJoin && !className.trim()) {
       setError('Please choose your course or type it under Other.');
       return;
     }
@@ -124,12 +126,12 @@ const Register = () => {
     try {
       const result = await register(submittedEmail, submittedPassword, name.trim(), {
         returnTo,
-        schoolId,
-        className,
-        htin: htin.trim(),
-        researchTopic: topicMode === 'have-topic' ? researchTopic.trim() || undefined : undefined,
+        schoolId: schoolJoin ? '' : schoolId,
+        className: schoolJoin ? '' : className,
+        htin: schoolJoin ? '' : htin.trim(),
+        researchTopic: !schoolJoin && topicMode === 'have-topic' ? researchTopic.trim() || undefined : undefined,
       });
-      try { window.sessionStorage.removeItem(registrationDraftKey); } catch { /* Registration already succeeded. */ }
+      try { if (!schoolJoin) window.sessionStorage.removeItem(registrationDraftKey); } catch { /* Registration already succeeded. */ }
       if (result.needsEmailConfirmation) {
         setConfirmationEmail(submittedEmail);
         setPassword('');
@@ -150,9 +152,9 @@ const Register = () => {
 
   return (
     <AuthShell
-      eyebrow="Student account"
+      eyebrow={schoolJoin ? 'School access' : 'Student account'}
       title="Create account"
-      description={destination ? `Create your free account to continue to ${describeDestination(destination)}. Use the details on your school records.` : 'Enter your student details as they appear on your school records.'}
+      description={schoolJoin ? 'Use the email on your invitation or your official school email. Creating an account does not grant school access.' : destination ? `Create your free account to continue to ${describeDestination(destination)}. Use the details on your school records.` : 'Enter your student details as they appear on your school records.'}
       icon={<UserPlus className="h-6 w-6" />}
       contentClassName="max-w-2xl"
       footer={
@@ -210,7 +212,7 @@ const Register = () => {
                   />
                 </div>
                 </div>
-                <fieldset className="min-w-0 space-y-4 border-t pt-3">
+                {!schoolJoin && <fieldset className="min-w-0 space-y-4 border-t pt-3">
                   <legend className="pr-3 text-sm font-semibold">School details</legend>
                   <SchoolPicker
                   value={schoolId}
@@ -275,7 +277,7 @@ const Register = () => {
                   />
                   <p id="htin-help" className="text-sm text-muted-foreground">Enter the HTIN on your school records. We save it as your student ID for proposal and report title pages.</p>
                 </div>
-                </fieldset>
+                </fieldset>}
                 <fieldset className="min-w-0 border-t pt-3">
                   <legend className="pr-3 text-sm font-semibold">Account security</legend>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -305,7 +307,7 @@ const Register = () => {
                     </div>
                   </div>
                 </fieldset>
-                <details className="border-t" open={Boolean(researchTopic || topicMode === 'generate-topic')}>
+                {!schoolJoin && <details className="border-t" open={Boolean(researchTopic || topicMode === 'generate-topic')}>
                   <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Research topic (optional)</summary>
                   <div className="space-y-3 pb-3">
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -342,7 +344,7 @@ const Register = () => {
                     </>
                   ) : <p className="text-sm text-muted-foreground">{destination ? 'You will return to your chosen task. The topic builder is available from your dashboard.' : 'The topic builder opens after you sign in.'}</p>}
                   </div>
-                </details>
+                </details>}
                 <p className="text-sm leading-6 text-muted-foreground">
                   Before creating an account, review the <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Privacy notice</Link> and <Link to="/terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Terms of service</Link>. Both open in a new tab.
                 </p>

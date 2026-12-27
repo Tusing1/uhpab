@@ -79,6 +79,8 @@ await build({
   entryPoints: ['src/components/layout/DashboardLayout.tsx'], outfile: 'tmp/dashboard-layout-qa.mjs',
   bundle: true, packages: 'external', platform: 'node', format: 'esm', jsx: 'automatic', alias: { '@': resolve('src') },
   plugins: [{ name: 'role-fixtures', setup(build) {
+    build.onResolve({ filter: /^@\/lib\/manuscriptReview$/ }, args => ({ path: args.path, namespace: 'alerts' }));
+    build.onLoad({ filter: /.*/, namespace: 'alerts' }, () => ({ contents: 'export const useReviewAlerts=()=>({data:[]});' }));
     build.onResolve({ filter: /^@\/(contexts\/AuthContext|lib\/runtimeConfig)$/ }, args => ({ path: args.path, namespace: 'role' }));
     build.onLoad({ filter: /.*/, namespace: 'role' }, ({ path }) => ({ loader: 'js', contents: path.endsWith('runtimeConfig') ? 'export const isSupabaseConfigured=false;' : `export const useAuth=()=>({
       user:globalThis.dashboardFixture.user,logout:async()=>{},

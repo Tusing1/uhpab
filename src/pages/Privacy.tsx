@@ -12,7 +12,7 @@ const Privacy = () => (
           <ShieldCheck className="h-5 w-5" aria-hidden="true" />UHPAB Study
         </Link>
         <h1>Privacy notice</h1>
-        <p className="mt-2 text-sm">Last updated: 17 December 2026</p>
+        <p className="mt-2 text-sm">Last updated: 27 December 2026</p>
       </header>
 
       <div className="policy-text mt-7 space-y-7 leading-7">
@@ -22,6 +22,20 @@ const Privacy = () => (
             Your profile includes your name, email, school, course, HTIN (your student ID) and any topic you provide.
             While you register, this tab can save these details, but not your password, as a draft.
             Successful registration clears the draft. On a shared device, clear site data if you leave the form unfinished.
+          </p>
+        </section>
+        <section>
+          <h2 className="text-lg font-semibold text-foreground">Schools and supervision</h2>
+          <p className="mt-1">
+            School verifiers see the applicant’s email, position and institution details. Administrators see
+            invitation and membership details, including names, emails, student HTINs and cohorts.
+            Invitations expire after seven days. Joining updates your school and, for students, your registered HTIN.
+          </p>
+          <p className="mt-3">
+            When you request supervision, your school can see the project title, assignment and review progress.
+            Your assigned supervisor can read submitted copies and comments, not private drafts.
+            Ending school access closes current assignments. Application, invitation, submission and review
+            history are retained. Contact <Link className="text-primary underline" to="/feedback">support</Link> about incorrect records.
           </p>
         </section>
         <section>

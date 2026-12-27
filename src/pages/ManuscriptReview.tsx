@@ -42,6 +42,7 @@ export default function ManuscriptReview() {
     <WorkspacePage className="space-y-5 pb-8 [overflow-wrap:anywhere]">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{manager?'School review register':'Supervisor review'}</h1>
+        {!projectId && <Link className="text-sm font-semibold text-primary underline sm:ml-auto" to="/school-access">School access</Link>}
         {projectId ? <Button asChild variant="outline"><Link to="/manuscript-review"><ArrowLeft/>Review inbox</Link></Button>
           : <Button variant="outline" disabled={inbox.isFetching||workspace.isFetching} onClick={refresh}><RefreshCw/>Refresh</Button>}
       </header>

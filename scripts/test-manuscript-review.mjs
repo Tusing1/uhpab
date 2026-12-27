@@ -138,6 +138,28 @@ try {
   manage(admin,'close',row());
   assert.equal(row(),undefined);
   console.log('PASS school register, role isolation, deadlines, alerts, stale changes, reassignment and membership loss');
+  sql(`
+    drop policy staff_read on projects;
+    create policy projects_crud_own on projects for all to authenticated using(user_id=auth.uid());
+    grant insert on projects to authenticated;
+    alter table projects alter column id set default gen_random_uuid();
+    alter table profiles add school_name text, add school_location text;
+    grant select, update(htin) on profiles to authenticated;
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,deleted_at timestamptz,banned_until timestamptz);
+    create function fake_profile() returns trigger language plpgsql as $$begin insert into profiles(id,name) values(new.id,new.raw_user_meta_data->>'name');return new;end$$;
+    create trigger fake_profile after insert on auth.users for each row execute function fake_profile();
+    create table schools(id uuid primary key default gen_random_uuid(),name text,email text,location text,student_limit int default 50);
+    create table review_results(user_id uuid);
+    create table assignments(school_id uuid);
+    create table subscriptions(user_id uuid);
+    create table submissions(student_id uuid);
+  `);
+  sql(readFileSync(new URL('../supabase/migrations/20261227114846_verified_school_access.sql',import.meta.url),'utf8'));
+  assert.throws(()=>sql("set role anon;select public.school_access('status');"),/permission denied/);
+  assert.throws(()=>sql(session(student)+"select * from school_access.invitations;"),/permission denied/);
+  assert.match(sql(readFileSync(new URL('test-school-access.sql',import.meta.url),'utf8')),/PASS/);
+  assert.equal(sql('select count(*) from school_access.applications;'),'0');
+  console.log('PASS school verification, bulk enrolment, privacy, invitation acceptance, review, access removal and rollback');
   console.log('Passed: private submission, passage binding, role checks, stale writes, reply, revision, resolution, reopening, school and assignment revocation, retained copies.');
 } finally {
   run('pg_ctl',['-D',dir,'-m','fast','-w','stop']);

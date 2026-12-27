@@ -62,9 +62,13 @@ const SchoolSignup: React.FC = () => {
     }
   };
 
-  if (isSupabaseConfigured) return <AuthShell eyebrow="School workspace" title="School collaboration is not available yet" description="Candidate registration, assignments and supervisor feedback are not currently connected across accounts." icon={<School className="h-6 w-6" />} sideTitle="Research tools remain available" sideDescription="Students can create, review and download their own work while school collaboration is being prepared." sideItems={['Create a proposal or report', 'Review work against the guide', "Download and share through your school's agreed channel"]} footer={<Button variant="outline" asChild className="w-full"><Link to="/login">Sign in</Link></Button>}>
-    <p className="text-sm leading-6 text-muted-foreground">School accounts are not open for registration while shared candidate records and online supervisor submissions are being prepared.</p>
-    <Button asChild className="mt-5 w-full"><Link to="/">Return to home</Link></Button>
+  if (isSupabaseConfigured) return <AuthShell eyebrow="School workspace" title="School access"
+    description="Use the email your school invited. If you represent a new institution, apply after signing in."
+    icon={<School className="h-6 w-6" />} sideTitle="Supervision by invitation"
+    sideDescription="A school administrator must be independently verified before inviting students and supervisors."
+    sideItems={['Confirm your email address', 'Check your school and role', 'Share only submitted work']}
+    footer={<Button variant="outline" asChild className="w-full"><Link to="/register?returnTo=%2Fschool-access">Create an account</Link></Button>}>
+    <Button asChild className="w-full"><Link to="/school-access">Continue to school access</Link></Button>
   </AuthShell>;
 
   return (

@@ -33,6 +33,7 @@ export function authLink(page: '/login' | '/register' | '/forgot-password', dest
 // Ordinary sign-in still uses the original local route, including deep links.
 const destinations = new Map([
   ['/dashboard', 'your dashboard'],
+  ['/school-access', 'school access'],
   ['/getting-started', 'the research guide'],
   ['/projects', 'your research projects'],
   ['/projects/new', 'your new project'],

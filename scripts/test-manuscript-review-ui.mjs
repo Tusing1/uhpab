@@ -10,12 +10,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 mkdirSync('tmp/phase41',{recursive:true});
 const outfile=resolve('tmp/phase41/review.mjs');
-await build({stdin:{contents:'export {ReadingRoom} from "@/pages/ManuscriptReview"; export * from "@/lib/manuscriptReview"; export * from "@/components/school/SchoolReviews";',resolveDir:process.cwd()},
+await build({stdin:{contents:`
+  export {ReadingRoom} from "@/pages/ManuscriptReview";
+  export * from "@/lib/manuscriptReview";
+  export * from "@/components/school/SchoolReviews";
+  export { SchoolPanel } from "@/pages/SchoolAccess";
+  export * from "@/lib/schoolAccess";
+  export {default as SignUp} from "@/pages/Auth/Register";
+  export * from "@/lib/loginReturnPath";
+  export * from "@/lib/workspaceNavigation";
+`,resolveDir:process.cwd()},
   outfile,bundle:true,packages:'external',format:'esm',platform:'node',jsx:'automatic',alias:{'@':resolve('src')},
   define:{'import.meta.env':'{}'},loader:{'.ttf':'empty','.css':'empty'},
   plugins:[{name:'omit-outer-layout',setup(b) {
     b.onResolve({filter:/^@\/(components\/layout\/DashboardLayout|contexts\/AuthContext|contexts\/ProjectContext)$/},args=>({path:args.path,namespace:'shell'}));
-    b.onLoad({filter:/.*/,namespace:'shell'},()=>({contents:'export default null; export const useAuth = undefined; export const useProjects = undefined;'}));
+    b.onLoad({filter:/.*/,namespace:'shell'},()=>({contents:'export default null; export const useAuth = ()=>({}); export const useProjects = undefined;'}));
   }}]
 });
 const {ReadingRoom,anchorIndex,threadsFor,Register,ReviewUpdates,RequestSupervisor,Due}=await import(pathToFileURL(outfile));
@@ -80,3 +89,48 @@ assert.match(updates,/Correction requested/);
 assert.match(updates,/test\?assignment=a&amp;thread=request/);
 client.clear();
 console.log('PASS school progress, student request, deadline status and notification deep link');
+
+const {SchoolPanel,candidateList}=await import(pathToFileURL(outfile));
+const csv='email,HTIN,cohort\nA@example.invalid,dn/001,"Diploma, 2026"\n';
+assert.deepEqual(candidateList(csv),[{role:'student',email:'a@example.invalid',registration:'DN/001',cohort:'Diploma, 2026'}]);
+assert.equal(candidateList('\uFEFFEmail\tRegistration\tCohort\r\na@example.invalid\tDM-012\tDM 2026')[0].registration,'DM-012');
+assert.throws(()=>candidateList(csv+'a@example.invalid,DN/002,DN'),/Repeated/);
+assert.throws(()=>candidateList(csv+'b@example.invalid,DN/001,DN'),/Repeated/);
+assert.throws(()=>candidateList(csv+'b@example.invalid,,DN'),/student 2/);
+assert.throws(()=>candidateList('email,htin,cohort,notes\n'),/columns/);
+assert.throws(()=>candidateList(csv+'b@example.invalid,DN/003,DN\n'.repeat(100)),/100/);
+const access=(overrides={})=>renderToStaticMarkup(h(StaticRouter,{location:'/school-access'},h(SchoolPanel,{
+  status:{offers:[],roster:[],verifier:false,queue:[],school:null,role:null,application:null,...overrides},run(){throw Error('unexpected mutation')}
+})));
+const offer={id:'invite',school:'Test college',role:'student',registration:'DN/001',cohort:'DN',expires:'2026-12-30',email:'student@example.invalid'};
+assert.match(access(),/Register a school/);
+assert.match(access({application:{id:'app',name:'Test',decision:null}}),/Withdraw application/);
+assert.match(access({verifier:true,queue:[{id:'app',name:'Test'}]}),/Approve school/);
+assert.match(access({offers:[offer]}),/Accept invitation/);
+for(const role of ['owner','admin']){
+  const markup=access({school:offer.school,role,capacity:50,roster:[offer,{...offer,id:'joined',active:true}]});
+  for(const label of ['Invite members','Class list','Review register','Cancel invite','End access','Draft email']) assert.ok(markup.includes(label));
+  assert.doesNotMatch(markup,/Approve school/);
+}
+for(const role of ['teacher','student']){
+  const markup=access({school:offer.school,role,offers:[{...offer,role,active:true}],roster:[offer]});
+  assert.match(markup,role==='teacher'?/Assigned reviews/:/My research work/);
+  assert.match(markup,/Leave school/);
+  assert.doesNotMatch(markup,/Invite members|Draft email|End access|Approve school|student@example/);
+}
+console.log('PASS verification, invitation, role separation, roster controls, HTIN and CSV validation');
+
+const {SignUp,emailDestination,authLink,workspaceNavigation}=await import(pathToFileURL(outfile));
+const signup=location=>renderToStaticMarkup(h(StaticRouter,{location},h(SignUp)));
+assert.equal(emailDestination('/school-access'),'/school-access');
+globalThis.window={sessionStorage:{getItem:()=>JSON.stringify({name:'Other Student',htin:'DN/1111'})}};
+const join=signup(authLink('/register','/school-access'));
+assert.match(join,/School access/);
+assert.doesNotMatch(join,/Other Student|DN\/1111|HTIN number|School details|Research topic/);
+delete globalThis.window;
+assert.match(signup('/register'),/School details/);
+for(const role of ['researcher','school-student','school-supervisor','school-admin']){
+  const links=workspaceNavigation(role,true).groups.flatMap(group=>group.items.map(i=>i.to));
+  for(const path of ['/school-access','/manuscript-review']) assert.equal(links.filter(url=>url===path).length,1);
+}
+console.log('PASS school sign-up isolation, confirmation return, student registration and role navigation');

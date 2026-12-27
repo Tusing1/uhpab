@@ -188,9 +188,15 @@ const toAppUserWithProfile = async (supabaseUser: SupabaseUser, isCurrent: () =>
   catch { /* Optional research tools must not prevent sign-in. */ }
 
   const role = isUserRole(data.role) ? data.role : fallbackUser.role;
+  // Membership selects the workspace, never the billing tier or server permissions.
+  const membership = data.school_id ? await supabase.from("school_memberships")
+    .select("role").eq("school_id", data.school_id).eq("user_id", supabaseUser.id)
+    .maybeSingle().then(result => result.data?.role, () => undefined) : undefined;
+  if (!isCurrent()) return fallbackUser;
 
   return {
     ...fallbackUser,
+    schoolMembership: membership,
     name: data.name || fallbackUser.name,
     role,
     studentId: data.htin || fallbackUser.studentId,
@@ -504,8 +510,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user?.role === "school-admin" ||
       user?.role === "school-supervisor" ||
       user?.role === "school-student",
-    isSchoolAdmin: () => user?.role === "school-admin",
-    isSchoolSupervisor: () => user?.role === "school-supervisor",
+    isSchoolAdmin: () => user?.role === "school-admin" || user?.schoolMembership === "owner" || user?.schoolMembership === "admin",
+    isSchoolSupervisor: () => user?.role === "school-supervisor" || user?.schoolMembership === "teacher",
     isSchoolStudent: () => user?.role === "school-student",
     school,
   };

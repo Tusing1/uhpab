@@ -30,6 +30,7 @@ const PracticePage = lazy(() => import("./pages/Projects/PracticePage"));
 const NewProject = lazy(() => import("./pages/Projects/NewProject"));
 const ProjectView = lazy(() => import("./pages/Projects/ProjectView"));
 const ManuscriptReview = lazy(() => import("./pages/ManuscriptReview"));
+const SchoolAccess = lazy(() => import("./pages/SchoolAccess"));
 const ProjectEdit = lazy(() => import("./pages/Projects/ProjectEdit"));
 const Premium = lazy(() => import("./pages/Premium"));
 const Guidelines = lazy(() => import("./pages/Guidelines"));
@@ -85,7 +86,7 @@ const AppRoutes = () => (
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/school-signup" element={<SchoolSignup />} />
-      <Route path="/contact-sales" element={<ContactSales />} />
+      <Route path="/contact-sales" element={isSupabaseConfigured ? <Navigate replace to="/school-signup" /> : <ContactSales />} />
       {Phase40Review && <Route path="/phase40-review" element={privateRoute(<Phase40Review />)} />}
       <Route element={<ProjectProvider><Outlet /></ProjectProvider>}>
       <Route path="/dashboard" element={researcherRoute(<Dashboard />)} />
@@ -94,7 +95,9 @@ const AppRoutes = () => (
       <Route path="/chapter-work/:workspaceId" element={privateRoute(<ChapterWork />)} />
       <Route path="/review-history" element={privateRoute(<Navigate to="/projects?view=archive" replace />)} />
       {isSupabaseConfigured ? <>
-        {['/school-dashboard','/student-workspace','/supervisor-dashboard','/supervisor-students','/supervisor-students/:studentId'].map(path =>
+        <Route path="/school-access" element={privateRoute(<SchoolAccess />)} />
+        <Route path="/school-dashboard" element={privateRoute(<Navigate replace to="/school-access" />)} />
+        {['/student-workspace','/supervisor-dashboard','/supervisor-students','/supervisor-students/:studentId'].map(path =>
           <Route key={path} path={path} element={privateRoute(<Navigate replace to="/manuscript-review" />)} />)}
       </> : <>
       <Route path="/school-dashboard" element={schoolAdminRoute(<SchoolDashboard />)} />

@@ -104,8 +104,8 @@ const PricingSection = () => {
             <div className="public-plan mx-auto max-w-3xl">
               <School className="h-6 w-6 text-primary" />
               <h3 className="mt-4 text-xl font-semibold">School collaboration</h3>
-              <p className="mt-3 leading-7 text-muted-foreground">Shared candidate records, assignments and supervisor reviews are not available yet. Students can use their individual research workspaces and share downloaded work through their school.</p>
-              <Button asChild variant="outline" className="mt-5"><Link to="/school-signup">View availability</Link></Button>
+              <p className="mt-3 leading-7 text-muted-foreground">Verified schools can invite candidates, assign supervisors and track submissions. Students choose when to submit a copy for review.</p>
+              <Button asChild variant="outline" className="mt-5"><Link to="/school-signup">School access</Link></Button>
             </div>
           </TabsContent>
         </Tabs>
