@@ -26,10 +26,16 @@ const parsed=()=>instrument.parseInstrument(JSON.stringify(fixture()),confirmed(
 let count=0;
 async function check(name,run){await run();count++;console.log(`PASS ${name}`);}
 const {practicePlans}=await bundle('src/lib/practicePlans.ts','practice');
+const {instrumentBridge}=await bundle('src/lib/instrumentBridge.ts','bridge');
+const {sharedReportChapters}=await bundle('src/lib/reportDraft.ts','report-copy');
+const {dataset}=await bundle('src/lib/studyData.ts','sheet');
+const {responseBatch}=await bundle('src/lib/responseBatch.ts','batch');
+const {publishAnalysis,currentAnalysis}=await bundle('src/lib/responseAnalysis.ts','analysis');
 for(const title of [...practicePlans.map(p=>p.title),'Self-reported hand hygiene practices and water access barriers among inpatient nurses at a selected hospital in Kampala, Uganda']){
   await check('Ordinary student profile and question alignment: '+title,()=>{
     const lines=tools.pairedObjectiveGuide(title);
     assert.equal(lines.length,2);
+    assert.ok(lines.every(line=>line.endsWith(title.slice(title.indexOf('among '))+'.')));
     const form={title,progress:{},chapters:{}};
     const withObjectives=items=>tools.updateStudyProfile(form,'proposal',{objectives:items.join('\n')},2);
     const saved=tools.confirmStudyProfile(withObjectives(lines),'proposal');
@@ -41,6 +47,24 @@ for(const title of [...practicePlans.map(p=>p.title),'Self-reported hand hygiene
     assert.equal(questions.match(/\?/g)?.length,2);
     assert.equal(questions.match(/uganda/ig)?.length,2);
     assert.doesNotMatch(questions,/what is the self-reported .* practices among/i);
+    const chapters={...saved.chapters,chapter1:{specificObjectives:lines.join('\n'),researchQuestions:questions}};
+    const bridge=instrumentBridge(chapters,title,'proposal');
+    assert.deepEqual(bridge.items.map(q=>q.objective),lines);
+    assert.ok(bridge.items.every(q=>!q.options.includes('Very negative')));
+    if(title.includes('water access')){
+      assert.match(bridge.items[1].prompt,/lack of water/);
+      const proposal={chapters:{...chapters,_dataQuestions:bridge.items}};
+      const before=JSON.stringify(proposal);
+      const report=sharedReportChapters(proposal);
+      const rows=Array.from({length:30},(_,i)=>[String(i+1),i<17?'Yes':'No',i<9?'Yes':'No']);
+      const batch=responseBatch(report,dataset([['record_id','Q1','Q2'],...rows]),'');
+      assert.deepEqual(batch.errors,[]);
+      const results=publishAnalysis(report,batch.findings,'bar','simulated',title);
+      assert.deepEqual(currentAnalysis(results).map(f=>f.rows[0].frequency),[17,9]);
+      assert.equal(results._tableFigureRegister.length,4);
+      assert.equal(results.responseDataOrigin,'simulated');
+      assert.equal(JSON.stringify(proposal),before);
+    }
   });
 }
 await check('Ambiguous and incomplete titles do not invent objectives',()=>{

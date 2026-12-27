@@ -165,7 +165,7 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
         <label className="block space-y-2 text-sm">Number of specific objectives<select disabled={locked} className="min-h-11 w-full rounded-md border bg-background px-3" value={form.chapters._objectiveCount===2?'2':'3'} onChange={e=>onChange(updateStudyProfile(form,type,{},Number(e.target.value) as 2|3))}><option value="3">3 objectives</option><option value="2">2 objectives</option></select></label>
         {studyFields.map(field => <label key={field.key} className="block space-y-2 text-sm"><span className="flex flex-wrap items-center gap-2">{field.label}<span className="text-xs text-muted-foreground">{fieldConfirmed(form, type, field.key) ? 'Confirmed by you' : 'Suggested / needs confirmation'}</span></span><Textarea disabled={locked} value={profile[field.key] || ''} placeholder={field.placeholder} onChange={e => { setImpact(`${field.label} changed. Review: ${profileImpact(field.key)}. Existing writing has not been rewritten.`); onChange(updateStudyProfile(form,type,{[field.key]:e.target.value})); }}/></label>)}{impact && <p role="status" className="text-sm text-amber-800 dark:text-amber-300">{impact}</p>}<Button disabled={locked} onClick={() => { try {
         onChange(confirmStudyProfile(form, type));
-        setImpact('Completed fields confirmed. Save the project to keep these details.');
+        setImpact('Completed fields confirmed. Your manuscript has not been rewritten.');
         setError('');
     }
     catch (error) {

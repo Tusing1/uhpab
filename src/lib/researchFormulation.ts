@@ -56,7 +56,7 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   const spec = focuses ? ['paired', /^/, '', ''] as const : approaches.find(([, pattern]) => pattern.test(title));
   if (!spec) throw new ResearchFormulationError('Use a supported topic approach, such as factors, predictors, barriers, prevalence, or knowledge, attitude and practices.');
   const [approach, prefix, noun, defaultRelationship] = spec;
-  const remainder = sentenceText(title.replace(prefix, ''));
+  const remainder = focuses ? title : sentenceText(title.replace(prefix, ''));
   // Prefer "among" so an "in" inside the health issue cannot truncate it.
   const populationIndex = remainder.search(/\bamong\s+/i);
   if (focuses && populationIndex < 1) throw new ResearchFormulationError('Add "among" followed by the respondent group and study setting.');
@@ -74,7 +74,8 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   }
   if (!hasSpecificStudySetting(setting)) throw new ResearchFormulationError('Use a named village, health centre, hospital, or other specific setting; Uganda or a district alone is too broad.');
   const relationship = approach === 'factors' ? (title.match(prefix)?.[1] || defaultRelationship).toLowerCase() : defaultRelationship;
-  return { title: title.toUpperCase(), sentence: sentenceText(title), approach, issue, population, setting, populationAndSetting, noun, relationship, focuses };
+  const sentence = focuses ? sentenceText(issue)+' '+populationAndSetting : sentenceText(title);
+  return { title: title.toUpperCase(), sentence, approach, issue, population, setting, populationAndSetting, noun, relationship, focuses };
 };
 
 export const readResearchList = (value = '') => {

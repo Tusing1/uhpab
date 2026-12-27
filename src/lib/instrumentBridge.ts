@@ -7,9 +7,21 @@ import { clean, questionIndex, validateQuestion, type Question } from './studyDa
 type Chapters = Record<string, any>;
 type Bridge = { source: 'instrument' | 'starters'; items: Question[]; messages: string[] };
 
-function starter(objective: string) {
+function starter(objective: string, title: string) {
   const focus = objective.replace(/^to\s+\w+\s+(?:the\s+)?/i, '')
     .split(/\s+(?:among|at|within)\s+/i)[0].replace(/[.?!]+$/, '').trim();
+  // Use a concrete recall window, not satisfaction ratings, for reported behaviour.
+  const responses = ['Yes', 'No', 'Not applicable', 'Not sure'];
+  if (/^(?:self[- ]reported )?hand hygiene practices$/i.test(focus))
+    return {prompt:'Did you clean your hands before every patient contact on your last shift?',options:responses};
+  if (/^water access barriers$/i.test(focus) && /\bhand hygiene\b/i.test(title))
+    return {prompt:'Did a lack of water make hand hygiene difficult during your last shift?',options:responses};
+  if (/^timing of antenatal care attendance$/i.test(focus))
+    return {prompt:'When was your first antenatal visit in your most recent pregnancy?',options:['By 12 completed weeks','After 12 completed weeks','No visit','Not sure']};
+  if (/^reported barriers$/i.test(focus) && /\bantenatal care attendance\b/i.test(title))
+    return {prompt:'Did you encounter any barriers to attending antenatal care during your most recent pregnancy?',options:responses};
+  if (/^practices (?:regarding|towards|of|on) cervical cancer screening$/i.test(focus))
+    return {prompt:'Have you ever undergone cervical cancer screening?',options:responses};
   const knowledge = focus.match(/^(?:level of )?(?:knowledge|awareness|understanding) (?:of|about|on|regarding)\s+(.+)/i);
   if (knowledge) return {
     prompt: 'How familiar are you with ' + knowledge[1] + '?',
@@ -128,8 +140,10 @@ export function instrumentBridge(chapters: Chapters, title: string, type: 'propo
   } else {
     objectives.forEach((objective, i) => {
       if (existing.some(q => questionIndex(q, objectives) === i)) return;
-      const { prompt, options } = starter(objective);
+      const { prompt, options } = starter(objective, title);
       const label = 'Objective ' + (i + 1);
+      if (/last shift|most recent pregnancy|ever undergone/.test(prompt))
+        messages.push(label + ': check the recall period and eligibility. One item does not measure every aspect of this objective.');
       if (!options.length) messages.push(label + ': a count is not a rate. Record the number of scheduled sessions separately for a rate.');
       if (prompt.startsWith('Did you encounter')) messages.push(label + ': add one item per barrier to identify which ones were reported.');
       if (prompt.startsWith('How familiar')) messages.push(label + ': self-rated familiarity is not a knowledge score. Use verified knowledge items for scoring.');
