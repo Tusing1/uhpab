@@ -18,6 +18,8 @@ The app budgets attempts, not dollars. Server reservations remain authoritative.
 
 ## Deployment gates outside the app
 
+See [Phase 42.1: permissions and recovery](phase-42-1-recovery.md) for the catalog checks, proposed SQL, local rehearsal and outstanding hosted decisions.
+
 The StudyGram / Tusing1 dashboard showed no scheduled backups on the Free plan. Before inviting students with original work:
 
 1. Assign a backup owner. Choose managed scheduled backups or a sanctioned encrypted off-site backup process. Back up uploaded Storage files separately from database metadata. Do not copy production data into the development workspace. See [Supabase backup guidance](https://supabase.com/docs/guides/platform/backups).

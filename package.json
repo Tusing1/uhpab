@@ -7,6 +7,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "test:restore": "node scripts/phase42/test-restore.mjs",
     "test:readiness": "node scripts/test-production-readiness.mjs && node scripts/test-annual-automation.mjs && node scripts/test-survey-study.mjs",
     "test:phase40": "node scripts/check-phase40.mjs",
     "dev": "vite",

@@ -38,3 +38,6 @@ releases/
 *.pem
 *.key
 output/
+*.dump
+*.pgpass
+*.backup
