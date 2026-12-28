@@ -7,13 +7,15 @@ import type {ChapterSource} from './chapterWorkspace';
 const plain=(n:number)=>z.string().trim().min(2).max(n).refine(v=>!/[<>@\r\n]|\[\[|(?:\d[\s()+-]*){9}|ignore (all |previous )?instructions/i.test(v));
 // DOI suffixes may contain long digit sequences. Bibliographies stay out of prompts.
 const reference=z.string().trim().max(1900).refine(v=>!/[<>\r\n@]/.test(v)&&/\((?:19|20)\d{2}[a-z]?\)\. .+ https:\/\/[^\s]+$/u.test(v));
+export const sourceStudy=z.object({objective:z.number().int().min(1).max(3),reference,
+  note:plain(460).refine(v=>v.split(/\s+/).length>=8)});
+export {plain,reference};
 const schema=z.object({
   title:plain(200), population:plain(100), setting:plain(80), series:z.string().max(2400),
   first:plain(90),second:plain(90),source:reference,location:plain(140),
   dedication:plain(240).or(z.literal('')).default(''),
   acronyms: z.array(plain(120)).max(15).default([]),
-  studies:z.array(z.object({objective:z.number().int().min(1).max(3),reference,
-    note:plain(460).refine(v=>v.split(/\s+/).length>=8)})).min(19).max(27)
+  studies:z.array(sourceStudy).min(19).max(27)
 });
 export type AnnualInput=z.input<typeof schema>;
 export function readAnnualStudy(input:unknown){
@@ -26,8 +28,17 @@ export function readAnnualStudy(input:unknown){
     throw Error('Use a complete annual series without missing or future years. Do not substitute zero for missing values.');
   if(names.some(s=>!/^[\p{L}][\p{L}\d ()/-]*$/u.test(s))||data.first.toLowerCase()===data.second.toLowerCase())
     throw Error('Use two short, distinct indicator names and definitions.');
+  const sources=studySources([{reference:data.source,note:data.location,objective:0},...data.studies],'annual','Annual estimates');
+  const themes=[1,2,3].map(n=>sources.slice(1).filter((_,i)=>data.studies[i].objective===n));
+  if(themes.some(t=>t.length<3||t.length>10))throw Error('Assign three to ten supporting studies to each objective.');
+  const focus=[data.first,data.second,'percentage-point gap between '+names.join(' and ')];
+  const period=first.year+' to '+last.year;
+  const context='among '+data.population+' in '+data.setting+' from '+period;
+  return {data,names,rows,first,last,sources,themes,focus,period,context};
+}
+export function studySources(entries:z.infer<typeof sourceStudy>[],prefix:string,mainUse:string):ChapterSource[]{
   const seen=new Set<string>();
-  const sources:ChapterSource[]=[{reference:data.source,note:data.location,objective:0},...data.studies].map(({reference,note,objective},i)=>{
+  return entries.map(({reference,note,objective},i)=>{
     const link=manuscriptReferenceLinks(referenceParagraph(reference))[0];
     const url=reference.split(/\s+/).pop()!;
     if(!link||!URL.canParse(url)||new URL(url).username||new URL(url).password)throw Error('Check author, year and link for source '+(i+1)+'.');
@@ -36,15 +47,9 @@ export function readAnnualStudy(input:unknown){
     if(seen.has(citationText)||seen.has(id))throw Error('Duplicate or ambiguous source: '+citationText+'. Check the link and year suffix.');
     seen.add(id);seen.add(citationText);
     const [authors,title]=reference.slice(0,-url.length).split('('+link.year+'). ');
-    return {id:'annual-'+(i+1),authors:authors.trim(),title:title?.split('. ')[0]||reference,year:link.year,apaReference:reference,
-      citationText,notes:note,url,intendedUse:objective?'Objective '+objective:'Annual estimates'};
+    return {id:prefix+'-'+(i+1),authors:authors.trim(),title:title?.split('. ')[0]||reference,year:link.year,apaReference:reference,
+      citationText,notes:note,url,intendedUse:objective?'Objective '+objective:mainUse};
   });
-  const themes=[1,2,3].map(n=>sources.slice(1).filter((_,i)=>data.studies[i].objective===n));
-  if(themes.some(t=>t.length<3||t.length>10))throw Error('Assign three to ten supporting studies to each objective.');
-  const focus=[data.first,data.second,'percentage-point gap between '+names.join(' and ')];
-  const period=first.year+' to '+last.year;
-  const context='among '+data.population+' in '+data.setting+' from '+period;
-  return {data,names,rows,first,last,sources,themes,focus,period,context};
 }
 export type AnnualStudy=ReturnType<typeof readAnnualStudy>;
 export type WritingTask={label:string;fields:Record<string,string>;context:string};

@@ -98,6 +98,8 @@ function ReportLink({source}: {source: Project}) {
     {source.type==='report' && <FillReport key={source.updatedAt+linked.updatedAt} report={source} proposal={linked}/>}
   </>;
   if (source.type!=='proposal') return null;
+  if(source.chapters._surveyPlan)return <Button asChild><Link to={'/projects/new?survey='+source.id}>
+    <FilePlus2 className="mr-2 h-4 w-4"/>Analyse survey responses</Link></Button>;
   const create = async () => {
     setBusy(true);
     try {

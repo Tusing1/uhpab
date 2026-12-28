@@ -11,6 +11,7 @@ const table=(head:string[],rows:string[][])=>'<table><thead><tr>'+head.map(t=>'<
   rows.map(row=>'<tr>'+row.map(t=>'<td>'+esc(t)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 const cite=(s:ChapterSource)=>s.notes.replace(/[. ]+$/,'')+' '+s.citationText+'.';
 const cap=(s:string)=>s[0].toUpperCase()+s.slice(1);
+export {p,h,table,cite,cap};
 const change=(a:number,b:number)=>b>a?'increased':b<a?'decreased':'was unchanged';
 function results(s:AnnualStudy){
   const {rows,names,first,last}=s;

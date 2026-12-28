@@ -41,6 +41,7 @@ import { matchingTopicSelection, type ProjectTopicSelection } from '@/lib/projec
 
 type TopicHandoff = ProjectTopicSelection;
 const AnnualDrafts = React.lazy(()=>import('@/components/projects/AnnualDrafts'));
+const SurveyDrafts = React.lazy(()=>import('@/components/projects/SurveyDrafts'));
 
 const isProjectType = (value: unknown): value is 'proposal' | 'report' =>
   value === 'proposal' || value === 'report';
@@ -63,6 +64,8 @@ const NewProject = () => {
   const [type, setType] = useState<'proposal' | 'report'>(() => requestedProjectType || getPreferredProjectType());
   const [step, setStep] = useState(1);
   const [annual,setAnnual]=useState(false);
+  const surveyId=new URLSearchParams(location.search).get('survey');
+  const [survey,setSurvey]=useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const createLock = useRef(false);
   const [error, setError] = useState('');
@@ -202,7 +205,9 @@ const NewProject = () => {
   return (
     <DashboardLayout>
       <WorkspacePage className="project-setup space-y-4" dockPadding="none">
-        {annual ? <React.Suspense fallback={<p role="status">Opening published data...</p>}>
+        {survey||surveyId ? <React.Suspense fallback={<p role="status">Opening survey...</p>}>
+          <SurveyDrafts key={(user?.id||'')+surveyId} title={title} sourceId={surveyId} back={()=>surveyId?navigate('/projects'):setSurvey(false)}/>
+        </React.Suspense> : annual ? <React.Suspense fallback={<p role="status">Opening published data...</p>}>
           <AnnualDrafts back={()=>setAnnual(false)} title={title}/>
         </React.Suspense> : <>
         <WorkspacePageHeader
@@ -279,9 +284,14 @@ const NewProject = () => {
                     </Label>
                   </div>
                 </RadioGroup>
+                <div className="grid gap-3 md:grid-cols-2">
+                <Button type="button" variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>setSurvey(true)}>
+                  <FileCheck size={18}/> Start a questionnaire study
+                </Button>
                 <Button type="button" variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>setAnnual(true)}>
                   <BookOpen size={18}/> Draft both from published annual data
                 </Button>
+                </div>
 
                 <div className="space-y-2">
                   <WorkspaceTextField

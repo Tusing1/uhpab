@@ -21,6 +21,7 @@ interface ProjectContextType {
   createProject: (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null) => Promise<Project>;
   createReportFromProposal: (plan: ReportTransitionPlan, confirmedHash: string) => Promise<Project>;
   startReport: (source: Project) => Promise<Project>;
+  saveSurveyDraft: (chapters:Project['chapters'],title:string,runId:string,owner:string,source?:Project)=>Promise<Project>;
   saveAnnualPair: (drafts:ReturnType<typeof import('@/lib/annualManuscript').annualManuscripts>, proposalId:string, owner:string)=>Promise<Project[]>;
   getProject: (id: string) => Project | null;
   readSavedProject: (id: string) => Promise<Project | null>;
@@ -231,6 +232,30 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return [a,b];
   };
 
+  const saveSurveyDraft:ProjectContextType['saveSurveyDraft']=async(chapters,title,runId,owner,source)=>{
+    const check=()=>{
+      if(!user||owner!==user.id||activeOwner.current!==owner||!canUseRemoteProjects(owner))
+        throw Error('Reopen the survey in the original cloud account.');
+    };
+    check();
+    const {draftFromSavedProposal,originId}=await import('@/lib/reportDraft');
+    const now=new Date().toISOString();
+    const base:Project=source?draftFromSavedProposal(source,await readSavedProject(source.id),owner):{
+      id:runId,userId:owner,type:'proposal',title,createdAt:now,updatedAt:now,progress:defaultProgress('proposal'),
+      schoolId:getRemoteSchoolId(user?.schoolId)||undefined,chapters:{}
+    };
+    const draft={...base,chapters:{...base.chapters,...chapters,_surveyRun:runId}};
+    check();
+    const {data,error}=await supabase!.from('projects').insert(convertToDbFormat(draft)).select('*').single();
+    if(error&&error.code!=='23505')throw Error('Unable to verify the save. Retry here without regenerating.');
+    const saved=data?convertToProjectType(data):await readSavedProject(base.id);
+    check();
+    if(!saved||saved.userId!==owner||saved.chapters._surveyRun!==runId||saved.type!==base.type||
+      (source&&originId(saved)!==source.id))throw Error('Another draft exists or the save could not be confirmed. Check your projects; no existing work was replaced.');
+    setProjects(current=>[saved,...current.filter(p=>p.id!==saved.id)]);
+    return saved;
+  };
+
   const startReport = async (source: Project) => {
     if (!user || source.userId !== user.id) throw Error('Open the proposal in its owner account.');
     const { draftFromSavedProposal, originId } = await import('@/lib/reportDraft');
@@ -405,6 +430,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         createProject,
         startReport,
         saveAnnualPair,
+        saveSurveyDraft,
         createReportFromProposal,
         getProject,
         readSavedProject,
