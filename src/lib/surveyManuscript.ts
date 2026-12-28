@@ -32,7 +32,7 @@ function methods(s:SurveyPlan,m:Answers,actual?:string){
     dissemination:p('The intended recipients are the school, supervisor and relevant nursing teams. A summary may be shared in accordance with applicable permissions.')
   };
 }
-export function surveyProposal(s:SurveyPlan,answers:Answers[]){
+export function surveyProposal(s:SurveyPlan,answers:Answers[],providers:string[]=['DeepSeek']){
   const {data:d,questions,objectives,replay,context,groups,sources,attribution}=s;
   const intro=answers[0];
   const researchQuestions=questionsFromSpecificObjectives(objectives);
@@ -44,7 +44,7 @@ export function surveyProposal(s:SurveyPlan,answers:Answers[]){
   const total=d.costs.reduce((sum,c)=>sum+c.rate*c.quantity,0);
   const chapters:Project['chapters']={
     _surveyPlan:d,_dataQuestions:questions,_objectiveCount:objectives.length,_sourcesLibrary:sources,
-    _publishedData:replay,
+    _publishedData:replay,_surveyProviders:providers,
     preliminaryPages:{
       definitions:termPage('definitions',surveyDefinitions(s)).html,
       acronyms:p(...[...new Set([...d.acronyms,'UGX: Uganda shillings'])].sort())
@@ -81,13 +81,15 @@ export function surveyProposal(s:SurveyPlan,answers:Answers[]){
   return chapters;
 }
 
-export function surveyReport(proposal:Project,findings:Finding[],answers:Answers[],format:Presentation,fieldNotes:string){
+export function surveyReport(proposal:Project,findings:Finding[],answers:Answers[],format:Presentation,fieldNotes:string,providers:string[]=['DeepSeek']){
   const s=savedSurvey(proposal);
   const {data:d,groups,replay,attribution,context}=s;
   const [method,discussion]=answers;
   const actual=replay?'The analysis used the published questionnaire files '+attribution+'. '+d.location+'. The selected items were recoded for descriptive analysis. No new fieldwork was undertaken.':fieldNotes;
   if(!actual.trim())throw Error('Describe how data were actually collected.');
   const source=proposal.chapters;
+  const previous=Array.isArray(source._surveyProviders)?source._surveyProviders:['DeepSeek'];
+  const used=[...new Set([...previous,...providers].filter(p=>p==='DeepSeek'||p==='Gemini'))];
   const {tools,ethicalRequirements,informationSheets}=source.appendices as Record<string,string>;
   const n=findings[0].total;
   const sections=groups.map((_,i)=>findings.filter(f=>f.number===i+1));
@@ -99,12 +101,12 @@ export function surveyReport(proposal:Project,findings:Finding[],answers:Answers
   const introduction='This study described '+list(d.objectives)+' '+context+'.';
   const declared=replay?'This is a secondary analysis of published survey answers '+attribution+', not new student fieldwork.':'This is a descriptive cross-sectional survey.';
   const chapters=publishAnalysis({
-    _surveyPlan:d,_objectiveCount:groups.length,_publishedData:replay,_sourcesLibrary:source._sourcesLibrary,
+    _surveyPlan:d,_objectiveCount:groups.length,_publishedData:replay,_sourcesLibrary:source._sourcesLibrary,_surveyProviders:used,
     _dataQuestions:source._dataQuestions,references:source.references,
     preliminaryPages:{
       definitions:getComponentContent(source,'preliminaryPages','definitions').trim()||termPage('definitions',surveyDefinitions(s)).html,
       acronyms:p(...d.acronyms.slice().sort()),dedication:d.dedication?p(d.dedication):'',
-      acknowledgement:p((replay?'I acknowledge the investigators who published the survey data '+attribution+'. ':'')+'DeepSeek assisted with drafting. Frequencies and percentages were calculated from the response file.'),
+      acknowledgement:p((replay?'I acknowledge the investigators who published the survey data '+attribution+'. ':'')+used.join(' and ')+' assisted with drafting. Frequencies and percentages were calculated from the response file.'),
       abstract:[introduction,declared+' The analysis summarised '+n+' records using item-specific denominators.',headline,
         'These answers describe the respondents and do not establish causes. '+discussion.action0].join('\n\n')
     },

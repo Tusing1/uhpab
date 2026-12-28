@@ -26,6 +26,7 @@ export async function studentWriting(prompt?:string):Promise<Usage & {text?:stri
   if(!session || session.user.id!==owner || revision!==getKeyRevision()) throw Error(messages.login);
   if(prompt!==undefined && (!prompt.trim() || prompt.length>32000)) throw Error(messages.length);
   const {data,error}=await supabase.functions.invoke('student-writing',{
+    timeout:prompt===undefined?20000:115000,
     body:prompt===undefined?{action:'status'}:{action:'draft',prompt},
     headers:{Authorization:'Bearer '+session.access_token}
   });

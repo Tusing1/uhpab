@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {DOMParser} from '@xmldom/xmldom';
 globalThis.DOMParser=DOMParser;
 const outfile=resolve('tmp/survey/run.mjs');
-await build({stdin:{contents:['surveyStudy','surveyManuscript','annualStudy','responseAnalysis','studentPlan','academicConsistency'].map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile,bundle:true,platform:'node',packages:'external',format:'esm',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
+await build({stdin:{contents:['surveyStudy','surveyManuscript','annualStudy','responseAnalysis','studentPlan','academicConsistency','writingRun','runRecovery'].map(n=>'export * from "@/lib/'+n+'"').join('\n'),resolveDir:process.cwd()},outfile,bundle:true,platform:'node',packages:'external',format:'esm',alias:{'@':resolve('src')},define:{'import.meta.env':'{}'},loader:{'.ttf':'empty'}});
 const a=await import(pathToFileURL(outfile));
 const fixture=process.argv[2];
 const ref=i=>'Researcher'+i+'. (2023). Reference for local validation. https://example.org/'+i;
@@ -85,4 +85,44 @@ assert.throws(()=>a.surveyReport(field,collected,write(tasks),'pie',''));
 const fieldReport=a.surveyReport(field,collected,write(tasks),'pie','Field procedures supplied for testing only.');
 assert.equal(fieldReport.responseDataOrigin,'collected');
 assert.equal(a.currentAnalysis(fieldReport).length,3);
+// Stop after a successful stage, reload from the tab, then retry only the save.
+async function interrupted(plan,route,results){
+ const tasks=a.surveyTasks(plan,results);
+ const binding=await a.runBinding(plan.data,tasks);
+ const store=new Map();
+ const tab={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+ let run=a.newRun('student',binding),stop=true,calls=0;
+ const runDraft=()=>a.writeStages({tasks,run,check:()=>{
+   if(stop&&run.parts.length===1)throw Error('Stopped');
+ },status:()=>{},pause:async()=>{},cooldown:()=>false,
+ checkpoint:()=>a.saveRun(tab,route,run,plan.data),
+ send:async prompt=>{
+   const status={remaining:20-calls,code:'ok'};
+   if(!prompt)return status;
+   const task=tasks[calls++];
+   assert.equal(prompt,a.taskPrompt(task));
+   return {...status,provider:calls===1?'DeepSeek':'Gemini',text:JSON.stringify(write([task])[0])};
+ }});
+ await assert.rejects(runDraft(),/Stopped/);
+ const restored=a.loadRun(tab,'student',route);
+ if(results)assert.equal(restored.plan,undefined);
+ else assert.deepEqual(a.surveyPlan(restored.plan).data,plan.data);
+ run=restored.run;
+ a.validateRun(run,'student',binding,tasks);
+ stop=false;
+ await runDraft();
+ await runDraft();
+ assert.equal(calls,tasks.length);
+ return run;
+}
+const proposalRun=await interrupted(s,'survey');
+const resumed={...proposal,chapters:a.surveyProposal(s,proposalRun.parts,proposalRun.providers)};
+const checked=a.checkResponses(resumed,raw);
+const reportRun=await interrupted(a.savedSurvey(resumed),'report:linked',checked.findings);
+const linked=a.surveyReport(resumed,checked.findings,reportRun.parts,'bar','',reportRun.providers);
+assert.match(linked.preliminaryPages.acknowledgement,/DeepSeek and Gemini/);
+assert.deepEqual(a.currentAnalysis(linked),a.currentAnalysis(report));
+assert.deepEqual(linked.chapter5,report.chapter5);
+assert.deepEqual(linked.preliminaryPages.definitions,report.preliminaryPages.definitions);
+console.log('PASS interrupted proposal and report, validated response totals and provider disclosure');
 console.log('PASS survey proposal, source attribution, invalid rows, privacy, chapter linkage, collected route, charts and report');

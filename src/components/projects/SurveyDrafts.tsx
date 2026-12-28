@@ -4,9 +4,7 @@ import {ArrowLeft,ArrowRight,Download,Plus,Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {useAuth} from '@/contexts/AuthContext';
 import {useProjects} from '@/contexts/ProjectContext';
-import {studentWriting,WritingCooldown,writingNotice} from '@/lib/studentWriting';
-import {getKeyOwner} from '@/lib/aiKeys';
-import {taskPrompt,readAnswers,type Answers} from '@/lib/annualStudy';
+import {useManuscriptRun} from './useManuscriptRun';
 import {checkResponses,savedSurvey,surveyPlan,surveyTasks,type SurveyInput} from '@/lib/surveyStudy';
 import {surveyProposal,surveyReport} from '@/lib/surveyManuscript';
 import {csv} from '@/lib/studyData';
@@ -18,7 +16,7 @@ const grid='grid gap-4 sm:grid-cols-2';
 const empty=(title:string):SurveyInput=>({title,mode:'field',setting:'',period:'',population:'',source:'',location:'',
   eligibility:'',sampling:'',rationale:'',size:0,objectives:['',''],items:[],studies:[],costs:[],acronyms:[],dedication:''});
 const message=(e:unknown)=>e instanceof Error?e.message:'Check the study information.';
-const delay=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
+
 function download(name:string,text:string){
   const url=URL.createObjectURL(new Blob([text],{type:name.endsWith('.csv')?'text/csv':'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -78,7 +76,7 @@ function PlanForm({data:d,change}:{data:SurveyInput;change:(d:SurveyInput)=>void
 }
 
 type Props={title:string;sourceId:string|null;back:()=>void};
-type Run={owner:string;id:string;parts:Answers[];requests:number;last:number};
+
 export default function SurveyDrafts({title,sourceId,back}:Props){
   const {user}=useAuth();
   const {saveSurveyDraft,readSavedProject,projects}=useProjects();
@@ -93,8 +91,9 @@ export default function SurveyDrafts({title,sourceId,back}:Props){
   const [error,warn]=useState('');
   const [saved,setSaved]=useState<Project>();
   const [count,setCount]=useState(0);
-  const run=useRef<Run>();
-  const stop=useRef(false),lock=useRef(false);
+  const draftRun=useManuscriptRun(user?.id||'',sourceId?'report:'+sourceId:'survey',statusText,setCount);
+  const stop=draftRun.stop,lock=useRef(false);
+  const [loading,setLoading]=useState(false);
   const importing=useRef(0);
   const report=!!sourceId;
   const stages=report?2:data.objectives.length+2;
@@ -107,7 +106,7 @@ export default function SurveyDrafts({title,sourceId,back}:Props){
       const s=savedSurvey(p);
       if(active){setSource(p);setData(s.data)}
     }).catch(e=>{if(active)warn(message(e))});
-    return ()=>{active=false;stop.current=true;importing.current++};
+    return ()=>{active=false;importing.current++};
   },[sourceId]);
   useEffect(()=>{
     if(!busy)return;
@@ -116,70 +115,55 @@ export default function SurveyDrafts({title,sourceId,back}:Props){
     return ()=>window.removeEventListener('beforeunload',prevent);
   },[busy]);
   function reset(){
-    run.current=undefined;setConsent(false);setCount(0);warn('');statusText('');
+    draftRun.reset();setConsent(false);warn('');statusText('');
+  }
+  function restore(){
+    try{
+      draftRun.restore(report?undefined:value=>setData(surveyPlan(value).data));
+      setConsent(false);warn('');
+    }catch{warn('This draft cannot be restored. Check your study plan.')}
   }
   async function load(file?:File){
     if(!file||lock.current)return;
-    reset();setBatch(undefined);
     const token=++importing.current;
+    setLoading(true);setConsent(false);warn('');
+    if(report)setBatch(undefined);
     try{
       if(file.size>(report?2000000:130000))throw Error(report?'Use a CSV under 2 MB.':'Use a study plan under 130 KB.');
       const raw=await file.text();
       if(token!==importing.current||lock.current)return;
       if(source)setBatch(checkResponses(source,raw));
-      else setData(surveyPlan(JSON.parse(raw)).data);
-    }catch(e){warn(message(e))}
+      else{
+        const next=surveyPlan(JSON.parse(raw)).data;
+        reset();setData(next);
+      }
+    }catch(e){if(token===importing.current)warn(e instanceof SyntaxError?'Choose a valid survey plan JSON file.':message(e))}
+    finally{if(token===importing.current)setLoading(false)}
   }
   async function draft(){
-    if(!user||lock.current||!consent||(report&&(!source||!batch)))return;
+    if(!user||lock.current||loading||draftRun.blocked||!consent||(report&&(!source||!batch)))return;
     lock.current=true;stop.current=false;setBusy(true);warn('');
     try{
       const plan=source?savedSurvey(source):surveyPlan(data);
       if(source&&!plan.replay&&(notes.trim().length<25||/[<>@]|\d{8}/.test(notes)))throw Error('Give a non-identifying account of actual procedures.');
       const tasks=surveyTasks(plan,batch?.findings);
-      const current=run.current??={id:crypto.randomUUID(),owner:user.id,requests:0,last:0,parts:[]};
-      const check=()=>{
-        if(stop.current)throw Error('Stopped. Resume here to keep completed stages.');
-        if(getKeyOwner()!==current.owner)throw Error('Account changed. Reopen this page.');
-      };
-      check();
       if(source){
         const saved=await read.current(source.id);
         if(!saved||saved.updatedAt!==source.updatedAt)throw Error('The proposal changed. Reopen it before drafting.');
-        if(projects.some(p=>(p.chapters._reportOrigin as {proposalId?:string})?.proposalId===source.id))throw Error('Open the existing linked report. It has not been replaced.');
-      }
-      if(current.parts.length<tasks.length){
-        statusText('Checking writing allowance...');
-        const usage=await studentWriting();
-        if(usage.remaining<tasks.length-current.parts.length)throw Error(writingNotice(usage));
-        if(usage.primary!=='DeepSeek')throw Error('DeepSeek is not available.');
-      }
-      for(const task of tasks.slice(current.parts.length)){
-        let answers:Answers={},errors:Answers={};
-        for(let pass=0;pass<3;pass++){
-          check();statusText((pass?'Correcting: ':'Drafting: ')+task.label);
-          const call=async()=>{
-            if(current.requests>=tasks.length*2)throw Error('Survey request limit reached. Review the study inputs.');
-            await delay(Math.max(0,current.last+11000-Date.now()));check();
-            current.last=Date.now();current.requests++;
-            const result=await studentWriting(taskPrompt(task,errors));
-            check();
-            if(result.provider!=='DeepSeek')throw Error('The service used a fallback. No fallback text was added.');
-            return result.text!;
-          };
-          let text;
-          try{text=await call()}catch(e){if(!(e instanceof WritingCooldown))throw e;text=await call()}
-          ({answers,errors}=readAnswers(task,text,answers));
-          if(!Object.keys(errors).length)break;
+        const linked=projects.find(p=>(p.chapters._reportOrigin as {proposalId?:string})?.proposalId===source.id);
+        if(linked){
+          if(draftRun.run()?.id&&linked.chapters._surveyRun===draftRun.run()?.id){
+            draftRun.remove();setSaved(linked);statusText('The report was already saved.');return;
+          }
+          throw Error('Open the existing linked report. It has not been replaced.');
         }
-        if(Object.keys(errors).length)throw Error(task.label+': '+Object.keys(errors).join(', ')+'. '+Object.values(errors)[0]);
-        current.parts.push(answers);setCount(current.parts.length);
       }
-      check();statusText('Checking and saving the manuscript...');
-      const chapters=source?surveyReport(source,batch!.findings,current.parts,format,notes):surveyProposal(plan,current.parts);
+      const current=await draftRun.generate(plan.data,tasks,source?JSON.stringify([source.id,source.updatedAt,batch!.findings]):'');
+      statusText('Checking and saving the manuscript...');
+      const chapters=source?surveyReport(source,batch!.findings,current.parts,format,notes,current.providers):surveyProposal(plan,current.parts,current.providers);
       const result=await saveSurveyDraft(chapters,data.title,current.id,current.owner,source);
-      setSaved(result);statusText('Saved '+result.type+'. DeepSeek requests: '+current.requests+'.');
-    }catch(e){warn(message(e));statusText('')}
+      draftRun.remove();setSaved(result);statusText('Saved '+result.type+'. '+current.providers.join(' and ')+': '+current.requests+' attempts.');
+    }catch(e){warn(message(e));setConsent(false);statusText('')}
     finally{lock.current=false;setBusy(false)}
   }
   return <section className="mx-auto max-w-4xl space-y-5 [overflow-wrap:anywhere]">
@@ -187,7 +171,9 @@ export default function SurveyDrafts({title,sourceId,back}:Props){
     <div><p className="mb-1 text-sm text-muted-foreground">Questionnaire study · {report?'2 of 2':'1 of 2'}</p>
       <h1 className="text-2xl font-semibold">{report?'Responses and report':'Survey proposal'}</h1></div>
     {!saved&&(!report||source)&&<>
-      <fieldset disabled={busy} className="min-w-0 space-y-5">
+      <fieldset disabled={busy||loading} className="min-w-0 space-y-5">
+        {draftRun.recovery(restore)}
+        {draftRun.active()&&<Button variant="outline" onClick={reset}>Start over without saved stages</Button>}
         {source&&<>
           <h2 className="text-lg font-semibold">{data.title}</h2>
           <p>{data.mode==='published'?'Published replay · not student fieldwork':'Field survey'} · Target: {data.size}</p>
@@ -216,7 +202,7 @@ export default function SurveyDrafts({title,sourceId,back}:Props){
           <span>{report?(data.mode==='published'?'These counts match the cited public survey.':'I confirm the required permissions, consent, questionnaire and actual methods. These are authorised, de-identified field responses.'):'I checked the study details and source notes. This proposal is not permission to collect data.'} Send non-identifying study context, evidence notes{report?' and grouped findings (not individual records)':''} to the writing service and save a new draft. DeepSeek is primary; fallback may be attempted. Up to {stages*2} requests.</span></label>}
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <Button disabled={!consent||busy} onClick={draft}>{count===stages?'Retry save':count?'Resume draft':report?'Draft linked report':'Draft survey proposal'}<ArrowRight size={16}/></Button>
+        <Button disabled={!consent||busy||loading||draftRun.blocked} onClick={draft}>{count===stages?'Retry save':count?'Resume draft':report?'Draft linked report':'Draft survey proposal'}<ArrowRight size={16}/></Button>
         {busy&&count<stages&&<Button variant="outline" onClick={()=>{stop.current=true;statusText('Stopping after this stage...')}}>Stop</Button>}
       </div>
     </>}

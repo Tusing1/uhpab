@@ -39,6 +39,12 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const localManuscripts = import.meta.env.DEV && import.meta.env.VITE_DEVICE_ONLY_PROJECTS === 'true';
 const canUseRemoteProjects = (userId?: string) => !localManuscripts && Boolean(supabase && userId && uuidPattern.test(userId));
 const getRemoteSchoolId = (schoolId?: string | null) => (schoolId && uuidPattern.test(schoolId) ? schoolId : null);
+async function manuscriptRequest<T>(send:(signal:AbortSignal)=>PromiseLike<T>){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),60000);
+  try{return await send(controller.signal)}
+  finally{clearTimeout(timer)}
+}
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "message" in error) {
@@ -70,6 +76,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),45000);
     const loadProjects = async () => {
       setIsLoading(true);
       setLoadError(null);
@@ -82,7 +90,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
             .from("projects")
             .select("*")
             .eq("user_id", user.id)
-            .order("updated_at", { ascending: false });
+            .order("updated_at", { ascending: false })
+            .abortSignal(controller.signal);
 
           if (error) throw error;
 
@@ -103,12 +112,13 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentProject(savedProjectId ? localProjects.find((project) => project.id === savedProjectId) || null : null);
       } catch (error) {
         if (cancelled || activeOwner.current!==user.id) return;
-        console.error("Could not load projects", error);
+        if(import.meta.env.DEV)console.error("Could not load projects", error);
         setProjects([]);
         setCurrentProject(null);
         setLoadError('Your saved projects could not be loaded. Check your connection or browser storage, then try again. Nothing has been replaced.');
         toast.error("Projects could not be loaded");
       } finally {
+        clearTimeout(timeout);
         if (!cancelled && activeOwner.current===user.id) {
           setLoadedOwner(user.id);
           setIsLoading(false);
@@ -117,7 +127,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
 
     void loadProjects();
-    return ()=>{cancelled=true;};
+    return ()=>{cancelled=true;clearTimeout(timeout);controller.abort()};
   }, [user?.id, reloadVersion]);
 
   const createProject = async (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null): Promise<Project> => {
@@ -190,7 +200,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!ownerId || activeOwner.current !== ownerId) throw new Error('Sign in to the project owner account.');
     let project: Project | null;
     if (canUseRemoteProjects(ownerId)) {
-      const { data, error } = await supabase!.from('projects').select('*').eq('id', id).eq('user_id', ownerId).maybeSingle();
+      const { data, error } = await manuscriptRequest(signal=>supabase!.from('projects').select('*').eq('id', id).eq('user_id', ownerId).abortSignal(signal).maybeSingle());
       if (error) throw new Error('The saved section could not be checked. Check your connection; nothing was changed.');
       project = data ? convertToProjectType(data) : null;
     } else project = readStoredProjects(window.localStorage, ownerId).find(item => item.id === id) || null;
@@ -222,7 +232,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const report={...linked,chapters:{...linked.chapters,...drafts.report}};
     if(activeOwner.current!==owner)throw Error('Account changed.');
     // A single insert commits both manuscripts or neither. Reconcile a lost response by ID, never upsert.
-    const {data,error}=await supabase!.from('projects').insert([proposal,report].map(convertToDbFormat)).select('*');
+    const {data,error}=await manuscriptRequest(signal=>supabase!.from('projects').insert([proposal,report].map(convertToDbFormat)).select('*').abortSignal(signal));
     if(error && error.code!=='23505')throw Error('Save not confirmed. Retry saving in this tab to check both drafts without rewriting.');
     const saved=data?.map(convertToProjectType)??[await readSavedProject(proposal.id),await readSavedProject(report.id)];
     const a=saved.find(v=>v?.id===proposal.id),b=saved.find(v=>v?.id===report.id);
@@ -246,7 +256,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     const draft={...base,chapters:{...base.chapters,...chapters,_surveyRun:runId}};
     check();
-    const {data,error}=await supabase!.from('projects').insert(convertToDbFormat(draft)).select('*').single();
+    const {data,error}=await manuscriptRequest(signal=>supabase!.from('projects').insert(convertToDbFormat(draft)).select('*').abortSignal(signal).single());
     if(error&&error.code!=='23505')throw Error('Unable to verify the save. Retry here without regenerating.');
     const saved=data?convertToProjectType(data):await readSavedProject(base.id);
     check();

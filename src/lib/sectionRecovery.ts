@@ -1,4 +1,11 @@
 const prefix='uhpab:writing:v1:';
+export const runPrefix='uhpab:stages:1:';
+export function clearRunCopies(store:Storage){
+  for(let i=store.length-1;i>=0;i--){
+    const key=store.key(i);
+    if(key?.startsWith(runPrefix))store.removeItem(key);
+  }
+}
 const lifetime=12*60*60*1000;
 export type Copy={revision:string;html:string;time:number};
 export function recoveryKey(user:string,project:string,section:string,component:string){

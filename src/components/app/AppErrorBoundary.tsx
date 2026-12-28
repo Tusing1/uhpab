@@ -19,11 +19,6 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    (window as any).__UHPAB_LAST_ERROR = {
-      message: error.message,
-      stack: error.stack,
-      componentStack: info.componentStack,
-    };
     if (import.meta.env.DEV) {
       console.error("Unhandled application error", error, info);
     }
@@ -48,8 +43,8 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
           </div>
           <h1 className="mt-5 text-2xl font-bold">This page could not finish loading</h1>
           <p className="mt-2 leading-7 text-muted-foreground">
-            Your saved work remains on this device. Reload the page to continue, or return to the
-            dashboard and reopen the tool.
+            Check your connection before reloading. Reopen your saved work from the dashboard.
+            If drafting stopped, check for an existing copy before requesting more writing.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Button className="gap-2" onClick={this.reload}>

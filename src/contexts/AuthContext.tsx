@@ -1,4 +1,4 @@
-import { clearSessionCopies } from '@/lib/sectionRecovery';
+import { clearSessionCopies, clearRunCopies } from '@/lib/sectionRecovery';
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
@@ -229,6 +229,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const applyUser = (nextUser: User | null, persist = true) => {
     const nextOwner = nextUser?.id || null;
+    if(downloadOwner.current&&downloadOwner.current!==nextOwner){
+      try{clearRunCopies(window.sessionStorage)}catch{ /* Storage may be blocked. */ }
+    }
     if (!nextOwner || downloadOwner.current !== nextOwner) clearPreparedDownloads();
     downloadOwner.current = nextOwner;
     setUser(nextUser);
@@ -472,6 +475,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {clearSessionCopies(window.sessionStorage)} catch { /* Tab storage unavailable. */ }
+    try {clearRunCopies(window.sessionStorage)} catch { /* Tab storage unavailable. */ }
     ++authAction.current;
     signingOut.current = true;
     setIsLoading(true);

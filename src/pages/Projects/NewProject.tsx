@@ -208,7 +208,7 @@ const NewProject = () => {
         {survey||surveyId ? <React.Suspense fallback={<p role="status">Opening survey...</p>}>
           <SurveyDrafts key={(user?.id||'')+surveyId} title={title} sourceId={surveyId} back={()=>surveyId?navigate('/projects'):setSurvey(false)}/>
         </React.Suspense> : annual ? <React.Suspense fallback={<p role="status">Opening published data...</p>}>
-          <AnnualDrafts back={()=>setAnnual(false)} title={title}/>
+          <AnnualDrafts key={user?.id} back={()=>setAnnual(false)} title={title}/>
         </React.Suspense> : <>
         <WorkspacePageHeader
           eyebrow="Project setup"

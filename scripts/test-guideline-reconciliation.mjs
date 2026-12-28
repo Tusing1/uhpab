@@ -93,7 +93,15 @@ for (const type of ['proposal', 'report']) await check(`${type} DOCX has correct
   assert.deepEqual(paragraphs.map(p=>p.match(/(Content|Geographical|Time) scope:/)[1]),['Content','Geographical','Time']);
   assert.match(paragraphs[2],/March 2026 to May 2026/);
   assert.ok(!xml.includes('OLD NAME') && !xml.includes('OLD COMMITMENT') && !xml.includes('AUTHORIZATION AND COPYRIGHT'));
-  assert.ok(xml.includes('APPROVAL') && xml.includes('Supervisor name:'));
+  const lines=xml.split('</w:p>').map(line=>line.replace(/<[^>]*>/g,'').trim());
+  const approval=lines.indexOf('APPROVAL');
+  assert.ok(approval>=0);
+  for(const role of ['Supervisor','Principal']){
+    const i=lines.indexOf(role,approval+1);
+    assert.ok(i>approval,role+' block is missing');
+    assert.match(lines[i+1],/^Name: _+$/);
+    assert.match(lines[i+2],/^Signature: _+\s+Date: _+$/);
+  }
   assert.ok(xml.includes('Existing research problem preserved.') && xml.includes('Legacy consent preserved.'));
   assert.ok(xml.includes('w:fmt="lowerRoman"') && xml.includes('w:fmt="decimal"'));
   assert.equal((xml.match(/<w:sectPr/g) || []).length, 3);
