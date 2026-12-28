@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react';
 import {Plus,Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {getComponentContent} from '@/lib/studentContent';
+import {savedSurveyDefinitions} from '@/lib/surveyStudy';
 import {instrumentCountPreview} from '@/lib/manuscriptReadiness';
 import {paragraphs} from '@/lib/researchSynthesis';
 import {abbreviationEntries,instrumentDefinitions,budgetPage,schedulePage,termPage,type PreparedPage} from '@/lib/manuscriptReadiness';
@@ -14,7 +15,8 @@ const fields={
 };
 type Page=PreparedPage['id'];
 function initial(chapters:Props['chapters'],id:Page){
-  const entries=id==='acronyms'?abbreviationEntries(chapters):id==='definitions'?instrumentDefinitions(chapters):[];
+  const entries=id==='acronyms'?abbreviationEntries(chapters):id==='definitions'?
+    (chapters._surveyPlan?savedSurveyDefinitions(chapters):instrumentDefinitions(chapters)):[];
   return entries.length?entries.map(x=>[x.term,x.meaning]):[fields[id].map(()=>'')];
 }
 function prepare(id:Page,rows:string[][]){

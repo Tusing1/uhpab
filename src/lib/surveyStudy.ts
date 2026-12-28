@@ -48,6 +48,32 @@ export function surveyPlan(value:unknown){
 }
 export type SurveyPlan=ReturnType<typeof surveyPlan>;
 
+export function surveyDefinitions({data,questions,objectives}:SurveyPlan){
+  return objectives.map((objective,i)=>{
+    const items=questions.filter(q=>q.objective===objective);
+    const term=data.objectives[i];
+    const meaning=items.map(q=>{
+      const yesNo=q.options.length===2&&['yes','no'].every(v=>q.options.some(o=>o.toLowerCase()===v));
+      return yesNo
+        ? 'In this study, the proportion answering “Yes” to '+q.code+' (“'+q.prompt+'”) among those who answered that item.'
+        : 'For '+q.code+' (“'+q.prompt+'”), the measure is the category selected: '+q.options.join('; ')+'.';
+    }).join(' ');
+    return {term:term[0].toUpperCase()+term.slice(1),meaning:meaning+(items.length>1?' Each item is reported separately.':'')};
+  }).concat({term:'Valid response',meaning:'One permitted answer to an item. Blank responses are excluded from that item’s denominator, not counted as negative answers.'});
+}
+
+// Earlier survey drafts may have an empty glossary. Suggest entries only while
+// the stored instrument, questions and objectives still match the plan.
+export function savedSurveyDefinitions(chapters:Record<string,unknown>){
+  const basis=chapters._surveyBasis??(chapters._responseAnalysis as {basis?:string}|undefined)?.basis;
+  try{
+    const plan=surveyPlan(chapters._surveyPlan);
+    if(basis===analysisBasis(chapters)&&basis===analysisBasis({...chapters,_dataQuestions:plan.questions}))
+      return surveyDefinitions(plan);
+  }catch{ /* An incomplete plan cannot supply definitions. */ }
+  return [];
+}
+
 export function savedSurvey(proposal:Project){
   if(proposal.type!=='proposal'||isSimulatedResponseData(proposal.chapters,proposal.title))throw Error('Select the original survey proposal.');
   const c=proposal.chapters;

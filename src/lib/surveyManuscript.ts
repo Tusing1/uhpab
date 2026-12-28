@@ -5,7 +5,9 @@ import {analysisBasis,publishAnalysis,type Finding,type Presentation} from './re
 import {formulationListHtml,questionsFromSpecificObjectives} from './researchFormulation';
 import {referenceParagraph} from './projectReferences';
 import {assertManuscriptExportable} from './manuscriptCorrection';
-import {savedSurvey,type SurveyPlan} from './surveyStudy';
+import {savedSurvey,surveyDefinitions,type SurveyPlan} from './surveyStudy';
+import {termPage} from './manuscriptReadiness';
+import {getComponentContent} from './studentContent';
 
 const list=(items:string[])=>items.slice(0,-1).join(', ')+' and '+items.at(-1);
 function methods(s:SurveyPlan,m:Answers,actual?:string){
@@ -43,7 +45,10 @@ export function surveyProposal(s:SurveyPlan,answers:Answers[]){
   const chapters:Project['chapters']={
     _surveyPlan:d,_dataQuestions:questions,_objectiveCount:objectives.length,_sourcesLibrary:sources,
     _publishedData:replay,
-    preliminaryPages:{acronyms:p(...[...new Set([...d.acronyms,'UGX: Uganda shillings'])].sort())},
+    preliminaryPages:{
+      definitions:termPage('definitions',surveyDefinitions(s)).html,
+      acronyms:p(...[...new Set([...d.acronyms,'UGX: Uganda shillings'])].sort())
+    },
     chapter1:{
       introduction:p('This chapter presents the background, statement of the problem, purpose, objectives and research questions. It also covers the justification, significance and scope of the study.'),
       background:p(intro.context,...groups.map(g=>cite(g[0])),intro.link),
@@ -97,6 +102,7 @@ export function surveyReport(proposal:Project,findings:Finding[],answers:Answers
     _surveyPlan:d,_objectiveCount:groups.length,_publishedData:replay,_sourcesLibrary:source._sourcesLibrary,
     _dataQuestions:source._dataQuestions,references:source.references,
     preliminaryPages:{
+      definitions:getComponentContent(source,'preliminaryPages','definitions').trim()||termPage('definitions',surveyDefinitions(s)).html,
       acronyms:p(...d.acronyms.slice().sort()),dedication:d.dedication?p(d.dedication):'',
       acknowledgement:p((replay?'I acknowledge the investigators who published the survey data '+attribution+'. ':'')+'DeepSeek assisted with drafting. Frequencies and percentages were calculated from the response file.'),
       abstract:[introduction,declared+' The analysis summarised '+n+' records using item-specific denominators.',headline,
