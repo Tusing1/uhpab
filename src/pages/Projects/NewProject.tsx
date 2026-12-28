@@ -40,6 +40,7 @@ import { getPreferredProjectType } from '@/lib/userPreferences';
 import { matchingTopicSelection, type ProjectTopicSelection } from '@/lib/projectSetup';
 
 type TopicHandoff = ProjectTopicSelection;
+const AnnualDrafts = React.lazy(()=>import('@/components/projects/AnnualDrafts'));
 
 const isProjectType = (value: unknown): value is 'proposal' | 'report' =>
   value === 'proposal' || value === 'report';
@@ -61,6 +62,7 @@ const NewProject = () => {
   const [title, setTitle] = useState('');
   const [type, setType] = useState<'proposal' | 'report'>(() => requestedProjectType || getPreferredProjectType());
   const [step, setStep] = useState(1);
+  const [annual,setAnnual]=useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const createLock = useRef(false);
   const [error, setError] = useState('');
@@ -200,6 +202,9 @@ const NewProject = () => {
   return (
     <DashboardLayout>
       <WorkspacePage className="project-setup space-y-4" dockPadding="none">
+        {annual ? <React.Suspense fallback={<p role="status">Opening published data...</p>}>
+          <AnnualDrafts back={()=>setAnnual(false)} title={title}/>
+        </React.Suspense> : <>
         <WorkspacePageHeader
           eyebrow="Project setup"
           title={documentTitle}
@@ -274,6 +279,9 @@ const NewProject = () => {
                     </Label>
                   </div>
                 </RadioGroup>
+                <Button type="button" variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>setAnnual(true)}>
+                  <BookOpen size={18}/> Draft both from published annual data
+                </Button>
 
                 <div className="space-y-2">
                   <WorkspaceTextField
@@ -466,6 +474,7 @@ const NewProject = () => {
             ))}
           </div>
         </details>}
+        </>}
       </WorkspacePage>
     </DashboardLayout>
   );

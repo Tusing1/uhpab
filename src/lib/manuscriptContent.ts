@@ -70,7 +70,9 @@ export function cleanManuscriptSection(content: string, title: string, section =
     if (node instanceof Text) return escape(node.data);
     if (!(node instanceof Element) || ['script', 'style', 'iframe', 'object'].includes(node.name)) return '';
     if (node.name === 'img') { problems.push({ code: 'text-diagram', message: 'An inline image needs checked attachment handling before export. Its original file/text has not been discarded.' }); return ''; }
-    const name = ['b', 'strong'].includes(node.name) ? 'strong' : ['i', 'em'].includes(node.name) ? 'em' : /^h[1-6]$/.test(node.name) ? 'h3' : node.name === 'div' && !elements(node.children as DOMNode[]).some(child => ['p','div','table','ol','ul'].includes(child.name)) ? 'p' : node.name;
+    // A pasted prose paragraph can inherit the previous heading in the editor.
+    const prose = section==='appendices' && textOf(node).length>160 && /[.!?]\s+[A-Z]/.test(textOf(node));
+    const name = ['b', 'strong'].includes(node.name) ? 'strong' : ['i', 'em'].includes(node.name) ? 'em' : /^h[1-6]$/.test(node.name) ? (prose?'p':'h3') : node.name === 'div' && !elements(node.children as DOMNode[]).some(child => ['p','div','table','ol','ul'].includes(child.name)) ? 'p' : node.name;
     const body = node.children.map(item => serialize(item as DOMNode)).join('');
     if (name === 'p' && !textOf(node).replace(/\u00a0/g, ' ').trim()) return '';
     if (!body.trim() && !['br','td','th'].includes(name)) return '';

@@ -21,6 +21,7 @@ interface ProjectContextType {
   createProject: (title: string, type: "proposal" | "report", topic?: ProjectTopicSelection | null) => Promise<Project>;
   createReportFromProposal: (plan: ReportTransitionPlan, confirmedHash: string) => Promise<Project>;
   startReport: (source: Project) => Promise<Project>;
+  saveAnnualPair: (drafts:ReturnType<typeof import('@/lib/annualManuscript').annualManuscripts>, proposalId:string, owner:string)=>Promise<Project[]>;
   getProject: (id: string) => Project | null;
   readSavedProject: (id: string) => Promise<Project | null>;
   updateProject: (project: Project) => Promise<Project>;
@@ -210,6 +211,26 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return saved;
   };
 
+  const saveAnnualPair:ProjectContextType['saveAnnualPair']=async(drafts,proposalId,owner)=>{
+    if(!user || owner!==user.id || activeOwner.current!==owner || !canUseRemoteProjects(owner))throw Error('Sign in to your cloud account to save both drafts.');
+    const {draftFromSavedProposal,originId}=await import('@/lib/reportDraft');
+    const now=new Date().toISOString();
+    const proposal:Project={id:proposalId,title:drafts.title,type:'proposal',userId:owner,schoolId:getRemoteSchoolId(user.schoolId)||undefined,
+      createdAt:now,updatedAt:now,progress:defaultProgress('proposal'),chapters:drafts.proposal};
+    const linked=draftFromSavedProposal(proposal,proposal,owner);
+    const report={...linked,chapters:{...linked.chapters,...drafts.report}};
+    if(activeOwner.current!==owner)throw Error('Account changed.');
+    // A single insert commits both manuscripts or neither. Reconcile a lost response by ID, never upsert.
+    const {data,error}=await supabase!.from('projects').insert([proposal,report].map(convertToDbFormat)).select('*');
+    if(error && error.code!=='23505')throw Error('Save not confirmed. Retry saving in this tab to check both drafts without rewriting.');
+    const saved=data?.map(convertToProjectType)??[await readSavedProject(proposal.id),await readSavedProject(report.id)];
+    const a=saved.find(v=>v?.id===proposal.id),b=saved.find(v=>v?.id===report.id);
+    if(activeOwner.current!==owner||a?.type!=='proposal'||b?.type!=='report'||a.userId!==owner||b.userId!==owner||originId(b)!==a.id)
+      throw Error('Could not confirm both projects. Check your project library.');
+    setProjects(current=>[b,a,...current.filter(v=>v.id!==a.id&&v.id!==b.id)]);
+    return [a,b];
+  };
+
   const startReport = async (source: Project) => {
     if (!user || source.userId !== user.id) throw Error('Open the proposal in its owner account.');
     const { draftFromSavedProposal, originId } = await import('@/lib/reportDraft');
@@ -383,6 +404,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         reloadProjects,
         createProject,
         startReport,
+        saveAnnualPair,
         createReportFromProposal,
         getProject,
         readSavedProject,

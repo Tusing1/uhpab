@@ -1,4 +1,5 @@
 function periodLines(value: string): string[] | undefined {
+  if (/^Stage [1-9]\d?$/.test(value)) return value.split(' ');
   const month = value.match(/^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s+(\d{4}))?$/i);
   if (month) {
     const name = month[1][0].toUpperCase() + month[1].slice(1, 3).toLowerCase();

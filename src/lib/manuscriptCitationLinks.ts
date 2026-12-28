@@ -21,9 +21,10 @@ export function manuscriptReferenceLinks(html: string): ManuscriptReferenceLink[
     const match = text.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)\.\s*(\S.+)$/u);
     if (!match) return [];
     const author = match[1].trim();
-    const person = author.match(/^([\p{L}'’-]+),\s*[A-Z]\./u);
-    const multiple = person && /(?:&|,\s*[\p{L}'’-]+,\s*[A-Z]\.)/u.test(author);
-    const authors = person ? [multiple ? `${person[1]} et al.` : person[1]] : [author.replace(/\.$/, '')];
+    const people = [...author.matchAll(/(?:^|,\s*(?:&\s*)?)([\p{L}'’-]+(?: [\p{L}'’-]+)*),\s*\p{Lu}\./gu)];
+    const first = people[0]?.[1];
+    const authors = !first ? [author.replace(/\.$/, '')] : people.length===1 ? [first]
+      : people.length===2 ? [first+' & '+people[1][1],first+' and '+people[1][1]] : [first+' et al.'];
     return [{ text, anchor: `manuscript_ref_${index + 1}`, authors, year: match[2] }];
   });
 }
