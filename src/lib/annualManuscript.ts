@@ -49,7 +49,7 @@ function appendices(s:AnnualStudy,report:boolean){
   };
   if(report)return shared;
   return {...shared,
-    budget:table(['Item','Basis','Additional UGX requested'],[['Source access','Publicly available publication','0'],['Travel','No field visits','0'],['Questionnaires','No recruitment','0'],['Total','Additional funding requested','0']])+
+    budget:table(['Item','Quantity','Unit rate (UGX)','Cost (UGX)','Justification'],[['Source access','1','0','0','Publicly available publication'],['Travel','0','0','0','No field visits'],['Questionnaires','0','0','0','No recruitment'],['Total','','','0','Additional funding requested']])+
       p('This plan assumes existing access to a computer and internet. It excludes the value of staff time, software, connectivity and any later printing or submission costs.'),
     workPlan:table(['Activity','Stage 1','Stage 2','Stage 3','Stage 4'],[
       ['Review objectives and requirements','X','','',''],['Extract and check estimates','','X','',''],['Compare estimates and draw graph','','','X',''],['Discuss, revise and prepare submission','','','','X']])+
@@ -115,7 +115,7 @@ export function annualManuscripts(s:AnnualStudy,parts:Answers[],providers:string
       studyVariables:variables,
       dataCollection:p('The review '+use+' the following source location: '+studySource+'. '+methods.dataCollection),
       ethicalConsiderations:p('The study '+use+' publicly available aggregate estimates '+main+'. No individual records '+(report?'were':'will be')+' accessed. Source attribution and confirmation of institutional and reuse requirements remain necessary. Public availability does not establish an ethics exemption.'),
-      dissemination:p('The findings will be presented to the supervisor and school for review. A summary of the table, graph and limits of interpretation may be shared with nursing teams after institutional review.')
+      dissemination:p((report?'The supervisor and school are the intended recipients of this report.':'The findings will be presented to the supervisor and school for review.')+' A summary of the table, graph and limits of interpretation may be shared with nursing teams after institutional review.')
     };
   }
   const proposal={...shared,preliminaryPages:prelim,chapter1:chapter1(false),chapter3:chapter3(false),appendices:appendices(s,false)};

@@ -16,6 +16,15 @@ function run(chapters,type='proposal'){
   return result.findings.map(f=>f.rule);
 }
 const table=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>';
+const extraction=table([['Item','Required information','Entry'],['A1','Publication and revision','']]);
+const noFunds=table([['Item','Basis','Additional UGX requested'],['Source','Published data','0'],['Total','Additional funds','0']]);
+assert.deepEqual(run({appendices:{tools:extraction,budget:noFunds}}),[]);
+assert.ok(run({appendices:{budget:noFunds.replace('>0<','>15<')}}).includes('budget-format'));
+assert.ok(run({appendices:{tools:extraction.replace('Required information','Question')}}).includes('questionnaire-quality'));
+const intention='The findings will be presented to the school.';
+const caution='The report may help without assuming that it will improve coverage.';
+assert.ok(!run({chapter3:{dissemination:intention},chapter1:{significance:caution}},'report').includes('proposal-language'));
+assert.ok(run({chapter3:{dataCollection:'We will collect the annual figures.'}},'report').includes('proposal-language'));
 const cost=(value,total)=>table([['Item','Quantity','Rate','Cost'],['Printing','4 pages','2,000',value],['Total','','',total]]);
 const draft={chapter3:{studyVariables:'Score A1-A2. Incorrect/blank (0).',sampleSize:'97 usable responses or 108 invitations.',dataCollection:'Up to 108 invitations.',inclusionExclusion:'In the past four weeks.'},appendices:{tools:'Sessions preceding the last four weeks. Blanks are excluded. '+table([['A1','Question']])+' A1:Y',budget:cost('8,000','8,000'),informationSheets:'[Contact Placeholder]'}};
 assert.deepEqual(run(draft),['missing-values','recall','instrument','key','placeholder']);

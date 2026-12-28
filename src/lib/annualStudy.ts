@@ -90,7 +90,7 @@ export function writingTasks(s:AnnualStudy):WritingTask[]{
     difference:'115 words discussing the signed gap against the third comparison study. A narrowing gap need not mean improved coverage. Never equate it with a dropout rate.',
     action:'60 words: feasible, specific monitoring action for the nurse in charge, including when.',
     district:'60 words: action for district health teams tied to these findings, with timing and checks before action.',
-    teaching:'45 words: concrete recommendation for nurse tutors and a feasible further research question.',
+    teaching:'55 words: begin with "During the next teaching session, nurse tutors should". Explain how using the annual table and give a feasible further research question.',
     implications:'95 words discussing implications for nursing practice, what a nurse can decide and what needs individual records. No unsupported benefit.'
   },{results:s.rows,order:names,first,last,comparisons:themes.map(group=>group.at(-1)!.notes)});
   return tasks;

@@ -34,7 +34,7 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
     while (parts.length) { parts[parts.length-1].value=parts[parts.length-1].value.replace(/\s+$/,''); if(parts[parts.length-1].value) break; parts.pop(); }
   }
   const fullText = parts.map(part => part.value).join('');
-  const target = bibliography ? references.find(reference => reference.text === fullText.trim()) : undefined;
+  const target = bibliography ? references.find(reference => reference.text === fullText.trim().replace(/\s+/g,' ')) : undefined;
   const spans = bibliography ? [] : manuscriptCitationSpans(fullText, references);
   // eslint-disable-next-line no-control-regex -- Stop link capture at XML control characters.
   const urls = bibliography ? Array.from(fullText.matchAll(/https?:\/\/[^\s<>"\u0000-\u001f]+/gi)).flatMap(match => {

@@ -231,7 +231,7 @@ const referenceContentOrPlaceholder = (content: string, citations: ReturnType<ty
   const hasRealContent = Boolean(content || entries.some((entry) => !entry.includes('[[List all cited')));
 
   const references = manuscriptReferenceLinks(content);
-  return entries.flatMap((entry) => references.some(reference => reference.text === entry)
+  return entries.flatMap((entry) => references.some(reference => reference.text === entry.trim().replace(/\s+/g,' '))
     ? chapterManuscriptBlocks(`<p style="padding-left:36pt;text-indent:-36pt">${entry.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`, '', { references, bibliography: true })
     : [paragraph(entry, { italics: !hasRealContent || entry.includes('[['), hanging: true })]);
 };

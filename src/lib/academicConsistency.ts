@@ -37,6 +37,9 @@ function rows(html: string) {
 }
 
 function checkBudget(table: string[][]) {
+  if(table[0]?.join('|')==='Item|Basis|Additional UGX requested' && table.length>2 &&
+    table.at(-1)?.[0]==='Total' && table.every(row=>row.length===3 && row[0] && row[1]) &&
+    table.slice(1).every(row=>row[2]==='0'))return '';
   const header = table.findIndex(r => /quantity|qty/i.test(r[1]) && /rate|unit/i.test(r[2]) && /cost|total|amount/i.test(r[3]));
   const end = table.findIndex((r,i) => i > header && /^(grand )?total:?$/i.test(r[0]));
   if (header < 0 || end <= header+1) return;
@@ -131,7 +134,10 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
         add('analysis-count','This section reports '+stated[1]+' records, but the reviewed dataset has '+total+'. Confirm the analysis population or explain the subset.',true,step,find('chapter4','objectiveFindings'));
     }
     for(const step of plan.steps.filter(s=>/^chapter[123]$/.test(s.section))){
-      const planned=plannedPhrases(step.text)[0];
+      const planned=plannedPhrases(step.text).find(line=>
+        !(step.component==='dissemination' && /^(?:the )?(?:findings|results|report) will be (?:shared|disseminated|submitted|presented)\b/i.test(line) && !/\b(?:collect|recruit|interview|analyse)\w*\b/i.test(line)) &&
+        !(step.component==='significance' && /\bwithout assuming\b[^.]*\bwill\b/i.test(line) && !/\bwill\b/i.test(line.split(/\bwithout assuming\b/i)[0]))
+      );
       if(planned) add('proposal-language',step.label+' still contains planned wording: "'+planned.slice(0,110)+'". Describe only what actually happened. Keep genuinely future plans separate.',true,step);
     }
     const findings=find('chapter4','objectiveFindings');

@@ -16,7 +16,9 @@ export function manuscriptReferenceLinks(html: string): ManuscriptReferenceLink[
     }
   };
   visit(nodes);
-  return entries.flatMap((text, index) => {
+  return entries.flatMap((entry, index) => {
+    // Bibliography exports collapse typographic spaces, including those in journal titles.
+    const text=entry.replace(/\s+/g,' ');
     if (/\[\[|\.{4,}|add (?:full|reference|source)|placeholder/i.test(text)) return [];
     const match = text.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)\.\s*(\S.+)$/u);
     if (!match) return [];

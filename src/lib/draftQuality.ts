@@ -15,6 +15,8 @@ export function instrumentChecks(html:string, notes:string) {
     const group=Array.from(table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), m=>
       Array.from(m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), c=>manuscriptPlainText(c[1]).trim()));
     const header=group[0];
+    // A source checklist records free text, not participant response options.
+    if(header?.length===3 && /^item$/i.test(header[0]) && /^required information$/i.test(header[1]) && /^entry$/i.test(header[2]))return [];
     if(header?.length>=4 && /question|statement|item/i.test(header[1]) && header.slice(2).every(Boolean) &&
       new Set(header.slice(2).map(v=>v.toLowerCase())).size===header.length-2) {
       for(const row of group.slice(1)) if(row.length===header.length) matrixRows.add(row);

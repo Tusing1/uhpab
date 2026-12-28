@@ -40,6 +40,10 @@ assert.equal(a.readResearchList(report.chapter1.specificObjectives).length,3);
 assert.equal(a.readResearchQuestions(report.chapter1.researchQuestions).length,3);
 const links=a.manuscriptReferenceLinks(report.references.content);
 assert.equal(links.length,21);
+assert.equal(a.manuscriptReferenceLinks('<p>Rita, M. (2024). Children aged 12\u2009months. https://example.org/study</p>')[0].text,
+ 'Rita, M. (2024). Children aged 12 months. https://example.org/study');
+assert.match(proposal.appendices.budget,/Quantity.+Unit rate.+Cost.+Justification/);
+assert.match(tasks.at(-1).fields.teaching,/During the next teaching session/);
 for(const source of s.sources)assert.equal(a.manuscriptCitationSpans(source.citationText,links).length,1,source.citationText);
 assert.deepEqual(a.ganttPeriods([['Activity','Stage 1'],['Analysis','X']]),[['Stage','1']]);
 const long='Sentence about a record. '.repeat(10);
