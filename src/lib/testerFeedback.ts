@@ -20,7 +20,9 @@ export const feedbackSubmissionSchema = z.object({
 }).strict();
 export type FeedbackDiagnostic = z.infer<typeof feedbackDiagnosticSchema>;
 export type FeedbackSubmission = z.infer<typeof feedbackSubmissionSchema>;
-export type FeedbackContext = Partial<Pick<FeedbackDiagnostic, 'tool' | 'stage' | 'errorCode'>>;
+export type FeedbackContext = Partial<Pick<FeedbackDiagnostic, 'tool' | 'stage' | 'errorCode'>> & {
+  pilot?: import('./practicePilot').PilotReview;
+};
 export type FeedbackStatus = keyof typeof FEEDBACK_STATUSES;
 export type FeedbackReport = {
   id: string; category: keyof typeof FEEDBACK_CATEGORIES; description: string; diagnostic: FeedbackDiagnostic | null;

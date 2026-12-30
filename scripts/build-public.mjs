@@ -3,7 +3,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 
 const configuration = loadEnv('production', process.cwd(), 'VITE_');
-process.env.UHPAB_APP_RELEASE = 'uhpab-2026.12.28-phase42';
 if (!configuration.VITE_SUPABASE_URL?.startsWith('https://') || !configuration.VITE_SUPABASE_ANON_KEY) throw new Error('Set public Supabase URL and anon key before building.');
 const privateFields = ['VITE_GOOGLE_AI_API_KEY', 'VITE_GEMINI_API_KEY', 'VITE_OPENAI_API_KEY', 'VITE_DEEPSEEK_API_KEY'];
 const privateValues = privateFields.map(name => configuration[name]).filter(value => value?.length >= 8);
@@ -46,6 +45,7 @@ if (!outputRelative || outputRelative.startsWith('..') || isAbsolute(outputRelat
 if (!/^(?:dist|(?:tmp|releases)\/.+)$/i.test(outputRelative.replaceAll('\\', '/'))) throw new Error('Build output must use a generated dist, tmp or releases directory, never source files.');
 if (privateProposalPreview && !/^tmp\/protected-preview\//.test(outputRelative.replaceAll('\\', '/'))) throw new Error('Private proposal drafting can only be built into an explicitly protected preview folder.');
 await build({ configFile: 'vite.public.ts', configLoader: 'runner', mode: 'production', build: { outDir: outputDirectory, ...(profiling ? { manifest: true } : {}) } });
+let feedbackReleaseFound = false;
 async function inspect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = resolve(directory, entry.name);
@@ -53,6 +53,8 @@ async function inspect(directory) {
     else if (/\.(?:js|mjs|html|css|json|map)$/.test(entry.name)) {
       const text = await readFile(path, 'utf8');
       if (text.includes('phase40-audit-only')) reviewIncluded = true;
+      // The feedback endpoint rejects normal phase names in its optional diagnostic field.
+      if (entry.name.endsWith('.js') && /["']20\d\d\.\d\d\.\d\d-feedback\.\d{1,3}["']/.test(text)) feedbackReleaseFound = true;
       if (!privateProposalPreview && ['private-proposal-drafts-1', 'research-proposal-draft'].some(marker => text.includes(marker))) throw new Error('The private proposal drafting connection entered a public build. Do not publish this output.');
       if (text.includes('native-editorial-receipt-1')) throw new Error('The private native review receipt entered the public build. Do not publish this output.');
       if (text.includes('disabled-native-editorial-backup-1') || text.includes('research_native_editorial_receipts')) throw new Error('The disabled native receipt backup entered the public build. Do not publish this output.');
@@ -121,6 +123,7 @@ async function inspect(directory) {
   }
 }
 await inspect(outputDirectory);
+if (!feedbackReleaseFound) throw new Error('No Supabase-compatible tester feedback release in the build.');
 if (reviewIncluded !== auditPreview) throw new Error('Phase 40 review page does not match the selected build.');
 console.log(`${privateProposalPreview ? 'Private preview' : 'Public build'} verified: local AI keys excluded; demo login and browser OpenAI disabled.`);
 

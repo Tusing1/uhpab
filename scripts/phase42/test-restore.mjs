@@ -108,6 +108,8 @@ function prepare() {
     select public.manuscript_review('comment','${assignment}',
       '{"version":1,"activity":0,"section":"chapter4.objectiveFindings","paragraph":0,"excerpt":"Saved results","message":"Explain denominator."}');`);
   assert.equal(source(`set role service_role; select public.student_writing_allowance('${anna}',true)->>'code';`),'ok');
+  assert.match(source('begin;\n'+read('../qa-tester-feedback.sql')+'\nrollback;'), /PASS: consent/);
+  console.log('PASS: feedback submission, receipts, isolation, support and retention');
 }
 
 function check(db) {

@@ -11,8 +11,6 @@ const noticeWorkers = { moduleIds: new Set<string>() };
 const commit = process.env.CF_PAGES_COMMIT_SHA || '';
 const buildMarker = /^[a-f0-9]{7,40}$/i.test(commit) ? parseInt(commit.slice(0, 6), 16) % 1000 : 0;
 const appRelease = `${new Date().toISOString().slice(0, 10).replace(/-/g, '.')}-feedback.${buildMarker}`;
-const requestedRelease = process.env.UHPAB_APP_RELEASE;
-if (requestedRelease && !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(requestedRelease)) throw new Error('Invalid application release label.');
 
 const localResearchApi = (): Plugin => ({
   name: 'local-research-api',
@@ -36,7 +34,7 @@ const localResearchApi = (): Plugin => ({
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
-    __APP_RELEASE__: JSON.stringify(requestedRelease || appRelease),
+    __APP_RELEASE__: JSON.stringify(appRelease),
   },
   server: {
     host: "127.0.0.1",

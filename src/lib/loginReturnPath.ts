@@ -36,6 +36,7 @@ const destinations = new Map([
   ['/school-access', 'school access'],
   ['/getting-started', 'the research guide'],
   ['/projects', 'your research projects'],
+  ['/projects/practice?pilot=43', 'the guided practice pilot'],
   ['/projects/new', 'your new project'],
   ['/projects/new?type=proposal', 'your proposal'],
   ['/projects/new?type=proposal&from=signup', 'your proposal'],

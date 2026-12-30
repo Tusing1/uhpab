@@ -1,3 +1,5 @@
+import { pilotTopics } from './practicePilot';
+
 // Public reading lists only. Fetch current records and validate every finding at run time.
 const readingLists = [
   "39237982 39502813 39293424 39446802 43169427 42827932 40460812 42441007 41362883 42950071 40160927 42964875 42180494 41460499 42866903 40814898 42507443 41387874 40745329 39626278 39744350 38974303 37640292 41814219 42454539 41547854",
@@ -25,7 +27,7 @@ export const practicePlans=[
  'Proposed period January to May 2027; March survey. Site identity withheld for a training exercise. No facility statistics or permissions available. Single-site descriptive cross-sectional anonymous paper survey. Eligible adults aged 18 or more in the stated group in March; avoid duplicate enrolment and exclude those too ill to participate. Invite all eligible individuals on the study service schedule in March once, expected frame 30 for planning only. Census of this accessible group for feasibility, not a representative population estimate. No causal analysis.',
  'One analyst code per form. D1 age band '+(i===2?'30-39 or 40-49':'18-29 or 30 and above')+'. A1 '+q1+' B1 '+q2+' Exactly three coded questions including D1. A1 and B1 both yes or no, A1 for objective one and B1 for objective two. Code yes=1 no=2, blank missing, use valid responses per question, report missing separately, no composite scores. No direct observations or clinical outcomes.',
  'English, five minute self-completion in private; no names. Pilot with three adults outside the study site after permission; no tool validation yet. Researcher to lock paper forms and password protect coded data, retention subject to institutional review. Supervisor and site permission pending. Contacts to be confirmed before use. Voluntary, skip questions or withdraw until anonymous submission. No incentives. No actual fieldwork.'].join('\n');
- return {boundary,name:['Hand hygiene','Antenatal care','Cervical screening'][i],ids:readingLists[i].split(' '),bands:i===2?['30-39','40-49']:['18-29','30 and above'],yes:[ [17,9],[12,15],[20,8] ][i],title,group,objectives,questions,generalObjective,notes,q1,q2,course};
+ return {boundary,name:pilotTopics[i],ids:readingLists[i].split(' '),bands:i===2?['30-39','40-49']:['18-29','30 and above'],yes:[ [17,9],[12,15],[20,8] ][i],title,group,objectives,questions,generalObjective,notes,q1,q2,course};
 });
 
 

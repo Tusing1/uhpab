@@ -8,10 +8,37 @@ mkdirSync('tmp/feedback-qa', { recursive: true });
 const outfile = resolve('tmp/feedback-qa/feedback.mjs');
 await build({ entryPoints: ['src/lib/testerFeedback.ts'], outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm' });
 const m = await import(pathToFileURL(outfile));
+const pilotFile = resolve('tmp/feedback-qa/pilot.mjs');
+await build({stdin:{contents:"export * from './src/lib/practicePilot'; export * from './src/lib/loginReturnPath';",resolveDir:process.cwd()},
+  outfile:pilotFile, bundle:true, platform:'node',format:'esm'});
+const pilot = await import(pathToFileURL(pilotFile));
 let passed = 0;
 const check = (name, run) => { run(); passed++; console.log(`PASS ${name}`); };
 const diag = m.feedbackDiagnostic('/defence-slides?project=PRIVATE', { stage: 'export', errorCode: 'export-failed' }, 'Mozilla Chrome/123.0', 390);
 const base = { requestId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', category: 'problem', description: 'Synthetic issue with the export button.', diagnostic: diag, screenshot: null, consent: true };
+
+check('Practice link survives sign-in and confirmation without extra parameters', () => {
+  const path='/projects/practice?pilot=43';
+  assert.equal(pilot.emailDestination(path),path);
+  assert.equal(pilot.authDestination(null,new URL(pilot.authLink('/login',path),'https://app.invalid').search),path);
+  assert.equal(pilot.emailDestination(path+'&secret=PRIVATE'),'/dashboard');
+});
+check('Only fixed practice responses enter the summary, not skipped tasks or private fields', () => {
+  const review={topic:pilot.pilotTopics[0],perspective:'Supervisor',answers:{focus:'Clear',word:'Blocked',checks:'PRIVATE',id:'PRIVATE'}};
+  assert.equal(pilot.pilotSummary(review),'[Practice 43] Hand hygiene / Supervisor\nTopic and objectives: Clear\nWord download: Blocked');
+  assert.equal(pilot.pilotStage(review),'export');
+  assert.equal(pilot.pilotSummary({...review,topic:'PRIVATE'}),'');
+  assert.equal(pilot.pilotSummary({...review,answers:{}}),'');
+});
+check('Every pilot task maps to an allowed private feedback submission', () => {
+  for(const topic of pilot.pilotTopics) for(const [id] of pilot.pilotChecks) {
+    const review={topic,perspective:'Student',answers:{[id]:'Needed help'}};
+    const diagnostic=m.feedbackDiagnostic('/projects/practice?pilot=43',{stage:pilot.pilotStage(review),pilot:review});
+    assert.equal(diagnostic.tool,'projects');
+    assert.ok(!JSON.stringify(diagnostic).includes(topic));
+    assert.ok(m.feedbackSubmissionSchema.safeParse({...base,description:pilot.pilotSummary(review),diagnostic}).success);
+  }
+});
 
 check('Diagnostic context contains only approved fields and hides query parameters', () => {
   assert.deepEqual(Object.keys(diag), ['tool','release','stage','errorCode','browser','device']);

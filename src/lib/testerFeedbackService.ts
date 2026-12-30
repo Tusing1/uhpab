@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { supabase } from '@/integrations/supabase/client';
+import { PILOT_PREFIX } from './practicePilot';
 import { feedbackSubmissionSchema, type FeedbackEvent, type FeedbackReport, type FeedbackStatus, type FeedbackSubmission } from './testerFeedback';
 
 const db = supabase as SupabaseClient | null;
@@ -25,9 +26,10 @@ export async function feedbackReviewerAccess() {
   if (error) throw error;
   return data === true;
 }
-export async function listTesterFeedback(userId: string, scope: 'mine' | 'support', before?: Pick<FeedbackReport, 'id' | 'created_at'>) {
+export async function listTesterFeedback(userId: string, scope: 'mine' | 'support' | 'pilot', before?: Pick<FeedbackReport, 'id' | 'created_at'>) {
   let query = client().from('tester_feedback').select(columns).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(30);
   if (scope === 'mine') query = query.eq('owner_id', userId);
+  if (scope === 'pilot') query = query.like('description', PILOT_PREFIX + '%');
   if (before) {
     const id = z.string().uuid().parse(before.id);
     const timestamp = z.string().datetime({ offset: true }).parse(before.created_at);

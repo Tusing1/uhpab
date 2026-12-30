@@ -66,6 +66,7 @@ export function workspacePageLabel(pathname: string, search = '') {
   if (pathname.startsWith('/manuscript-review')) return 'Supervisor review';
   if (pathname === '/school-access') return 'School access';
   if (pathname === '/projects/new') return 'Create project';
+  if (pathname === '/projects/practice') return 'Guided practice';
   if (/^\/projects\/[^/]+\/edit$/.test(pathname)) return new URLSearchParams(search).get('open') === 'sources' ? 'Project sources' : 'Write';
   if (/^\/projects\/[^/]+$/.test(pathname)) return 'Project overview';
   if (pathname.startsWith('/supervisor-students/')) return 'Student review';

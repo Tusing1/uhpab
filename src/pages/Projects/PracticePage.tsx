@@ -1,5 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useSearchParams} from 'react-router-dom';
+import {PracticeReview} from '@/components/feedback/PracticeReview';
+import {useAuth} from '@/contexts/AuthContext';
 import {ArrowLeft,Download,GraduationCap,Play,Square} from 'lucide-react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import {WorkspacePage,WorkspacePageHeader} from '@/components/workspace/WorkspacePage';
@@ -17,6 +19,13 @@ const blank=():Run=>({answers:new Map(),copies:[],attempts:0,providers:[]});
 const errorText=(e:unknown)=>e instanceof SyntaxError?'Incomplete draft. No automatic retry.':e instanceof Error?e.message:'Unable to finish.';
 
 export default function PracticePage(){
+  const {user}=useAuth();
+  return <PracticeSession key={user?.id}/>;
+}
+
+function PracticeSession(){
+  const [params]=useSearchParams();
+  const pilot=params.get('pilot')==='43';
   const [index,select]=useState(0);
   const [runs]=useState(()=>practicePlans.map(blank));
   const run=runs[index],plan=practicePlans[index];
@@ -112,6 +121,17 @@ export default function PracticePage(){
     <WorkspacePageHeader eyebrow="My research work" title="Guided practice" icon={<GraduationCap size={18}/>}
       description="Training copies only. No real participants, fieldwork or approvals. Nothing is added to your saved projects."
       actions={<Button variant="outline" asChild><Link to="/projects"><ArrowLeft size={16}/>My research work</Link></Button>}/>
+    {pilot&&<section className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-primary bg-muted px-4 py-3 text-sm">
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="font-semibold">Student pilot</h2>
+        <p className="mt-1 leading-6">Use one practice topic only. Drafting is optional and uses your writing allowance. Download any drafts and review your feedback before leaving.</p>
+      </div>
+      <Button variant="outline" onClick={()=>{
+        const section=document.getElementById('practice-review');
+        section?.focus({preventScroll:true});
+        section?.scrollIntoView({block:'start'});
+      }}>Rate this practice</Button>
+    </section>}
     <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Study topic">
       {practicePlans.map((topic,i)=><Button key={topic.name} variant={index===i?'default':'outline'} aria-pressed={index===i}
         disabled={busy||saving} onClick={()=>{select(i);setCap(n=>Math.min(12,n));setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
@@ -152,6 +172,7 @@ export default function PracticePage(){
     </section>
     {run.copies.map(draft=><PracticePreview key={draft.kind} draft={draft} plan={plan} papers={run.papers}
       disabled={saving||busy} download={download}/>)}
+    {pilot&&<PracticeReview topic={plan.name}/>}
   </WorkspacePage></DashboardLayout>;
 }
 

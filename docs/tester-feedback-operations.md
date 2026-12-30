@@ -18,4 +18,6 @@ Descriptions and replies are not a secure place for credentials or research docu
 
 Technical context includes a build-date and short numeric build marker derived from Cloudflare's commit identifier. It is intended to distinguish ordinary releases, not serve as a cryptographic commit identifier; the numeric marker can collide. Local builds use marker 0.
 
-Run `npm run test:feedback`, `npm run test:defence`, `npm run test:assisted` and the safe production build before publishing changes. `scripts/qa-tester-feedback.sql` is designed to run after the migration inside a transaction that is rolled back, on a fresh isolated installation with at least three test accounts. Do not run that installation-only test against an existing live feedback table.
+Run `npm run test:feedback`, `npm run test:restore` (PostgreSQL 17 tools required), `npm run test:workflow` and the production build before publishing changes. The restore drill runs `scripts/qa-tester-feedback.sql` on a fresh isolated installation with three test accounts and rolls back the exercise. Never run it against a live feedback table.
+
+For the practice feedback filter and pilot limits see [Phase 43](phase-43-practice-pilot.md).

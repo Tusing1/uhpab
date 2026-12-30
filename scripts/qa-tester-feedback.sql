@@ -1,7 +1,7 @@
 -- Execute inside a transaction AFTER the migration; rollback all synthetic reports and grants.
-select set_config('qa.feedback_owner', (select id::text from auth.users order by created_at limit 1), true);
-select set_config('qa.feedback_foreign', (select id::text from auth.users order by created_at offset 1 limit 1), true);
-select set_config('qa.feedback_support', (select id::text from auth.users order by created_at offset 2 limit 1), true);
+select set_config('qa.feedback_owner', (select id::text from auth.users order by created_at,id limit 1), true);
+select set_config('qa.feedback_foreign', (select id::text from auth.users order by created_at,id offset 1 limit 1), true);
+select set_config('qa.feedback_support', (select id::text from auth.users order by created_at,id offset 2 limit 1), true);
 do $$ begin
   if nullif(current_setting('qa.feedback_support'), '') is null then raise exception 'QA requires three existing accounts'; end if;
   if exists(select 1 from public.tester_feedback) or exists(select 1 from public.feedback_reviewers) then raise exception 'Run these first-install tests in a rolled-back fresh migration or isolated staging database'; end if;

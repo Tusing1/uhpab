@@ -10,6 +10,9 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const location = useLocation();
   const [request, setRequest] = useState<{ owner: string; pathname: string; context: ReportContext } | null>(null);
+  React.useEffect(() => {
+    setRequest(current => current?.owner === user?.id ? current : null);
+  }, [user?.id]);
   return <FeedbackContext.Provider value={context => {
     if (user) setRequest({ owner: user.id, pathname: location.pathname, context: context || {} });
   }}>
