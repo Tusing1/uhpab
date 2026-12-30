@@ -1,7 +1,7 @@
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
 import { AlignmentType, HeadingLevel, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, TableLayoutType, Bookmark, InternalHyperlink, ExternalHyperlink, VerticalAlign } from 'docx';
 import { manuscriptCitationSpans, type ManuscriptReferenceLink } from './manuscriptCitationLinks';
-import { ganttPanels, ganttPeriods, manuscriptColumnWidths } from './manuscriptTableLayout';
+import { ganttPanels, ganttPeriods, manuscriptColumnWidths, questionItems } from './manuscriptTableLayout';
 
 const text = (value: string, bold = false, italics = false, underline = false) => new TextRun({ text: value, font: 'Times New Roman', color: '000000', size: 24, bold, italics, underline: underline ? {} : undefined });
 export const hasStructuredManuscriptContent = (html: string) => /<(?:table|ol|ul|strong|em|b|i|u|img|h[1-6])\b/i.test(html);
@@ -37,7 +37,7 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
   const target = bibliography ? references.find(reference => reference.text === fullText.trim().replace(/\s+/g,' ')) : undefined;
   const spans = bibliography ? [] : manuscriptCitationSpans(fullText, references);
   // eslint-disable-next-line no-control-regex -- Stop link capture at XML control characters.
-  const urls = bibliography ? Array.from(fullText.matchAll(/https?:\/\/[^\s<>"\u0000-\u001f]+/gi)).flatMap(match => {
+  const urls = bibliography || fullText.includes('https://www.openstreetmap.org/') ? Array.from(fullText.matchAll(/https?:\/\/[^\s<>"\u0000-\u001f]+/gi)).flatMap(match => {
     const value = match[0].replace(/[.,;]+$/, '');
     try { const url = new URL(value); return url.username || url.password ? [] : [{ start: match.index!, end: match.index! + value.length, url: url.href }]; } catch { return []; }
   }) : [];
@@ -86,11 +86,12 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
   let tableNumber=0;
   const blocks = (nodes: DOMNode[], forceBold = false, tableCell = false): Array<Paragraph | Table> => {
     const makeParagraph = (children: DOMNode[], element?: Element, prefix = '', forceBold = false) => {
+      const instrumentHeading=!!options.instrument && !tableCell && /^(?:[A-Z]\. (?:Visit observation sheet|Exit interview)|Section [A-Z]: .{1,80}|Coding and analysis)$/i.test(inlineText(children).trim());
       // Short respondent sections flow together. Keep keys off the participant sheet.
       const startSheet = !!options.instrument && !tableCell && element?.name==='h3' &&
         /\b(?:analyst|scoring|answer key|coding (?:guide|key)|researcher only|page \d+)\b/i.test(inlineText(children)) &&
         nodes.slice(0,nodes.indexOf(element)).some(n=>n instanceof Element && n.name==='table');
-      return paragraph(children, element, prefix, forceBold, options.references, options.bibliography, tableCell, false, startSheet);
+      return paragraph(children, element, prefix, forceBold || instrumentHeading, options.references, options.bibliography, tableCell, instrumentHeading, startSheet);
     };
     return nodes.flatMap((node): Array<Paragraph | Table> => {
     if (node instanceof Text) return node.data.trim() ? node.data.split(/\n{2,}/).filter(value => value.trim()).map(value => makeParagraph([new Text(value)], undefined, '', forceBold)) : [];
@@ -109,9 +110,16 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
       const label=preceding instanceof Element?inlineText(preceding.children as DOMNode[]).trim():'';
       const captioned=/^Table\s+[A-Z]?\d/i.test(label)||node.children.some(n=>n instanceof Element&&n.name==='caption');
       const tableIndex=++tableNumber;
-      const caption=!options.tableLabel || periods || captioned ? '' : options.tableLabel==='Table A'
+      const items=options.instrument && !captioned && options.tableLabel!=='Table A' && !node.children.some(n=>n instanceof Element && n.name==='tfoot')
+        ? questionItems(values.map(row=>row.map(value=>value.trim()))) : undefined;
+      if(items)return items.map(({code,question,choices},i)=>new Paragraph({
+        alignment:AlignmentType.LEFT,keepLines:true,spacing:{line:300,before:140,after:80},
+        children:[text((i+1)+'. '+question+' ('+code+')',true),
+          ...choices.flatMap((choice,j)=>[new TextRun({break:1}),text('      '+String.fromCharCode(97+j)+')   '+choice)])]
+      }));
+      const caption=!options.tableLabel || captioned ? '' : options.tableLabel==='Table A'
         ? 'Table A'+tableIndex+': '+(preceding instanceof Element && preceding.name==='h3' && label && label.length<=90 ? label.replace(/^Tool \d+:\s*/i,'') : 'Data extraction sheet')
-        : options.tableLabel+(tableIndex>1?' (continued)':'');
+        : options.tableLabel.replace('{n}',String(tableIndex))+(!options.tableLabel.includes('{n}')&&tableIndex>1?' (continued)':'');
       const table = (columnWidths: number[], rows: TableRow[]) => [
         ...(caption?[new Paragraph({style:'ResearchCaption',keepNext:true,keepLines:true,children:[text(caption,true)]})]:[]),
         new Table({ width: { size: 9026, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED, rows }),

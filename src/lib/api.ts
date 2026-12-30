@@ -385,7 +385,8 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
   if(layout)return addRegisteredChapter4Assets(children,projectData,layout);
   children.push(heading(displayTitle, HeadingLevel.HEADING_2));
   const references = manuscriptReferenceLinks(getNestedValue(projectData?.chapters, ['references', 'content']));
-  const tableLabel=projectData.chapters?._publishedData && path[0]==='chapter3' && path[1]==='studyVariables' ? 'Table 3.1: Study variables and measurements' : undefined;
+  const tableLabel=path[0]==='chapter3' && path[1]==='studyVariables' ? 'Table 3.1: Study variables and measurements'
+    : path[0]==='chapter3' && path[1]==='dataPresentation' ? 'Table 3.2: Presentation of findings by objective' : undefined;
   if (path[1]==='scope' || references.length || structuredSections.includes(path.join('.')) || hasStructuredManuscriptContent(rawContent)) children.push(...chapterManuscriptBlocks(rawContent, placeholderText, { preserveTableHeaders: true, references, tableLabel }));
   else if (path[0] === 'chapter4' && path[1] === 'objectiveFindings' && projectData?.chapters?._objectiveFindings?.publication) children.push(...chapterManuscriptBlocks(rawContent, placeholderText));
   else children.push(...contentOrPlaceholder(rawContent, placeholderText));
@@ -480,7 +481,8 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
         .filter(([chapter]) => /^chapter[1-5]$/.test(chapter) || chapter === 'appendices')
         .some(([, content]) => Object.values(content || {}).some(value => typeof value === 'string'
           && /^(?:Table|Figure|Picture)\s+\d+(?:\.\d+)*\s*[:.]/im.test(stripHtml(value))));
-      const recordTables=projectData.chapters?._publishedData && [projectData.chapters.chapter3?.studyVariables,projectData.chapters.appendices?.tools].some(value=>typeof value==='string' && /<table\b/i.test(value));
+      const {chapter3,appendices}=projectData.chapters||{};
+      const recordTables=[chapter3?.studyVariables,chapter3?.dataPresentation,appendices?.tools,appendices?.ethicalRequirements,appendices?.budget,appendices?.workPlan].some(value=>typeof value==='string' && /<table\b/i.test(value));
       if (hasCaptions || recordTables) prelim.push(new TableOfContents('', { hyperlink: true, stylesWithLevels: [new StyleLevel('ResearchCaption', 1)] }));
       else if (saved) prelim.push(...contentOrPlaceholder(saved, section.description));
       else if(projectData.reviewCopy===true)prelim.push(paragraph('No captioned tables, figures or pictures were identified.',{italics:true}));
@@ -540,7 +542,8 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
         continue;
       }
     }
-    const tableLabel=projectData.chapters?._publishedData && key==='tools' ? 'Table A' : undefined;
+    const labels:Record<string,string>={tools:'Table A{n}: Data collection sheet',ethicalRequirements:'Table B{n}: Ethical requirements',budget:'Table F{n}: Proposed budget',workPlan:'Table G{n}: Work plan'};
+    const tableLabel=projectData.chapters?._publishedData && key==='tools' ? 'Table A' : labels[key];
     main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools',tableLabel }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
       const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;

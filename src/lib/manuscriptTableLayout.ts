@@ -17,6 +17,17 @@ export function ganttPeriods(rows: string[][]): string[][] | undefined {
   if (!rows.slice(1).every(row => row.slice(1).every(value => !value || /^x$/i.test(value)))) return;
   const periods = rows[0].slice(1).map(periodLines);
   if (periods.every((lines): lines is string[] => !!lines)) return periods;
+  const ranges=rows[0].slice(1);
+  if (ranges.some(value=>/[-–]/.test(value)) && ranges.every(value=>/^\d{1,2}(?:[-–]\d{1,2})?$/.test(value)))
+    return ranges.map(value=>[value.replace('-','–')]);
+}
+
+// Only transform a dedicated single-answer question grid, never an observation or results table.
+export function questionItems(rows:string[][]) {
+  if (rows.length<2 || !/^code\|question\|response options$/i.test(rows[0].join('|')))return;
+  const items=rows.slice(1).map(([code,question,options])=>({code,question,choices:options?.split(/\s+\/\s+/)}));
+  if(items.every(item=>/^[A-Z]+\d+$/i.test(item.code) && item.question?.endsWith('?') &&
+    item.choices?.length>=2 && item.choices.length<=12 && item.choices.every(c=>c.trim().length>0 && c.length<100)))return items;
 }
 
 // At 12 pt the PDF needs at least 24 pt per year after cell padding.

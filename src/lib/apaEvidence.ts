@@ -24,6 +24,12 @@ export const addStudies=(saved:ChapterSource[],incoming:ChapterSource[])=>{
   return next;
 };
 type Linked={apaReference:string;notes:string;location:string};
+export function apaByline(reference:string){
+  const prefix=plain(reference).match(/^([^()]+)\s*\((?:19|20)\d{2}[a-z]?\)/)?.[1];
+  if(!prefix)return '';
+  const names=Array.from(prefix.matchAll(/(?:^|,\s+)(?:&\s+)?([\p{L}’'. -]+?),\s+\p{Lu}\./gu),m=>m[1].trim());
+  return names.length>=3?names[0]+' et al.':names.length===2?names.join(' & '):'';
+}
 function linkedStudy(row:Linked):ChapterSource[] {
   const match=row.apaReference.match(/^([^()]+)\(((?:19|20)\d{2}[a-z]?)\)/);
   if(!match)return [];
@@ -48,7 +54,14 @@ export async function prepareStudies(title:string,component:string,saved:Chapter
   const terms=topicPhrases(title);
   const wanted=component==='introduction'?3:component==='body'?26:6;
   const usable=saved.filter(usableStudy).filter(s=>!s.pmid||!terms.length||terms.some(t=>(s.title+' '+s.notes).toLowerCase().includes(t.toLowerCase())));
-  const candidates=addStudies(usable,linked.flatMap(linkedStudy).filter(usableStudy));
+  const candidates=addStudies(usable,linked.flatMap(linkedStudy).filter(usableStudy)).filter(s=>{
+    const year=Number.parseInt(s.year,10);
+    return !Number.isFinite(year)||year>=new Date().getFullYear()-10;
+  }).map(s=>{
+    const name=apaByline(s.apaReference);
+    const legacy='('+plain(s.apaReference).split(',')[0]+', '+s.year+')';
+    return name && s.citationText===legacy ? {...s,citationText:'('+name+', '+s.year+')'} : s;
+  });
   const count=component==='introduction'?1:component==='body'?24:3;
   let problem='';
   if(candidates.length<count&&terms.length){

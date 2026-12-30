@@ -29,7 +29,8 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export {publishAnalysis,currentAnalysis} from "@/lib/responseAnalysis";',
   'export * from "@/lib/researchFormulation";',
   'export {topicPhrases,outpatientStudy} from "@/lib/publicStudies";',
-  'export {prepareStudies} from "@/lib/apaEvidence";',
+  'export {prepareStudies,apaByline} from "@/lib/apaEvidence";',
+  'export {publishedStudy} from "@/lib/publicStudies";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
 const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDraft,proposalGroups}=await import(pathToFileURL(output));
@@ -48,6 +49,13 @@ const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDr
   assert.equal(api.outpatientStudy('Patient satisfaction in outpatient services'),true);
   assert.equal(api.outpatientStudy('Waiting time for outpatient surgery'),false);
   assert.equal(api.outpatientStudy('Waiting time for organ transplantation'),false);
+  assert.equal(api.apaByline('Kato, A., Auma, B. C., & Okello, J. (2025). Waiting.'),'Kato et al.');
+  assert.equal(api.apaByline('Kato, A., & Okello, J. (2025). Waiting.'),'Kato & Okello');
+  assert.doesNotMatch(api.notesPrompt(api.proposalGroups[3],title,'Adult outpatients'),/duty roster/);
+  assert.deepEqual(api.ganttPeriods([['Activity','1–2','3'],['Approve','X','']]),[['1–2'],['3']]);
+  assert.equal(api.ganttPeriods([['Activity','1–2','3'],['Approve','X','12']]),undefined);
+  assert.deepEqual(api.questionItems([['Code','Question','Response options'],['EX01','Why?','A / B']])[0].choices,['A','B']);
+  assert.equal(api.questionItems([['Code','Observation','Record'],['OBS01','Time','12 / 24']]),undefined);
   const ctx={sectionKey:'chapter1',componentId:'specificObjectives',projectTitle:title,respondents};
   const html=api.getUhpabLocalStarterDraft(ctx);
   const specific=api.readResearchList(html);

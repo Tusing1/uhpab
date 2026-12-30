@@ -1,5 +1,5 @@
 import {StudyFinder} from '@/components/research/StudyFinder';
-import {addStudies,checkedAttribution,evidencePrompt,prepareStudies,reviewMessage} from '@/lib/apaEvidence';
+import {addStudies,apaByline,checkedAttribution,evidencePrompt,prepareStudies,reviewMessage} from '@/lib/apaEvidence';
 import type {ChapterSource as CitedPaper} from '@/lib/chapterWorkspace';
 import {sectionCitationPolicy as citationRule} from '@/lib/uhpabWritingEngine';
 import {requireOpeningFit,checkManually} from '@/lib/openingLength';
@@ -541,7 +541,7 @@ const sourceTypeOptions = ['article', 'website', 'guideline', 'report', 'pdf', '
 
 const makeCitationText = (source: any) => {
   const author = source.authors || source.organization || 'Source';
-  const firstAuthor = String(author).split(/,|&| and /)[0].trim();
+  const firstAuthor = apaByline(source.apaReference||'') || String(author).split(/,|&| and /)[0].trim();
   return `(${firstAuthor}, ${source.year || 'n.d.'})`;
 };
 

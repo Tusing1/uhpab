@@ -109,7 +109,8 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
         for(const row of parsed.body.paragraphs){
           if(!row||typeof row.finding!=='string'||/\d/.test(row.finding))continue;
           try{
-            const lead='The review examines '+topic[0].toLowerCase()+topic.slice(1).replace(/[.?!]+$/,'')+'.';
+            const subject=topic.split(/\s+in the outpatient department\b/i)[0].replace(/[.?!]+$/,'');
+            const lead='The review examines '+(subject===subject.toUpperCase()?subject.toLowerCase():subject[0].toLowerCase()+subject.slice(1))+'.';
             const intro=evidenceSection(id,{...row,lead,analysis:'The findings are organised by study objective, with attention to the populations studied and the measures used.'},papers,batch.part,[]);
             const [item]=readNotesDraft({section:group.section,fields:{introduction:instruction}},JSON.stringify({introduction:intro}),refs,papers,title,protocol);
             checkedAttribution(item.html,papers);
