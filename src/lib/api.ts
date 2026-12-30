@@ -558,7 +558,11 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     features: { updateFields: true },
     styles: {
       default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 480, after: 0 } } } },
-      paragraphStyles: ['ResearchCaption', 'TOC1', 'TOC2', 'TOC3'].map(id => ({ id, name: id.replace(/^TOC/, 'toc '), basedOn: 'Normal', run: { font: 'Times New Roman', size: 24, color: '000000' }, paragraph: { spacing: { line: id.startsWith('TOC') ? 240 : 480, after: 0 } } })),
+      paragraphStyles: ['ResearchCaption', 'TOC1', 'TOC2', 'TOC3'].map(id => ({
+        id, name: id.replace(/^TOC/, 'toc '), basedOn: 'Normal',
+        run: { font: 'Times New Roman', size: 24, color: '000000' },
+        paragraph: { spacing: { line: id.startsWith('TOC') ? 360 : 480, after: 0 } },
+      })),
     },
     sections: [
       { properties: { page, verticalAlign: VerticalAlignSection.BOTH }, children: cover },
