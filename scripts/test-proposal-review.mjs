@@ -27,10 +27,46 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
   'export {reviewObjectives} from "@/lib/literatureNotes";',
   'export {responseBatch} from "@/lib/responseBatch";',
   'export {publishAnalysis,currentAnalysis} from "@/lib/responseAnalysis";',
-  'export {questionFocus} from "@/lib/researchFormulation";',
+  'export * from "@/lib/researchFormulation";',
+  'export {topicPhrases,outpatientStudy} from "@/lib/publicStudies";',
+  'export {prepareStudies} from "@/lib/apaEvidence";',
   'export * from "@/lib/proposalNotes";'
 ].join('\n')},alias:{'@':resolve('src')},format:'esm',platform:'node',packages:'external',bundle:true,outfile:output,define:{'import.meta.env':'{}'}});
 const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDraft,proposalGroups}=await import(pathToFileURL(output));
+{
+  const api=await import(pathToFileURL(output));
+  const place='the outpatient department at District Hospital, Example District';
+  const title=api.shortOpdTopic('Factors influencing waiting time and service delivery','Waiting Time and Service Delivery',place);
+  assert.equal(title,'FACTORS INFLUENCING WAITING TIME AND SERVICE DELIVERY IN '+place.toUpperCase());
+  assert.throws(()=>api.parseResearchTopic(title),/respondent group/);
+  const respondents='Adult outpatients aged 18 years and above';
+  const topic=api.parseResearchTopic(title,respondents);
+  assert.equal(topic.population,'adult outpatients aged 18 years and above');
+  assert.equal(topic.setting,place);
+  assert.equal(api.topicPhrases(title)[0],'waiting time');
+  assert.deepEqual(api.topicPhrases(title),['waiting time','waiting times','outpatient']);
+  assert.equal(api.outpatientStudy('Patient satisfaction in outpatient services'),true);
+  assert.equal(api.outpatientStudy('Waiting time for outpatient surgery'),false);
+  assert.equal(api.outpatientStudy('Waiting time for organ transplantation'),false);
+  const ctx={sectionKey:'chapter1',componentId:'specificObjectives',projectTitle:title,respondents};
+  const html=api.getUhpabLocalStarterDraft(ctx);
+  const specific=api.readResearchList(html);
+  assert.deepEqual(specific,api.outpatientObjectives(topic));
+  assert.deepEqual(specific.map(s=>s.split(' factors')[0]),['To identify the individual','To establish the socio-economic','To assess the health facility']);
+  assert.equal(api.outpatientObjectives(topic,2).length,2);
+  const tableFor=names=>'<table><tr><th>Study variable</th></tr>'+names.map(s=>'<tr><td>'+s+'</td></tr>').join('')+'</table>';
+  const categories=['Individual factors','Socio-economic factors','Health facility factors'];
+  assert.deepEqual(api.variableTableIssues(tableFor(categories),html),[]);
+  assert.match(api.variableTableIssues(tableFor([...categories,'Arrival period']),html).join(),/one row/);
+  assert.match(api.variableTableIssues(tableFor([...categories].reverse()),html).join(),/row 1/);
+  assert.equal(api.getUhpabSectionContract(ctx).mode,'deterministic');
+  const questions=api.getUhpabLocalStarterDraft({...ctx,componentId:'researchQuestions',specificObjectives:html});
+  assert.deepEqual(api.readResearchQuestions(questions),api.buildResearchQuestions(specific,topic));
+  assert.equal(api.shortOpdTopic('Factors affecting hygiene','hygiene',place),undefined);
+  assert.match(api.notesPrompt(proposalGroups[2],title,'Field survey'),/simple English familiar to Ugandan diploma students/);
+  assert.match(api.draftQuality('chapter3','samplingMethod','We will use systematic sampling.','systematic sampling','').issues.join(' '),/random start/);
+  assert.match(api.draftQuality('chapter3','studyDesign','A cohort survey will be done.','cross-sectional','').issues.join(' '),/cross-sectional/);
+}
 for(const [text,author] of [
   ['While the Ministry of Health (2025)','Ministry of Health'],
   ["World Health Organization's (2025)",'World Health Organization'],

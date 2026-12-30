@@ -54,7 +54,7 @@ export function researchQuality(project:Project, plan:StudentPlan) {
   const design=text('chapter3','studyDesign'), sample=text('chapter3','sampleSize');
   const general=text('chapter1','generalObjective');
   let topic: ReturnType<typeof parseResearchTopic> | undefined;
-  try { topic=parseResearchTopic(title); }
+  try { topic=parseResearchTopic(title,chapters._studyContext?.population); }
   catch {
     add(0,'preliminaryPages','titlePage','Check the scope of the topic','I could not separate the outcome, participant group and study site using the supported title patterns.',
       'Name the issue, who you will study and where. Confirm alternative wording with your supervisor.',!title.trim(),true);

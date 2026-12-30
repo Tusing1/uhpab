@@ -50,7 +50,17 @@ function pairedFocus(issue: string): [string, string] | undefined {
     ? 'barriers to '+barriers[1].replace(/^self[- ]reported /i,'') : barriers[2]];
 }
 
-export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
+// A department is a place, not a respondent group. A short approved title
+// can omit the population; in that case use only the student's profile.
+export const opdLocation = /^(?:the )?(?:outpatient department|opd) at (.+)$/i;
+export function shortOpdTopic(problem:string, subject:string, place:string) {
+  const location = clean(place).replace(/^(?:at|in)\s+/i,'').match(opdLocation);
+  if (!location || !hasSpecificStudySetting(location[1]) || !/\bwaiting times?\b/i.test(subject)) return;
+  const relation = problem.trim().match(/^factors (influencing|affecting|associated with)\b/i)?.[1] || 'associated with';
+  return clean('Factors '+relation+' '+subject+' in the outpatient department at '+location[1]).toUpperCase();
+}
+
+export const parseResearchTopic = (value = '', respondents = ''): ParsedResearchTopic => {
   const title = clean(value);
   const focuses = pairedFocus(title.split(/\s+among\s+/i)[0]);
   const spec = focuses ? ['paired', /^/, '', ''] as const : approaches.find(([, pattern]) => pattern.test(title));
@@ -63,7 +73,16 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   const boundary = populationIndex >= 0 ? populationIndex : remainder.search(/\bin\s+/i);
   if (boundary < 1) throw new ResearchFormulationError('Add a specific respondent group and named study setting to the topic before generating objectives.');
   const issue = remainder.slice(0, boundary).trim();
-  const populationAndSetting = remainder.slice(boundary).trim();
+  let populationAndSetting = remainder.slice(boundary).trim();
+  if (populationIndex < 0 && opdLocation.test(populationAndSetting.replace(/^in\s+/i,''))) {
+    const group = clean(respondents);
+    if (!group || /^(the )?(outpatient department|opd)\b/i.test(group))
+      throw new ResearchFormulationError('Enter the respondent group in Study profile. The outpatient department is a setting, not a group of people.');
+    const location = title.slice(-populationAndSetting.length).replace(/^in\s+/i,'');
+    const site = location.match(opdLocation)![1];
+    const namedSite = site === site.toUpperCase() ? site.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(Hc|Iii|Iv)\b/g,w=>w.toUpperCase()) : site;
+    populationAndSetting = 'among '+group[0].toLowerCase()+group.slice(1)+' in the outpatient department at '+namedSite;
+  }
   const withoutConnector = populationAndSetting.replace(/^(?:among|in)\s+/i, '');
   const settingBoundary = withoutConnector.search(/\s+(?:at|in|from)\s+/i);
   if (settingBoundary < 1) throw new ResearchFormulationError('Add the named village, health facility, or other specific study setting after the respondent group.');
@@ -74,7 +93,9 @@ export const parseResearchTopic = (value = ''): ParsedResearchTopic => {
   }
   if (!hasSpecificStudySetting(setting)) throw new ResearchFormulationError('Use a named village, health centre, hospital, or other specific setting; Uganda or a district alone is too broad.');
   const relationship = approach === 'factors' ? (title.match(prefix)?.[1] || defaultRelationship).toLowerCase() : defaultRelationship;
-  const sentence = focuses ? sentenceText(issue)+' '+populationAndSetting : sentenceText(title);
+  const sentence = focuses ? sentenceText(issue)+' '+populationAndSetting :
+    populationIndex < 0 && populationAndSetting.startsWith('among ') ?
+      sentenceText(title.match(prefix)![0])+issue+' '+populationAndSetting : sentenceText(title);
   return { title: title.toUpperCase(), sentence, approach, issue, population, setting, populationAndSetting, noun, relationship, focuses };
 };
 
@@ -117,6 +138,13 @@ export const buildGeneralObjective = (topic: ParsedResearchTopic) => {
   const verb = topic.approach === 'kap' || topic.approach === 'knowledge' ? 'assess' : 'determine';
   return `To ${verb} the ${topic.sentence}.`;
 };
+
+export function outpatientObjectives(topic:ParsedResearchTopic,count:ObjectiveCount=3) {
+  if (topic.approach!=='factors' || !/\bwaiting times?\b/i.test(topic.issue) ||
+      !/\b(?:outpatients?|patients?)\b/i.test(topic.population) || !/\b(?:opd|outpatient department)\b/i.test(topic.setting)) return [];
+  const categories=['identify the individual',...(count===3?['establish the socio-economic']:[]),'assess the health facility'];
+  return categories.map(c=>'To '+c+' factors '+topic.relationship+' '+topic.issue+' '+topic.populationAndSetting+'.');
+}
 
 const measurableVerbs = 'identify|assess|explore|determine|establish|examine|evaluate|investigate|measure|estimate|describe';
 const categoryPattern = /^(?:socio-demographic|sociodemographic|socio-economic|socioeconomic|psychosocial|psycho-social|individual(?:-related)?|patient(?:-related)?|respondent(?:-related)?|health facility(?:-related)?|health-facility(?:-related)?|health worker(?:-related)?|health-worker(?:-related)?|environmental|economic|behavio(?:u)?ral|socio-cultural|sociocultural|knowledge(?:-related|-based)?|practice(?:-related)?|occupational|community(?:-related)?|institutional|service(?:-related)?)(?: and (?:economic|environmental|behavio(?:u)?ral))?$/i;

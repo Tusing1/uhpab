@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {PencilLine} from 'lucide-react';
+import {polishSection} from '@/lib/polishSection';
 import {Button} from '@/components/ui/button';
 import {managedWriting,studentWriting,writingNotice} from '@/lib/studentWriting';
 import {useReportProblem} from '@/contexts/feedbackContextValue';
@@ -10,11 +11,42 @@ import {assess,difference,sentences,correctionPrompt,localEdit,passages,reviewEd
 type Props = {context:CorrectionContext; disabled:boolean; busy:(b:boolean)=>void; apply:(html:string)=>void; preview?:boolean};
 export function SectionCorrection(props:Props){
   const [open,setOpen]=useState(false);
-  if (!props.preview) return <CorrectionReview key={JSON.stringify(props.context)} {...props}/>;
-  return <details className="my-2 min-w-0 border-y text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
+  const {context:c}=props;
+  return <>
+  {(/^chapter[1-5]$/.test(c.section)||c.id==='abstract') &&
+    <WordingPreview key={c.html} {...props}/>}
+  {!props.preview ? <CorrectionReview key={JSON.stringify(props.context)} {...props}/> :
+  <details className="my-2 min-w-0 border-y text-sm" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer py-3 font-medium text-primary">{props.preview ? 'Review and correct this section' : 'Review a passage'}</summary>
     {open && <CorrectionReview key={JSON.stringify(props.context)} {...props}/>}
-  </details>;
+  </details>}
+  </>;
+}
+
+function WordingPreview({context,disabled,apply}:Props){
+  const [result,setResult]=useState<Awaited<ReturnType<typeof polishSection>>>();
+  const [checking,setChecking]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const check=async()=>{
+    setChecking(true);setFailed(false);
+    try {setResult(await polishSection(context.html))}
+    catch {setFailed(true)}
+    finally {setChecking(false)}
+  };
+  return <div className="my-2 space-y-2 text-sm">
+    {!result && <Button type="button" variant="outline" disabled={disabled||checking} onClick={check}>
+      <PencilLine size={16} className="mr-2"/>{checking?'Checking wording...':'Polish wording'}
+    </Button>}
+    {failed && <p role="alert">Could not check this section. No text changed.</p>}
+    {result && <div className="space-y-2">
+      <p role="status">{result.changes.length ? 'Suggested edits to this section' : 'No simple wording changes found. Check the meaning and evidence separately.'}</p>
+      {result.changes.length>0 && <>
+        <ul className="list-disc pl-5">{result.changes.map((c,i)=><li key={i}><del>{c.before}</del> → <ins>{c.after}</ins></li>)}</ul>
+        <Button type="button" disabled={disabled} onClick={()=>apply(result.html)}>Use these edits</Button>
+      </>}
+      <Button type="button" variant="ghost" onClick={()=>setResult(undefined)}>Keep original</Button>
+    </div>}
+  </div>;
 }
 
 function CorrectionReview({context:c,disabled,busy,apply,preview}:Props){

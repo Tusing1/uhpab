@@ -38,7 +38,7 @@ const rules: Record<string, Record<string, PageRule>> = {
     sampleSize: [42,42,'Show how the sample size was determined and justify the method.'],
     samplingMethod: [42,43,'Name and justify the sampling method, then describe how participants are selected.'],
     inclusionExclusion: [43,43,'Separate the conditions for eligibility from reasons for excluding an otherwise eligible participant.'],
-    studyVariables: [43,43,'Identify the dependent and independent variables and how each is measured. A table can show the measures.'],
+    studyVariables: [43,43,'Identify the dependent and independent variables and how each is measured. A table is preferred. Include only variables linked to the specific objectives.'],
     researchInstruments: [43,43,'Describe the actual tools for collecting data.'],
     dataCollection: [43,44,'Explain the steps used to obtain data from participants with those tools.'],
     dataManagement: [44,44,'Explain how data are managed and which analysis methods are used.'],
@@ -84,7 +84,7 @@ export function ugandaGuide(section: string, component: string) {
 }
 
 export const ugandaProse = [
-  'Use short, direct sentences and British spelling.',
+  'Use simple English familiar to Ugandan diploma students, short direct sentences and British spelling. Prefer use to utilise, before to prior to, and start to commence. Say who will do what. Avoid inflated claims, vague filler and unsupported claims about local services or the wider literature.',
   'Retain the named population, health facility, village, sub-county or district exactly as provided. Never add a location, local statistic, permission, date or programme from an example.',
   'Use the terminology of the student’s own programme. Use health centre, labour, programme and analyse in ordinary prose. Preserve proper names, official titles, quotations and references.',
   'Avoid vague claims that unnamed experts agree. Avoid typically, complex, multifaceted, delve into, pivotal, underscores, in today’s world and other filler. Name the action or reason. Keep a technical term or approved research title intact.',

@@ -64,7 +64,7 @@ export function requiredContext(w: ChapterWorkspace, id: string): string[] {
 }
 export function inferredStudyContext(w: ChapterWorkspace): Record<string, string> {
   try {
-    const topic = parseResearchTopic(w.topic);
+    const topic = parseResearchTopic(w.topic,w.context.population);
     return { ...w.context, setting: w.context.setting?.trim() || topic.setting, population: w.context.population?.trim() || topic.population };
   } catch { return w.context; }
 }
@@ -94,6 +94,7 @@ export function workspaceWritingContext(w: ChapterWorkspace, id: string): UhpabW
     if (Array.isArray(parsed)) supportingFiles = parsed.slice(0, 3);
   } catch { /* Older drafts may not contain structured supporting files. */ }
   return { projectTitle: w.topic, projectType: w.documentType, sectionKey: w.chapterKey, componentId: id,
+    respondents: facts.population,
     componentLabel: section.title, guidelines: section, currentDraft: w.sections[id]?.content || '',
     objectiveCount: w.context.objectiveCount === '2' ? 2 : 3,
     requireEvidence: false,
@@ -117,7 +118,7 @@ export function reviewWorkspaceSection(w: ChapterWorkspace, id: string): Chapter
     const items = readResearchList(section.content);
     const count = w.context.objectiveCount === '2' ? 2 : 3;
     if (items.length !== count) throw new Error(`Keep exactly ${count} objectives, one per list item or line.`);
-    const validated = normalizeSpecificObjectives(section.content, parseResearchTopic(w.topic), count);
+    const validated = normalizeSpecificObjectives(section.content, parseResearchTopic(w.topic,w.context.population), count);
     const comparable = (item: string) => item.toLowerCase().replace(/\s+/g, ' ').replace(/[.]+$/, '').trim();
     if (validated.some((item, index) => comparable(item) !== comparable(items[index]))) throw new Error('Align each objective with the topic: action verb, distinct category, exact health issue, population and setting.');
     next = changeWorkspaceContext(w, { context: { ...w.context, objectives: items.join('\n') } });

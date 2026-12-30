@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { hasSpecificStudySetting } from "@/lib/researchFormulation";
+import { hasSpecificStudySetting, outpatientObjectives, parseResearchTopic, shortOpdTopic } from "@/lib/researchFormulation";
 import { isBarrierTopicSubject, neutralTopicSubject, topicSubjectWithPrefix } from "@/lib/topicWording";
 
 type TopicSuggestion = {
@@ -32,6 +32,7 @@ type TopicSuggestion = {
   studyArea: string;
   subject: string;
   patternId: string;
+  objectives?: string[];
 };
 
 type TopicPattern = {
@@ -359,15 +360,22 @@ export default function ResearchTopicGenerator() {
     }
 
     const effectivePopulation = formatRespondents(targetPopulation, respondentAge);
-    const suggestions = pickSupportPatterns(selectedPattern, subject).map((pattern) => {
+    const compact = selectedPattern.id === 'factors' && shortOpdTopic(researchProblem, subject, studyArea);
+    const suggestions = (compact ? [selectedPattern] : pickSupportPatterns(selectedPattern, subject)).map((pattern) => {
       const outcome = inferOutcome(subject, pattern.id);
+      const topic = compact || buildTopic(pattern, subject, effectivePopulation, studyArea);
+      let objectives:string[] = [];
+      if (compact) {
+        try { objectives = outpatientObjectives(parseResearchTopic(topic, effectivePopulation)); }
+        catch (error) { toast.error((error as Error).message); }
+      }
       return {
-        topic: buildTopic(pattern, subject, effectivePopulation, studyArea),
-        iv: pattern.iv,
+        topic, objectives,
+        iv: objectives.length ? 'Individual, socio-economic and health facility factors' : pattern.iv,
         dv: pattern.dv(subject, outcome),
         reason: pattern.fits,
         population: effectivePopulation,
-        studyArea: cleanPhrase(studyArea),
+        studyArea: compact ? studyArea.trim() : cleanPhrase(studyArea),
         subject,
         patternId: pattern.id,
       };
@@ -594,6 +602,10 @@ export default function ResearchTopicGenerator() {
                         <Badge variant="secondary">Option {index + 1}</Badge>
                       </div>
                       <h3 className="text-lg font-semibold leading-snug">{suggestion.topic}</h3>
+                      {suggestion.objectives?.length ? <div className="mt-3 text-sm">
+                        <h4 className="font-semibold">Suggested specific objectives</h4>
+                        <ol className="mt-2 list-decimal space-y-2 pl-5">{suggestion.objectives.map(item=><li key={item}>{item}</li>)}</ol>
+                      </div> : null}
                       <p className="mt-2 text-sm text-muted-foreground">{suggestion.reason}</p>
                       <div className="mt-3 grid gap-2 rounded-md bg-muted/50 p-3 text-sm">
                         <p><span className="font-medium">Independent variable:</span> {suggestion.iv}</p>

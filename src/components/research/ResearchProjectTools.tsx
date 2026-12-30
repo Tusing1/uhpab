@@ -153,6 +153,16 @@ export default function ResearchProjectTools({ form, type, disabled, onChange, o
     return <details open={expanded} ref={detailsRef} onToggle={e => { setOpen(e.currentTarget.open); onOpenChange?.(e.currentTarget.open); }} className="my-4 border-y py-3"><summary className="cursor-pointer text-sm font-semibold">Study tools</summary><div className="mt-4 min-w-0 space-y-4">
     <Tabs value={tab} onValueChange={setTab}><TabsList className="grid h-auto w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal md:grid-cols-4"><TabsTrigger value="profile">Study profile</TabsTrigger><TabsTrigger value="alignment">Consistency</TabsTrigger><TabsTrigger value="instrument">Questionnaire / guide</TabsTrigger><TabsTrigger value="readiness">Readiness</TabsTrigger></TabsList>
       <TabsContent value="profile" className="space-y-4"><p className="break-words text-sm font-medium">{form.title}</p>
+        {type==='proposal' && !form.chapters._annualSeries && <details className="border-b pb-3 text-sm">
+          <summary className="cursor-pointer font-medium text-primary">Field survey design and sampling</summary>
+          <div className="mt-2 space-y-2">
+            <p><strong>Cross-sectional study:</strong> Assess each person once during the study period. State what you will measure. Differences between groups do not prove cause.</p>
+            <p><strong>Systematic random sampling:</strong> For ordered arrivals, divide expected eligible arrivals by the target to plan the interval. Pick a random start, then invite every kth eligible person.</p>
+            <p><strong>Simple random sampling:</strong> With a complete list, number eligible people and draw the required numbers without replacement.</p>
+            <p><strong>Stratified random sampling:</strong> Specify the groups and numbers needed from each, then select randomly within each group.</p>
+            <a className="inline-block text-primary underline" href="https://nursesrevisionuganda.com/study-population-sampling/" target="_blank" rel="noreferrer">Nurses Revision Uganda sampling notes</a>
+          </div>
+        </details>}
         {guide.length > 0 && <div className="space-y-2 border-l-2 border-primary pl-3 text-sm">
           <p className="font-medium">Two objectives suggested by your title</p>
           <ol className="list-decimal space-y-1 pl-5">{guide.map(line => <li key={line}>{line}</li>)}</ol>

@@ -66,7 +66,7 @@ function scopedReviewFingerprint(content: string, title: string, chapters: Chapt
   const context = { ...chapters._studyContext };
   // Persisting the same title-derived facts during generation is not a study change.
   try {
-    const topic = parseResearchTopic(title);
+    const topic = parseResearchTopic(title,context.population);
     context.setting = context.setting?.trim() || topic.setting;
     context.population = context.population?.trim() || topic.population;
   } catch { /* Incomplete titles have no inferred facts. */ }

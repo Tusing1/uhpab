@@ -14,7 +14,7 @@ import {generateWriting,hasPersonalDeepSeek} from '@/lib/personalWritingProvider
 import {proposalGroups,readNotesDraft} from '@/lib/proposalNotes';
 import {generateResearchResponse} from '@/integrations/gemini';
 import {SectionCorrection} from './SectionCorrection';
-import {draftQuality} from '@/lib/draftQuality';
+import {draftQuality,variableTableIssues} from '@/lib/draftQuality';
 import type {StudentPlan} from '@/lib/studentPlan';
 
 export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,published=false}:{
@@ -115,6 +115,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
       const items=[];
       for(const item of sections){
         const review=draftQuality(group.section,item.id,item.html,notes,refs);
+        if(item.id==='studyVariables'&&!published)review.issues.push(...variableTableIssues(item.html,objectives));
         if(result.problems.some(message=>message.startsWith(item.id+':')))
           review.issues.push('Check the flagged evidence and completeness before inserting.');
         else if(notice&&['background','statementOfProblem','body','introduction'].includes(item.id))
@@ -151,7 +152,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
         <textarea className="mt-1 block min-h-40 w-full rounded border p-3" maxLength={16000} disabled={!!preview||!!repair||loading||!!series} value={notes} onChange={e=>setNotes(e.target.value)}/>
       </label>
       {['chapter1','chapter2'].includes(group.section)&&<p>Drafting can look up studies in Europe PMC using public topic terms. Review the abstracts and APA references before inserting the draft.</p>}
-      <p>Your title, notes and selected evidence go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Notes and previews are temporary.</p>
+      <p>Your title, notes, saved objectives and selected evidence go to {managedWriting?'DeepSeek or Gemini':hasPersonalDeepSeek()?'DeepSeek':'Gemini'}. Exclude personal details. Notes and previews are temporary.</p>
       {managedWriting&&index<2&&!preview&&!repair&&<label className="flex items-start gap-2">
         <input type="checkbox" className="mt-1" checked={automatic} disabled={loading} onChange={e=>setAutomatic(e.target.checked)}/>
         <span>Check evidence and section length automatically
@@ -197,13 +198,14 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
 
           <details><summary className="cursor-pointer py-2 font-medium">Preview · {words} words · {characters} characters of prose</summary>
           <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/></details>
-          {item.id!=='introduction' && <SectionCorrection preview disabled={disabled||loading||!ready} busy={busy}
+          <SectionCorrection preview disabled={disabled||loading||!ready} busy={busy}
             context={{section:group.section,id:item.id,html:item.html,notes,refs,sources:preview.papers.length?preview.papers:sources}}
             apply={html=>{
               const review=draftQuality(group.section,item.id,html,notes,refs);
+              review.issues=[...new Set([...item.review.issues,...review.issues])];
               setPreview({...preview,items:preview.items.map(x=>x.id===item.id?{...x,html,review}:x)});
               setSelected(ids=>ids.filter(id=>id!==item.id));
-            }}/>}
+            }}/>
           </div>})}
         <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
           const rest=available.filter(item=>!selected.includes(item.id));

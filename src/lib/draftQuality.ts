@@ -2,6 +2,22 @@ import { manuscriptPlainText } from './manuscriptContent';
 import { extractResearchCitations } from './researchCitations';
 import { referenceRisks } from './sourceReview';
 import { draftWarnings, previewChecks } from './proposalNotes';
+import {readResearchList} from './researchFormulation';
+
+export function variableTableIssues(html:string,objectives:string) {
+  const goals=readResearchList(objectives).filter(x=>/^to\s/i.test(x));
+  if(goals.length<2 || goals.length>3 || !/<table\b/i.test(html))return [];
+  const rows=Array.from(html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi),m=>manuscriptPlainText(m[1]).toLowerCase());
+  rows.shift();
+  if(rows.length!==goals.length)return ['Use one row for each of the '+goals.length+' specific objectives. Describe shared outcomes below the table.'];
+  const key=(value:string)=>value.toLowerCase().replace(/[\s-]/g,'');
+  const issues:string[]=[];
+  goals.forEach((goal,i)=>{
+    const category=goal.match(/^to\s+\w+\s+(?:the\s+)?(individual|socio[- ]?economic|health[- ]facility)(?:[- ]related)?\s+factors\b/i)?.[1];
+    if(category && !key(rows[i]).includes(key(category)))issues.push('Check row '+(i+1)+': objective '+(i+1)+' covers '+category+' factors.');
+  });
+  return issues;
+}
 
 function percentages(text:string) {
   return Array.from(text.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:%|per\s+cent\b|percent\b)/gi), m=>Number(m[1]));
@@ -55,6 +71,12 @@ export function draftQuality(section:string,id:string,html:string,notes:string,r
   const metrics=previewChecks(section,id,html);
   const text=manuscriptPlainText(html);
   const issues=[...metrics.issues,...draftWarnings(notes,text)];
+  if (id==='studyDesign' && /\b(?:cross[ -]?sectional|one[- ]visit survey)\b/i.test(notes)
+      && !/\bcross[ -]?sectional\b/i.test(text))
+    issues.push('The draft does not name the planned cross-sectional design. Check the study design before inserting.');
+  if (id==='samplingMethod' && /\bsystematic (?:random )?sampling\b/i.test(notes)
+      && (!/\bsystematic\b/i.test(text) || !/\brandom(?:ly)?\b/i.test(text) || !/\b(?:interval|every)\b/i.test(text)))
+    issues.push('Check systematic sampling: explain the interval, random start and how each later patient is selected.');
   if(['background','statementOfProblem','body'].includes(id)) {
     const known=new Set(percentages(notes));
     const extra=[...new Set(percentages(text))].filter(n=>!known.has(n));

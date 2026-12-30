@@ -7,6 +7,7 @@ import {
   buildResearchQuestions,
   formulationListHtml,
   normalizeSpecificObjectives,
+  outpatientObjectives,
   parseResearchTopic,
   readResearchList,
   ResearchFormulationError,
@@ -34,6 +35,7 @@ export interface UhpabSectionGuidelines {
 }
 
 export interface UhpabWritingContext {
+  respondents?: string;
   projectTitle?: string;
   analysedRecords?: number;
   projectType?: 'proposal' | 'report' | string;
@@ -159,7 +161,7 @@ const isFormulationSection = (context: UhpabWritingContext) => context.sectionKe
   && ['generalObjective', 'specificObjectives', 'researchQuestions'].includes(context.componentId);
 
 const getAlignedQuestionsHtml = (context: UhpabWritingContext) => {
-  const topic = parseResearchTopic(context.projectTitle);
+  const topic = parseResearchTopic(context.projectTitle,context.respondents);
   const objectives = readResearchList(context.specificObjectives);
   const count = context.objectiveCount ?? (objectives.length === 2 ? 2 : 3);
   if (objectives.length !== count) throw new ResearchFormulationError(`Save your ${count} specific objectives before generating their research questions.`);
@@ -208,10 +210,12 @@ const getResearchObjectivesIntroHtml = () =>
   '<p>The objectives of the study are organized into one general objective and specific objectives that guide data collection and analysis.</p>';
 
 const getGeneralObjectiveStarterHtml = (context: UhpabWritingContext) =>
-  `<p>${escapeHtml(buildGeneralObjective(parseResearchTopic(context.projectTitle)))}</p>`;
+  `<p>${escapeHtml(buildGeneralObjective(parseResearchTopic(context.projectTitle,context.respondents)))}</p>`;
 
 const getSpecificObjectivesStarterHtml = (context: UhpabWritingContext) => {
-  const topic = parseResearchTopic(context.projectTitle);
+  const topic = parseResearchTopic(context.projectTitle,context.respondents);
+  const suggested = outpatientObjectives(topic,context.objectiveCount);
+  if (suggested.length) return formulationListHtml(suggested);
   if (topic.focuses || topic.approach === 'kap' || topic.approach === 'knowledge') {
     return formulationListHtml(normalizeSpecificObjectives('', topic, context.objectiveCount ?? 3));
   }
@@ -229,7 +233,7 @@ const getScopeStarterHtml = (context: UhpabWritingContext) => {
   let content = '[study variables or themes] among [study population]';
   let place = 'at [study site], [district]';
   try {
-    const topic = parseResearchTopic(context.projectTitle);
+    const topic = parseResearchTopic(context.projectTitle,context.respondents);
     const title = context.projectTitle!.trim().replace(/[.?!]+$/, '').replace(/\s+/g, ' ');
     const start = title.length - topic.setting.length;
     const prefix = title.slice(0,start).match(/\s+(at|in|from)\s+$/i);
@@ -495,7 +499,9 @@ export const getUhpabSectionContract = (context: UhpabWritingContext) => {
   };
   if (context.sectionKey === 'chapter1' && context.componentId === 'specificObjectives') {
     try {
-      const approach = parseResearchTopic(context.projectTitle).approach;
+      const topic = parseResearchTopic(context.projectTitle,context.respondents);
+      if (outpatientObjectives(topic).length) return {...contract,mode:'deterministic' as const};
+      const approach = topic.approach;
       if (approach === 'paired' || approach === 'kap' || approach === 'knowledge') return { ...contract, mode: 'deterministic' as const };
     } catch (failure) {
       // Contract metadata must not prevent manual editing of a legacy topic.
@@ -538,7 +544,7 @@ export const buildUhpabGenerationPrompt = (context: UhpabWritingContext, action:
   const citationPolicy = sectionCitationPolicy(context.sectionKey, context.componentId);
   const budget = sectionDraftBudget(context.sectionKey, context.componentId);
   const formulationRules = isFormulationSection(context)
-    ? buildFormulationRules(parseResearchTopic(context.projectTitle), context.objectiveCount ?? 3)
+    ? buildFormulationRules(parseResearchTopic(context.projectTitle,context.respondents), context.objectiveCount ?? 3)
     : '';
   const knownCitationList = (context.knownSources || [])
     .map((source) => {
@@ -729,7 +735,7 @@ const normalizeDraft = (value = '', context: UhpabWritingContext) => {
   if (contract.maxParagraphs && paragraphCount > contract.maxParagraphs) throw new Error(`Use at most ${contract.maxParagraphs} paragraphs for this section. No paragraphs were removed.`);
 
   if (context.sectionKey === 'chapter1' && context.componentId === 'specificObjectives') {
-    return formulationListHtml(normalizeSpecificObjectives(bodyOnly, parseResearchTopic(context.projectTitle), context.objectiveCount ?? 3));
+    return formulationListHtml(normalizeSpecificObjectives(bodyOnly, parseResearchTopic(context.projectTitle,context.respondents), context.objectiveCount ?? 3));
   }
 
   if (context.sectionKey === 'chapter1' && context.componentId === 'background') {

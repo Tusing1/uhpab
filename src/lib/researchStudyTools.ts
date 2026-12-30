@@ -18,9 +18,9 @@ export const studyFields: Array<{
     { key: 'setting', label: 'Study setting', placeholder: 'The named health facility or community and district.' },
     { key: 'population', label: 'Respondent group', placeholder: 'Who will participate? Keep the population and ages aligned with your topic.' },
     { key: 'objectives', label: 'Specific objectives', placeholder: 'One objective per line. Keep the exact population and setting at the end of each.' },
-    { key: 'design', label: 'Study design and approach', placeholder: 'The actual study design, approach and a short reason for choosing it.' },
+    { key: 'design', label: 'Study design and approach', placeholder: 'For a one-visit survey: cross-sectional design, approach and reason.' },
     { key: 'sample', label: 'Sample size and justification', placeholder: 'Confirmed sample size, calculation or method and assumptions. Do not guess inputs.' },
-    { key: 'sampling', label: 'Sampling method', placeholder: 'How respondents will be selected.' },
+    { key: 'sampling', label: 'Sampling method', placeholder: 'Name the method and explain exactly how you will select each respondent.' },
     { key: 'period', label: 'Study period', placeholder: 'Planned or actual dates, including the year.' },
 ];
 export const studySection = (form: WritingForm, chapter: string): Record<string, string> => {
@@ -77,7 +77,7 @@ export function confirmStudyProfile(form: WritingForm, type: 'proposal' | 'repor
         const items = readResearchList(profile.objectives);
         if (items.length !== count)
             throw new Error(`Keep exactly ${count} specific objectives before confirming.`);
-        const aligned = normalizeSpecificObjectives(profile.objectives, parseResearchTopic(form.title), count);
+        const aligned = normalizeSpecificObjectives(profile.objectives, parseResearchTopic(form.title,profile.population), count);
         if (aligned.some((item, i) => objectiveAlignmentKey(item) !== objectiveAlignmentKey(items[i])))
             throw new Error('Align each objective with your exact topic before confirming.');
     }
@@ -104,7 +104,7 @@ export function consistencyChecks(form: WritingForm, type: 'proposal' | 'report'
     const checks: StudyCheck[] = [];
     const add = (id: string, status: StudyCheck['status'], title: string, detail: string, section = 'chapter1', component = 'specificObjectives') => checks.push({ id, status, title, detail, section, component });
     try {
-        const parsed = parseResearchTopic(form.title);
+        const parsed = parseResearchTopic(form.title,profile.population);
         add('topic', 'passed', 'Topic structure', 'A specific issue, respondent group and setting can be identified.');
         const general=plainChapterText(studySection(form,'chapter1').generalObjective||'');
         const generalIssue=general.replace(/^to\s+(?:assess|determine|identify|explore|establish|examine|evaluate|describe)\s+(?:the\s+)?/i,'');

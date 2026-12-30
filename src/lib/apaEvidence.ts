@@ -1,7 +1,7 @@
 import { findingIssue, findingNumbers } from './findingCheck';
 import type { ChapterSource } from './chapterWorkspace';
 import { extractResearchCitations, hasReadableResearchReference } from './researchCitations';
-import { paperRegion, searchStudies, topicPhrases } from './publicStudies';
+import { isOutpatientSearch, outpatientStudy, paperRegion, searchStudies, topicPhrases } from './publicStudies';
 
 const plain=(s:string)=>s.replace(/<\/(?:p|li|h[1-6])>|<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,' ').replace(/&amp;/gi,'&').replace(/&nbsp;/gi,' ').replace(/[ \t]+/g,' ').trim();
 const keyOf=(s:ChapterSource)=>extractResearchCitations(s.citationText||'')[0]?.key;
@@ -55,6 +55,7 @@ export async function prepareStudies(title:string,component:string,saved:Chapter
     try{
       const relevant=(s:ChapterSource)=>{
         const headline=s.title.toLowerCase();
+        if(isOutpatientSearch(terms))return Number(paperRegion(s)===0)*4+Number(/\b(nigeria|ghana|south africa|kenya|ethiopia|tanzania|rwanda|malawi)\b/i.test(headline))*2+Number(/waiting time|patient flow/.test(headline));
         const clinical=/\b(nurses?|staff|healthcare workers?|health workers?|clinicians?)\b/i.test(title);
         const contact=clinical && /\b(?:hospital|care workers?|healthcare|health facilities|nurs\w+|staff|clinical|hospitalised|inpatient|ward|health workers?)\b/i.test(headline);
         const timing=/\b(?:timing|attendance)\b/i.test(title) && /antenatal/i.test(title);
@@ -68,7 +69,7 @@ export async function prepareStudies(title:string,component:string,saved:Chapter
       const wider=found.filter(s=>paperRegion(s)<0);
       const ordered=component==='background'?[...local.slice(0,2),...regional.slice(0,2),...wider.slice(0,2),...found]:found;
       for(const study of ordered){
-        if(study.pmid && !terms.some(t=>study.title.toLowerCase().includes(t.toLowerCase())))continue;
+        if(study.pmid && (isOutpatientSearch(terms) ? !outpatientStudy(study.title) : !terms.some(t=>study.title.toLowerCase().includes(t.toLowerCase()))))continue;
         if(!usableStudy(study)||[...allSaved,...candidates].some(s=>s.apaReference&&(workId(s)===workId(study)||keyOf(s)===keyOf(study))))continue;
         candidates.push(study);
       }

@@ -2,6 +2,7 @@ import type { ChapterSource } from './chapterWorkspace';
 
 // Only these public phrases, never free text or facility names, leave the editor automatically.
 const concepts = [
+  'waiting time|waiting times|patient waiting time|outpatient waiting time',
   'dtp vaccine|dtp1|dtp3|dpt1|dpt3|pentavalent vaccine',
   'vaccination coverage|vaccine coverage|immunisation coverage|immunization coverage',
   'hand hygiene|handwashing|hand washing','exclusive breastfeeding|exclusive breast feeding','breastfeeding|breast feeding',
@@ -30,6 +31,8 @@ const plain=(s:unknown)=>typeof s==='string'?s.replace(/<[^>]*>/g,' ').replace(/
 const norm=(s:string)=>' '+plain(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
 export function topicPhrases(title:string) {
   const focus=norm(title.split(/\b(?:among(?:st)?|at|in patients|in mothers|in nurses|in children)\b/i)[0]);
+  if (/\bwaiting times?\b/.test(focus) && /\b(?:outpatients?|opd)\b/i.test(title))
+    return ['waiting time','waiting times','outpatient'];
   return concepts.map(synonyms=>({synonyms,index:Math.min(...synonyms.map(s=>focus.indexOf(norm(s))).filter(i=>i>=0))}))
     .filter(c=>Number.isFinite(c.index)).sort((a,b)=>a.index-b.index||b.synonyms[0].length-a.synonyms[0].length)[0]?.synonyms || [];
 }
@@ -42,7 +45,7 @@ type Paper={
 const choice=(values:string[])=>values.length>1?'('+values.join(' OR ')+')':values[0];
 const region=['Uganda','Kenya','Tanzania','Rwanda','Burundi','Ethiopia','South Sudan','East Africa','Africa'];
 export const paperRegion=(s:ChapterSource)=>region.findIndex(t=>norm(s.title+' '+s.notes).includes(norm(t)));
-function finding(text:string) {
+function finding(text:string, outpatient=false) {
   // Retain complete abstract sentences for inspection. A title alone is never a finding.
   // "Health outcomes" in the background is not the start of the results.
   const heading = /(?:^|\s)(?:results?|findings|outcomes)(?: and discussion)?\s*:\s*/i;
@@ -52,6 +55,7 @@ function finding(text:string) {
   const sentences=body.split(/(?<=[.?!])\s+(?=[A-Z0-9])/).filter(s=>s.length>=35&&s.length<550&&!/^(?:objectives?|background|methods?|aims?|trial registration)\b/i.test(s));
   const matches=sentences.filter(s=>!/(?:^|\s)(?:objectives?|aim(?:s|ed)?|sought to|designed to|purpose (?:of|was)|we (?:investigated|examined|assessed|explored)|protocol|will be|will evaluate|we propose|trial registration)\b/i.test(s)&&/\b(?:reported|observed|identified|showed|found|associated|barriers?|facilitators?|increased|decreased|experienced|revealed|indicated|determinants?|challenges?|predictors?|higher|lower)\b|\d\s*%/i.test(s));
   if(!matches.length) return '';
+  if(outpatient)matches.sort((a,b)=>Number(/wait(?:ing)?\s+time|patient flow|queue/i.test(b))-Number(/wait(?:ing)?\s+time|patient flow|queue/i.test(a)));
   const best=matches.find(s=>!/\b(?:were aged|response rate|participants were enrolled|were interviewed|were recruited)\b/i.test(s))||matches[0];
   const second=matches.find(s=>s!==best&&best.length+s.length<550);
   return [best,second].filter(Boolean).join(' ');
@@ -68,7 +72,7 @@ export function publishedStudy(row:Paper,terms:string[],year=new Date().getFullY
   const volume=plain(row.journalInfo?.volume), issue=plain(row.journalInfo?.issue);
   const pages=plain(row.pageInfo).replace(/(\d)-(?=\d)/g,'$1–');
   const people=row.authorList?.author;
-  const result=finding(abstract);
+  const result=finding(abstract,isOutpatientSearch(terms));
   if(!journal||!result||!Array.isArray(people)||!people.length)return null;
   const surnames=people.map(a=>plain(a?.lastName)||plain(a?.collectiveName));
   if(surnames.some(n=>!n||n.length>125||/[<>[\]{}]/.test(n)))return null;
@@ -89,15 +93,25 @@ export function publishedStudy(row:Paper,terms:string[],year=new Date().getFullY
   return {id:'pubmed-'+pmid,title,year:String(row.pubYear),authors,citationText:'('+byline+', '+row.pubYear+')',apaReference,url,
     notes:[place?'Abstract mentions '+place+'.':'',methods,result].filter(Boolean).join(' '),intendedUse:'',location:'Abstract',pmid,journal,volume};
 }
+export const isOutpatientSearch=(terms:string[])=>terms.includes('waiting time')&&terms.includes('outpatient');
+export const outpatientStudy=(title:string)=>/\b(out[ -]?patients?|opd|primary (?:health )?care|ambulatory|health facilities|health insurance|client satisfaction)\b/i.test(title)
+  && /\b(wait(?:ing)?|time|flow|queues?|satisfaction|experiences?|perspectives?|perceptions?|quality|responsiveness|preferences|choice|scheduling)\b/i.test(title)
+  && !/\b(surgery|surgical|transplant|oncology|psychiatric|psychiatry|mental (?:health|illness)|paediatric|pediatric|children|emergency|referral to|chemotherapy|radiotherapy|psychotherapy|appointments?|specialist|equipment|pharmacy|wound care|pain intensity|diagnostic testing|online scheduling)\b/i.test(title);
 export async function searchStudies(phrases:string[],request:typeof fetch=fetch,signal?:AbortSignal):Promise<ChapterSource[]>{
   const terms=phrases.filter(s=>/^[\p{L}0-9 '-]{3,80}$/u.test(s)&&s.trim().split(/\s+/).length<=9).slice(0,3);
   if(!terms.length)throw Error('Enter a short public health topic without names or facility details.');
   const year=new Date().getFullYear();
-  const focus=choice(terms.map(t=>'TITLE_ABS:"'+t+'"'));
+  const focus=isOutpatientSearch(terms)
+    ? '(TITLE_ABS:"waiting time" OR TITLE_ABS:"waiting times") AND (TITLE_ABS:outpatient OR TITLE_ABS:outpatients OR TITLE_ABS:"primary care" OR TITLE_ABS:OPD)'
+    : choice(terms.map(t=>'TITLE_ABS:"'+t+'"'));
   const locations=['TITLE_ABS:Uganda',choice(region.slice(1).map(t=>'TITLE_ABS:"'+t+'"')),''];
+  if(isOutpatientSearch(terms))locations.splice(2,0,'(TITLE_ABS:Nigeria OR TITLE_ABS:Ghana OR TITLE_ABS:"South Africa")');
   const parts=await Promise.allSettled(locations.map(async location=>{
-    const query=['SRC:MED','HAS_ABSTRACT:y','PUB_YEAR:['+(year-10)+' TO '+year+']',focus,location].filter(Boolean).join(' AND ');
-    const params=new URLSearchParams({query,format:'json',resultType:'core',pageSize:'30'});
+    const queryFocus=isOutpatientSearch(terms)&&location==='TITLE_ABS:Uganda'
+      ? '(TITLE_ABS:"waiting time" OR TITLE_ABS:"waiting times" OR (TITLE_ABS:outpatient AND TITLE_ABS:"patient satisfaction"))'
+      : focus;
+    const query=['SRC:MED','HAS_ABSTRACT:y','PUB_YEAR:['+(year-10)+' TO '+year+']',queryFocus,location].filter(Boolean).join(' AND ');
+    const params=new URLSearchParams({query,format:'json',resultType:'core',pageSize:isOutpatientSearch(terms)?'65':'30'});
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     if(signal?.aborted)cancel();

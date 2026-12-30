@@ -22,13 +22,13 @@ export const proposalGroups = [
     body:'Aim for 1,550-1,850 words of comparative literature in 2.1 when supported. Use at least 20 author-year citations drawn from the supplied evidence. Never pad or repeat a citation to meet a count. Never infer page count from word count. Use numbered h3 subheadings beginning at 2.1.1 in objective order. Compare methods, populations and findings. Synthesize differences and limitations. End with the local gap. Use every relevant supplied study, without overstating abstract evidence.'}},
   {label:'Design and sampling',section:'chapter3',fields:{
     introduction:previewPrompt('chapter3')+' Use future tense for planned methods.',
-    studyDesign:'One paragraph in three short sentences. Name the design, justify it for the two or three measures and explain its principal limit. Do not repeat the full objectives, age range, dates or location. Aim for 50 words, maximum 65.',
+    studyDesign:'For a new one-visit survey use a descriptive cross-sectional design unless a different design is confirmed. State the design and approach, why they fit and the limit on causal claims. One paragraph in three short sentences. Do not repeat the full objectives, age range, dates or location. Aim for 50 words, maximum 65.',
     studySetting:'Give verified location and rationale; distinguish planned access. Aim for 90-150 words, only where facts support it.',
     studyPopulation:'Define target and accessible populations. Maximum 65 words.',
     sampleSize:'Match the margin of error to the formula (a divisor of 0.10 squared means 10%, not 5%). Explain the supplied calculation, assumptions, rounding, nonresponse and alternative for a small population. No invented enrolment.',
     samplingMethod:'Give a reproducible selection procedure using the supplied decisions.',
     inclusionExclusion:'Separate eligibility, exclusions and voluntary participation.',
-    studyVariables:'Operationalise each outcome, scale, denominator and missing-value rule. Use table headings Variable, Definition and Measurement. Keep age band descriptive unless the study actually tests an association.'}},
+    studyVariables:'Use a table with headings Objective, Study variable and Measurement. Number the first column in objective order. Describe shared dependent variables in a short paragraph below the table.'}},
   {label:'Collection and analysis',section:'chapter3',fields:{
     researchInstruments:'Describe the instrument, objective mapping and validation status.',
     dataCollection:'Outline recruitment, consent, administration and secure collection in sequence.',
