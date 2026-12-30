@@ -1,5 +1,15 @@
 export const PILOT_PREFIX = '[Practice 43] ';
 export const pilotTopics = ['Hand hygiene', 'Antenatal care', 'Cervical screening'] as const;
+const assignments:Record<typeof pilotTopics[number],string>={
+  'Hand hygiene':'hand-hygiene',
+  'Antenatal care':'antenatal-care',
+  'Cervical screening':'cervical-screening',
+};
+export const pilotPaths=pilotTopics.map(topic=>'/projects/practice?pilot=43&topic='+assignments[topic]);
+export function pilotTopicIndex(params:URLSearchParams) {
+  if(params.get('pilot')!=='43')return 0;
+  return Math.max(0,pilotTopics.findIndex(topic=>assignments[topic]===params.get('topic')));
+}
 export const pilotChecks = [
   ['focus', 'Topic and objectives', 'Do both objectives match the study topic?'],
   ['methods', 'Questionnaire', 'Does each question measure its objective?'],

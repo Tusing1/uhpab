@@ -7,7 +7,18 @@ const aliases: Record<string, string> = {
   who: 'worldhealthorganization', worldhealthorganisation: 'worldhealthorganization',
   unicef: 'unitednationschildrensfund',
   iarc: 'internationalagencyforresearchoncancer',
+  ubos: 'ugandabureauofstatistics',
+  uhpab: 'ugandahealthprofessionsassessmentboard',
 };
+export function organisationNames(author:string) {
+  const name=author.replace(/\s+\[[A-Z]+\]$/, '').trim();
+  const key=name.toLowerCase().replace(/[^a-z]/g,'');
+  const canonical=aliases[key] ?? key;
+  const short=Object.keys(aliases).find(a=>a.length<=6 && aliases[a]===canonical);
+  if(!short || (key===short && name!==short.toUpperCase())) return [author];
+  const acronym=short.toUpperCase();
+  return [...new Set([author,name,acronym,name+' ['+acronym+']'])];
+}
 const authorKey = (author: string) => {
   const first = author.replace(/\s*\[[^\]]+\]/g, '').split(/\s+(?:et\s+al\.?|and)\b|\s*&\s*|,/i)[0];
   const key = first.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');

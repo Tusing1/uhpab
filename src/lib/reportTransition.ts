@@ -104,12 +104,32 @@ export function reviewedRecordCount(c:Chapters){
   return totals.size===1?[...totals][0]:undefined;
 }
 
-export function reportNumbers(text:string){
-  const issues:string[]=[];
-  for(const match of text.matchAll(/\b(\d+)\s*(?:of|\/)\s*(\d+)(?: respondents with valid answers| valid (?:simulated )?responses)?\s*\(\s*(\d+(?:\.\d+)?)\s*%\)/gi)){
-    const [,n,d,p]=match;
-    if(!+d||+n>+d||Math.abs(+p-100*+n/+d)>0.5*10**-(p.split('.')[1]?.length||0)+1e-8)
-      issues.push(match[0]);
-  }
+export function resultArithmetic(text:string){
+  const issues = new Map<string,string>();
+  // Require an explicit base. Never substitute the full sample for valid answers.
+  const count = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
+  const ratio = count + String.raw`\s*(?:out\s+of|of|\/)\s*` + count;
+  const people = String.raw`(?:\s+(?:respondents with valid answers|(?:valid )?(?:simulated )?(?:responses|records|answers)|participants|respondents|nurses|mothers|students|trainees|midwives|women|children))?`;
+  const pct = String.raw`(\d+(?:\.\d+)?)\s*%`;
+  const patterns = [
+    ratio + people + String.raw`\s*\(\s*` + pct,
+    pct + String.raw`\s*\(\s*` + ratio + people,
+  ];
+  patterns.forEach((pattern,index)=>{
+    for(const m of text.matchAll(new RegExp('(?<![\\d.,/+-])\\b'+pattern+'\\s*\\)','gi'))){
+      const [a,b,p] = index ? [m[2],m[3],m[1]] : [m[1],m[2],m[3]];
+      const n=Number(a.replace(/,/g,'')), d=Number(b.replace(/,/g,''));
+      if(!Number.isSafeInteger(n)||!Number.isSafeInteger(d))continue;
+      const places=p.split('.')[1]?.length||0;
+      const actual=100*n/d;
+      if(!d||n>d) issues.set(m[0],'Check the count and denominator against the original data.');
+      else if(+p>100 || Math.abs(+p-actual)>0.5*10**-places+1e-8)
+        issues.set(m[0],'If the counts are correct, '+a+' of '+b+' is '+Number(actual.toFixed(Math.min(6,Math.max(1,places))))+'%. Check the source table.');
+    }
+  });
   return issues;
+}
+
+export function reportNumbers(text:string){
+  return [...resultArithmetic(text).keys()];
 }

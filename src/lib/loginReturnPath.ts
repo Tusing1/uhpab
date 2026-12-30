@@ -1,3 +1,5 @@
+import {pilotPaths, pilotTopics} from './practicePilot';
+
 const fallback = '/dashboard';
 const localOrigin = 'https://app.invalid';
 
@@ -37,6 +39,7 @@ const destinations = new Map([
   ['/getting-started', 'the research guide'],
   ['/projects', 'your research projects'],
   ['/projects/practice?pilot=43', 'the guided practice pilot'],
+  ...pilotPaths.map((path,i):[string,string]=>[path,'the '+pilotTopics[i]+' practice pilot']),
   ['/projects/new', 'your new project'],
   ['/projects/new?type=proposal', 'your proposal'],
   ['/projects/new?type=proposal&from=signup', 'your proposal'],

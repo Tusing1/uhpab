@@ -6,6 +6,22 @@ Status: tooling prepared. Recruitment and original-work testing are separate dec
 
 The pilot URL selects an optional questionnaire on the existing signed-in practice page. It is not an invitation token or a private access boundary. Anyone signed in with the link may see it. The reviewer perspective is self-reported, not an application permission. Practice does not save projects. Do not use original coursework, personal information, patient records or school submissions.
 
+## First three students
+
+Send just the assigned link and the participant brief below to each volunteer individually. Each uses their own student login. The link preselects a topic, not a student. If confirmation returns to the dashboard, reopen the same link. Test across at least one phone and one computer.
+
+| Slot | Assigned practice | Suggested device | A1 yes | B1 yes | Misinterpretation to watch for |
+| --- | --- | --- | --- | --- | --- |
+| 1 | [Hand hygiene](https://uhpab-study.pages.dev/projects/practice?pilot=43&topic=hand-hygiene) | Android Chrome | 17/29 (58.6%) | 9/30 (30.0%) | Self-report is not observed compliance. |
+| 2 | [Antenatal care](https://uhpab-study.pages.dev/projects/practice?pilot=43&topic=antenatal-care) | Laptop | 12/29 (41.4%) | 15/30 (50.0%) | Transport costs do not establish why attendance was delayed. |
+| 3 | [Cervical screening](https://uhpab-study.pages.dev/projects/practice?pilot=43&topic=cervical-screening) | Another phone | 20/29 (69.0%) | 8/30 (26.7%) | Ever screened does not mean screened during the study month. |
+
+Facilitator only: all three exercises use 30 simulated responses, with one blank on A1. Keep the expected answers out of the initial message. A rounding difference at whole-number precision need not be an error. Compare the counts against both Chapter Four and the interpretation in Chapter Five. The source entry must support the claim, not merely link to a publication.
+
+For this first round, keep the default limit of eight writing requests per topic. One consenting run per volunteer, no restarts or higher limits. That is a planned maximum of 24 app requests, not a provider spending guarantee. If drafting is skipped or blocked, rate the attempted tasks and submit feedback anyway. Never ask for passwords, manuscripts or screenshots containing private information.
+
+Keep the tracking sheet outside the repository. Separate the labelled delivery test from genuine student receipts. Review all three outcomes before expanding. Postponed backup setup is not a verified recovery point: do not invite original-work submissions.
+
 ## Run order
 
 1. Internal check: use an existing test login. Confirm the link returns to Guided practice after login. Rate a task, preview and submit once with technical details enabled. Confirm the reference appears under My reports, the reviewer can reply, the sender sees the reply but not internal notes, and the second test account cannot see the ticket. Distinguish test receipts from participant feedback.

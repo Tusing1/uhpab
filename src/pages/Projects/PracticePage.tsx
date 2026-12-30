@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {PracticeReview} from '@/components/feedback/PracticeReview';
+import {useReportProblem} from '@/contexts/feedbackContextValue';
 import {useAuth} from '@/contexts/AuthContext';
 import {ArrowLeft,Download,GraduationCap,Play,Square} from 'lucide-react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -10,6 +11,7 @@ import {getKeyOwner,getKeyRevision} from '@/lib/aiKeys';
 import {studentWriting,writingNotice,WritingCooldown} from '@/lib/studentWriting';
 import {readingList} from '@/lib/readingList';
 import {practicePlans} from '@/lib/practicePlans';
+import {pilotTopicIndex} from '@/lib/practicePilot';
 import {practise,finishPracticeReport,practiceCopy,type PracticeCopy,type PracticeDraft,type ReportCheckpoint} from '@/lib/practiceManuscript';
 import {configureBundledFonts,selectedManuscriptFonts} from '@/lib/manuscriptPdfFonts';
 import type {ChapterSource} from '@/lib/chapterWorkspace';
@@ -26,13 +28,23 @@ export default function PracticePage(){
 function PracticeSession(){
   const [params]=useSearchParams();
   const pilot=params.get('pilot')==='43';
-  const [index,select]=useState(0);
+  const [index,select]=useState(()=>pilotTopicIndex(params));
   const [runs]=useState(()=>practicePlans.map(blank));
   const run=runs[index],plan=practicePlans[index];
   const [cap,setCap]=useState(8);
   const [busy,setBusy]=useState(false),[saving,setSaving]=useState(false);
   const [status,setStatus]=useState(''),[error,setError]=useState(''),[usage,setUsage]=useState('');
   const [consent,agree]=useState(false);
+  const reportProblem=useReportProblem();
+  const [prepared,setPrepared]=useState<{url:string;name:string}>();
+  const [stage,setStage]=useState<'export'|'generate'>('generate');
+  const savingFile=useRef(false);
+  const mounted=useRef(true);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false};
+  },[]);
+  useEffect(()=>()=>{if(prepared)URL.revokeObjectURL(prepared.url)},[prepared]);
   const task=useRef<AbortController>();
   const last=useRef(0);
   const done=run.copies.some(c=>c.kind==='report');
@@ -48,7 +60,9 @@ function PracticeSession(){
     return ()=>window.removeEventListener('beforeunload',warn);
   },[busy,runs]);
   const start=async()=>{
-    if(busy||saving||done||!consent||task.current)return;
+    if(busy||savingFile.current||done||!consent||task.current)return;
+    setStage('generate');
+    if(!navigator.onLine){setError('Reconnect to continue. No request was sent.');return}
     const controller=new AbortController(),{signal}=controller;
     task.current=controller;
     const owner=getKeyOwner(),revision=getKeyRevision();
@@ -72,6 +86,7 @@ function PracticeSession(){
         const wait=last.current+11200-Date.now();
         if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
         check();
+        if(!navigator.onLine)throw Error('Offline. Reconnect and resume this topic. No new request was sent.');
         last.current=Date.now();
         run.attempts++;
         setStatus(stage+' · request '+run.attempts+' of '+cap);
@@ -104,18 +119,23 @@ function PracticeSession(){
     }finally{task.current=undefined;setBusy(false);agree(false)}
   };
   const download=async(copy:PracticeCopy,format:'pdf'|'docx')=>{
-    if(saving||busy)return;
-    setSaving(true);setError('');setStatus('Preparing '+copy.kind+'...');
+    const owner=getKeyOwner();
+    if(savingFile.current||task.current||!owner)return;
+    savingFile.current=true;
+    setStage('export');setSaving(true);setPrepared(undefined);setError('');setStatus('Preparing '+copy.kind+'...');
     try{
       const {generateReport}=await import('@/lib/api');
       if(format==='pdf'&&!selectedManuscriptFonts())await configureBundledFonts();
-      const {url,warnings}=await generateReport('practice',getKeyOwner()!,copy.kind,format,copy.project,setStatus);
+      if(!mounted.current||getKeyOwner()!==owner)return;
+      const {url,warnings}=await generateReport('practice',owner,copy.kind,format,copy.project,setStatus);
+      if(!mounted.current||getKeyOwner()!==owner){URL.revokeObjectURL(url);return}
       const a=document.createElement('a');
       a.href=url;a.download='Practice - '+plan.name+' - '+copy.kind+'.'+format;
-      a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setPrepared({url,name:a.download});
+      a.click();
       setStatus('Download requested. '+(warnings||[]).join(' '));
     }catch(e){setError(errorText(e));setStatus('')}
-    finally{setSaving(false)}
+    finally{savingFile.current=false;setSaving(false)}
   };
   return <DashboardLayout><WorkspacePage className="space-y-5">
     <WorkspacePageHeader eyebrow="My research work" title="Guided practice" icon={<GraduationCap size={18}/>}
@@ -134,7 +154,7 @@ function PracticeSession(){
     </section>}
     <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Study topic">
       {practicePlans.map((topic,i)=><Button key={topic.name} variant={index===i?'default':'outline'} aria-pressed={index===i}
-        disabled={busy||saving} onClick={()=>{select(i);setCap(n=>Math.min(12,n));setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
+        disabled={busy||saving} onClick={()=>{select(i);setPrepared(undefined);setCap(n=>Math.min(12,n));setStatus('');setError('');agree(false)}}>{topic.name}</Button>)}
     </div>
     <section className="grid gap-5 border-y py-5 lg:grid-cols-[3fr_2fr]">
       <div className="min-w-0 space-y-3">
@@ -143,7 +163,8 @@ function PracticeSession(){
         <ol className="list-decimal space-y-2 pl-5 text-sm">{plan.objectives.map(o=><li key={o}>{o}</li>)}</ol>
         <details className="text-sm"><summary className="cursor-pointer font-medium">Questionnaire and simulated results</summary>
           <p className="my-2">30 simulated records. Age groups: {plan.bands[0]} years (17), {plan.bands[1]} years (13).</p>
-          <p>A1. {plan.q1} Yes: {plan.yes[0]}/29. One blank.</p><p>B1. {plan.q2} Yes: {plan.yes[1]}/30.</p>
+          <p>A1. {plan.q1} Yes: {plan.yes[0]}/29 ({(plan.yes[0]*100/29).toFixed(1)}%). One blank excluded.</p>
+          <p>B1. {plan.q2} Yes: {plan.yes[1]}/30 ({(plan.yes[1]*100/30).toFixed(1)}%).</p>
           <p className="mt-2 text-muted-foreground">{plan.boundary}</p>
         </details>
         {run.papers&&<details className="text-sm"><summary className="cursor-pointer font-medium">{run.papers.length} eligible publications</summary>
@@ -167,7 +188,9 @@ function PracticeSession(){
         {!!run.attempts&&<p>{run.attempts} {run.attempts===1?'request':'requests'}{run.providers.length?' · '+[...new Set(run.providers)].join(', '):''}</p>}
         <p className="text-muted-foreground">Practice drafts are temporary. Download before leaving or refreshing. Word uses Times New Roman. PDF uses the selected font or Tinos.</p>
         <p role="status" className="font-medium">{status}</p>
-        {error&&<p role="alert" className="text-destructive">{error}</p>}
+        {prepared&&<a className="block min-h-11 py-2 text-primary underline [overflow-wrap:anywhere]" href={prepared.url} download={prepared.name}>Save prepared file: {prepared.name}</a>}
+        {error&&<div><p role="alert" className="text-destructive">{error}</p>
+          <button type="button" className="min-h-11 text-primary underline" onClick={()=>reportProblem({tool:'projects',stage,errorCode:'unknown'})}>Report this problem</button></div>}
       </div>
     </section>
     {run.copies.map(draft=><PracticePreview key={draft.kind} draft={draft} plan={plan} papers={run.papers}

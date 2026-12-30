@@ -39,7 +39,12 @@ export function inspectManuscript(project: Manuscript): ManuscriptCorrection[] {
   }
   const chapterOne = fieldsOf(project.chapters?.chapter1);
   const objectives = chapterOne.specificObjectives, questions = chapterOne.researchQuestions;
-  if (typeof objectives === 'string' && typeof questions === 'string' && objectives.trim() && questions.trim()) {
+  if (typeof objectives === 'string' && readResearchList(objectives).filter(item=>/^To\s+/i.test(item)).length >= 2 &&
+      (typeof questions !== 'string' || !manuscriptPlainText(questions).trim())) {
+    add('chapter1', 'researchQuestions', 'Research questions', typeof questions === 'string' ? questions : '',
+      'Research questions are missing. Write one question for each specific objective in the same order.');
+  }
+  if (typeof objectives === 'string' && typeof questions === 'string' && objectives.trim() && manuscriptPlainText(questions).trim()) {
     const cleanedObjectives = cleanManuscriptSection(objectives, structure.chapter1.sections.specificObjectives.title, 'chapter1', 'specificObjectives').html;
     const list = readResearchList(cleanedObjectives)
       .map(item => item.replace(/^To achieve the general objective,?\s+this study will pursue the following specific objectives:\s*1[.)]\s*/i, ''))

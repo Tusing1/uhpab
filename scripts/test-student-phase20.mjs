@@ -260,10 +260,18 @@ writeFileSync(out+'/report.pptx',bytes);
 const slides=Object.entries(unzipSync(bytes)).filter(([key])=>/^ppt\/slides\/slide\d+\.xml$/.test(key)).map(([,v])=>strFromU8(v)).join('');
 assert.match(slides,/41\.4%/);assert.match(slides,/Placement overlap/);assert.doesNotMatch(slides,/PRIVATE_/);
 for(const source of [project,saved]){
- const doc=await a.buildTemplateDocx(source.type,{...source,student});
+ const copy=structuredClone(source);
+ copy.chapters.chapter1.background=(copy.chapters.chapter1.background||'')+'<p>Practice citation (UBOS, 2024).</p>';
+ copy.chapters.references={...copy.chapters.references,content:(copy.chapters.references?.content||'')+'<p>Uganda Bureau of Statistics. (2024). Practice reference for link testing. https://example.org/fixture</p>'};
+ const doc=await a.buildTemplateDocx(source.type,{...copy,student});
  const path=out+'/'+source.type;
  writeFileSync(path+'.docx',new Uint8Array(await doc.arrayBuffer()));
  const model=await a.manuscriptPdfModel(doc,title);
+ const paragraphs=model.blocks.filter(b=>b.kind==='paragraph');
+ const citation=paragraphs.flatMap(b=>b.runs).find(r=>r.text.includes('UBOS') && r.linkToDestination);
+ assert.ok(citation,'The abbreviated citation should be linked in Word');
+ const reference=paragraphs.find(b=>b.bookmarks.includes(citation.linkToDestination));
+ assert.ok(reference?.runs.some(r=>r.link==='https://example.org/fixture'),'A linked reference should also point to the original publication');
  assert.doesNotMatch(JSON.stringify(model),/PRIVATE_/);
  if(source.type==='report'){
    assert.equal(model.blocks.filter(b=>b.kind==='image').length,2);
@@ -274,6 +282,16 @@ for(const source of [project,saved]){
    const fonts=Object.fromEntries(Object.entries({normal:'times',bold:'timesbd',italics:'timesi',bolditalics:'timesbi'}).map(([k,v])=>[k,new Uint8Array(readFileSync(resolve(process.env.TIMES_DIR||'C:/Windows/Fonts',v+'.ttf')))]));
    const pdf=await a.renderManuscriptPdf(model,fonts);
    const warnings=a.renderedGuidance(source.type,model,pdf);
+   const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+   const task=getDocument({data:new Uint8Array(await pdf.blob.arrayBuffer()),isEvalSupported:false});
+   try{
+     const file=await task.promise;
+     const links=[];
+     for(let i=1;i<=file.numPages;i++)links.push(...await (await file.getPage(i)).getAnnotations());
+     assert.ok(links.some(link=>link.url==='https://example.org/fixture'),'PDF publication link missing');
+     assert.ok(links.some(link=>link.dest===reference.id),'PDF citation link missing');
+     assert.ok(await file.getDestination(reference.id),'PDF reference destination missing');
+   }finally{await task.destroy()}
    assert.ok(warnings.some(w=>w.includes('Chapter Two spans')),warnings.join());
    assert.ok(warnings.some(w=>w.includes('From Chapter One')));
    const headings={blocks:['TWO','THREE'].map(id=>({id,kind:'paragraph',region:'main',level:1,runs:[{text:'CHAPTER '+id}]}))};

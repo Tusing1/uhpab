@@ -7,6 +7,7 @@ import { getComponentContent } from './studentContent';
 import { objectiveKey, usableStudies, type ReviewGroup } from './literatureNotes';
 import { traceReport } from './reportTrace';
 import { inspectManuscript } from './manuscriptCorrection';
+import { scopeAdvice } from './studyScope';
 import { referenceRisks } from './sourceReview';
 import type { WritingForm } from './projectWritingFlow';
 
@@ -75,8 +76,8 @@ export function researchQuality(project:Project, plan:StudentPlan) {
   }
   if (!general) add(1,'chapter1','generalObjective','State the overall aim','The general objective is empty.','Use one action verb and the same focus, population and setting as the title.',true);
   const scope=text('chapter1','scope');
-  if(!/\b(?:19|20)\d\d\b/.test(scope)) add(0,'chapter1','scope','Check the study period','I could not locate a calendar year in the scope.',
-    'Describe the study period and check that access, approvals and recruitment fit the available time.');
+  for(const note of scopeAdvice(scope))add(0,'chapter1','scope',note.includes('research period')?'Check the study period':'Check the order of scope headings',note,
+    'Describe the subject and population, location and study period. Check that approvals and recruitment fit the available time.');
   if(!text('chapter3','inclusionExclusion') || !text('chapter3','samplingMethod')) add(0,'chapter3',!text('chapter3','samplingMethod')?'samplingMethod':'inclusionExclusion',
     'Check access to participants','Recruitment or eligibility details are missing.','Explain who is eligible, how you can reach them and how refusal will be handled.',true);
   if(!text('chapter3','ethicalConsiderations')) add(0,'chapter3','ethicalConsiderations','Explain permissions and safeguards','The ethics section is empty.',
@@ -190,7 +191,7 @@ export function researchQuality(project:Project, plan:StudentPlan) {
 export function reviewChecklist(advice:Advice[],plan:StudentPlan) {
   return ['Research review checklist',plan.reviewed+' of '+plan.steps.length+' sections reviewed',
     'Draft checks only. Confirm evidence and formatting with your supervisor.', '',
-    ...advice.map(a=>'[ ] '+a.priority+' | '+a.group+' | '+(a.editTitle?'Project title':a.target.label)+' | '+a.action),
+    ...advice.map(a=>'[ ] '+a.priority+' | '+a.group+' | '+(a.editTitle?'Project title':a.target.label)+' | '+a.title+' | '+a.reason+' | '+a.action),
     '', 'Unreviewed sections', ...plan.remaining.map(s=>'[ ] '+s.label+' ('+s.status+')'),
     '', '[ ] Inspect the exported document, page numbers, figures and references.'].join('\n');
 }

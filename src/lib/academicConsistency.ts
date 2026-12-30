@@ -1,4 +1,5 @@
-import {reportNumbers,reviewedRecordCount} from './reportTransition';
+import {resultArithmetic,reviewedRecordCount} from './reportTransition';
+import {scopeAdvice} from './studyScope';
 import {profileSize,profileConflict} from './respondentProfile';
 import {chapterFiveReview} from './chapterFiveReview';
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
@@ -9,7 +10,7 @@ import { plannedPhrases } from './resultPresentation';
 import { getComponentContent } from './studentContent';
 import {instrumentDiscrepancy} from './manuscriptReadiness';
 import {instrumentChecks} from './draftQuality';
-import {manuscriptProseMetrics} from './manuscriptContent';
+import {manuscriptPlainText,manuscriptProseMetrics} from './manuscriptContent';
 import {precisionNotice} from './manuscriptPrecision';
 import {sectionDraftBudget} from './sectionDraftBudgets';
 import {lifetimeConflict} from './reportReasoning';
@@ -70,12 +71,19 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     const targets = [...new Set(steps.filter((s):s is PlanStep=>!!s))];
     if (targets.length) findings.push({rule,message,pending,targets});
   }
-  for (const issue of inspectManuscript({chapters,type}).filter(i=>i.blocking)) {
+  for (const issue of inspectManuscript({chapters,type})) {
+    if(!issue.blocking){
+      if(issue.component==='researchQuestions' && !manuscriptPlainText(issue.before).trim())
+        add('question-coverage',issue.reason,false,find('chapter1','researchQuestions'),find('chapter1','specificObjectives'));
+      continue;
+    }
     add('structure',issue.reason,false,find(issue.section,issue.component),
       issue.component==='researchQuestions'?find('chapter1','specificObjectives'):undefined);
   }
   const variables = method('studyVariables'), analysis = method('dataPresentation');
   const aims=find('chapter1','specificObjectives');
+  const scope=find('chapter1','scope');
+  if(scope?.text) for(const note of scopeAdvice(scope.text))add('scope',note,true,scope);
   if(aims?.text){
     const staff=/\b(?:of|among)\s+(?:(?:registered|clinical|enrolled|hospital|inpatient|ward|health)\s+)*(?:nurses|midwives|staff|health workers)\b/i;
     if(staff.test(aims.text)){
@@ -127,8 +135,8 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     if(abstract?.text&&abstract.text.trim().split(/\s+/).length>300)
       add('abstract-length','The abstract exceeds 300 words. Keep key results for each objective and the practical recommendation.',false,abstract);
     for(const step of plan.steps.filter(s=>s===abstract||s.section==='chapter4'||s.section==='chapter5')){
-      const wrong=reportNumbers(step.text)[0];
-      if(wrong)add('result-arithmetic','Check '+wrong+': the percentage does not match the stated count and denominator.',false,step);
+      for(const [wrong,reason] of resultArithmetic(step.text))
+        add('result-arithmetic','Check '+wrong+'. '+reason,false,step);
       const stated=step.text.match(/\b(?:analysed|analyzed|analysis included|analysis covered)\s+(\d+)\s+(?:artificial |simulated |questionnaire )?records\b/i);
       if(total&&stated&&Number(stated[1])!==total)
         add('analysis-count','This section reports '+stated[1]+' records, but the reviewed dataset has '+total+'. Confirm the analysis population or explain the subset.',true,step,find('chapter4','objectiveFindings'));

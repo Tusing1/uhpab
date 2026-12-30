@@ -1,4 +1,5 @@
 import { openingProblems } from './literatureOpening';
+import { scopeAdvice } from './studyScope';
 import { sectionInstruction, localWordingAdvice } from './ugandaSectionGuide';
 import { specificQuestionLines } from './researchFormulation';
 import { regionalStyle, previewAdvice } from './regionalWriting';
@@ -182,9 +183,7 @@ export function reviewDraft(section: string, component: string, type: ResearchDo
       break;
     }
     case 'scope': {
-      const labels = [...body.matchAll(/\b(content|geographical|time) scope\s*:/gi)].map(m=>m[1].toLowerCase());
-      if (labels.length && labels.join(',') !== 'content,geographical,time') notes.push('Check the suggested order: Content scope, Geographical scope, Time scope. Include each boundary once.');
-      if (!/\b(?:19|20)\d{2}\b|\b(?:days?|weeks?|months?|years?|terms?|semesters?)\b/i.test(body)) notes.push('Check that the research period is clear. Do not use the submission date as the study period.');
+      notes.push(...scopeAdvice(body));
     }
       break;
     case 'introduction':

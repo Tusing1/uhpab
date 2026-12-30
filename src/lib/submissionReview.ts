@@ -95,6 +95,6 @@ export function reviewRecord(guide:ReturnType<typeof practiceGuide>,issues:Findi
   return ['Practice self-assessment '+MARKING_RUBRIC_VERSION,'Student ratings only. Unrated criteria are pending.',
     ...guide.groups.flatMap(g=>['',g.title+' | '+g.earned+' of '+g.assessed+' rated marks, '+g.marks+' available',
       ...g.criteria.map(c=>(c.earned===undefined?'Pending':c.earned+'/'+c.marks)+' | '+c.label)]),
-    '', 'Follow-up checks',...issues.map(i=>'[ ] '+i.area+' | '+i.target.label+' | '+i.action),
+    '', 'Follow-up checks',...issues.map(i=>'[ ] '+i.area+' | '+i.target.label+' | '+i.title+' | '+i.why+' | '+i.action),
     '',...finalChecks.map((c,i)=>(checks.includes(i)?'[x] ':'[ ] ')+c)].join('\n');
 }

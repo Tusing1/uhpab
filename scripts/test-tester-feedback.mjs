@@ -23,6 +23,20 @@ check('Practice link survives sign-in and confirmation without extra parameters'
   assert.equal(pilot.authDestination(null,new URL(pilot.authLink('/login',path),'https://app.invalid').search),path);
   assert.equal(pilot.emailDestination(path+'&secret=PRIVATE'),'/dashboard');
 });
+check('Three topic links survive login and email confirmation, without arbitrary data',()=>{
+  const paths=['hand-hygiene','antenatal-care','cervical-screening'].map(slug=>'/projects/practice?pilot=43&topic='+slug);
+  assert.deepEqual(pilot.pilotPaths,paths);
+  for(const [index,path] of paths.entries()){
+    for(const page of ['/login','/register','/forgot-password']){
+      const target=pilot.authDestination(null,new URL(pilot.authLink(page,path),'https://app.invalid').search);
+      assert.equal(pilot.emailDestination(target),path);
+      assert.equal(pilot.pilotTopicIndex(new URL(target,'https://app.invalid').searchParams),index);
+    }
+    assert.equal(pilot.emailDestination(path+'&extra=PRIVATE'),'/dashboard');
+  }
+  assert.equal(pilot.emailDestination('/projects/practice?pilot=43&topic=PRIVATE'),'/dashboard');
+  assert.equal(pilot.pilotTopicIndex(new URLSearchParams('topic=antenatal-care')),0);
+});
 check('Only fixed practice responses enter the summary, not skipped tasks or private fields', () => {
   const review={topic:pilot.pilotTopics[0],perspective:'Supervisor',answers:{focus:'Clear',word:'Blocked',checks:'PRIVATE',id:'PRIVATE'}};
   assert.equal(pilot.pilotSummary(review),'[Practice 43] Hand hygiene / Supervisor\nTopic and objectives: Clear\nWord download: Blocked');

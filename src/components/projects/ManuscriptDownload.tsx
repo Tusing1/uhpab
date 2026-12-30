@@ -1,6 +1,7 @@
 import { configureBundledFonts } from '@/lib/manuscriptPdfFonts';
 import {DocumentReview} from './DocumentReview';
-import { Download, Loader2 } from 'lucide-react';
+import { Download, Loader2, MessageSquareWarning } from 'lucide-react';
+import { useReportProblem } from '@/contexts/feedbackContextValue';
 import { Button } from '@/components/ui/button';
 import { academicConsistency } from '@/lib/academicConsistency';
 import { reportReview } from '@/lib/resultReview';
@@ -37,6 +38,7 @@ export function focusManuscriptDownloads() {
 
 export function ManuscriptDownload({ title, plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
   const [compactResults,setCompactResults] = useState(true);
+  const feedback=useReportProblem();
   const review = useMemo(()=>plan && academicConsistency(plan,chapters,projectType,compactResults),[plan,chapters,projectType,compactResults]);
   const gate = useMemo(()=>plan && projectType==='report' ? reportReview(plan,chapters,title) : null,[plan,chapters,projectType,title]);
   const missingEvidence = useMemo(()=>projectType==='report'
@@ -81,9 +83,19 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-base font-semibold">Download your {projectType}</h2>
-        {plan&&plan.audit.matchedCount<20&&<p className="my-2 text-sm text-amber-900">
-          {plan.audit.matchedCount} of 20 cited references matched. Check missing and duplicate entries and verify that each source supports its claim.
-        </p>}
+        {plan&&<div className="my-2 text-sm [overflow-wrap:anywhere]">
+          <p>{plan.audit.matchedCount} distinct citation matches · {plan.audit.missing.length} unmatched · {plan.audit.repeated.length} ambiguous · {plan.audit.incomplete.length} incomplete entries</p>
+          {plan.audit.matchedCount<20&&<p>Check the minimum of 20 cited references. Matches do not verify the claims.</p>}
+          {!!(plan.audit.missing.length||plan.audit.repeated.length||plan.audit.incomplete.length)&&
+            <button type="button" className="min-h-11 text-left font-medium text-primary underline" disabled={busy||disabled} onClick={()=>openStep(plan.refs)}>Review reference list</button>}
+        </div>}
+        {review?.findings.some(f=>!f.pending)&&<div className="my-3 border-l-2 border-amber-500 pl-3 text-sm [overflow-wrap:anywhere]">
+          <strong>Check before submission</strong>
+          {review.findings.filter(f=>!f.pending).slice(0,2).map(({message,targets},i)=><div key={i}>
+            <p>{message}</p>
+            <button type="button" disabled={busy||disabled} className="min-h-11 text-left font-medium text-primary underline" onClick={()=>openStep(targets[0])}>Open {targets[0].label}</button>
+          </div>)}
+        </div>}
         <label className="mt-2 block text-sm">Cover and declaration
           <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
             <option value="review">Review copy (not submitted)</option>
@@ -123,7 +135,12 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
       </div>
     </div>
     {disabled && disabledReason && <p role="status" className="text-sm text-muted-foreground">{disabledReason}</p>}
-    {onReviewCorrections && <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" disabled={busy} onClick={onReviewCorrections}>Review manuscript corrections</Button>}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {onReviewCorrections && <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" disabled={busy} onClick={onReviewCorrections}>Review manuscript corrections</Button>}
+      <Button type="button" variant="ghost" className="h-auto min-h-11 max-w-full gap-2 whitespace-normal" onClick={()=>feedback({tool:'projects',stage:'export'})}>
+        <MessageSquareWarning size={16} aria-hidden="true"/>Report a Word or PDF issue
+      </Button>
+    </div>
     {review && <details className="min-w-0 border-b pb-2 text-sm">
       <summary className="cursor-pointer py-3 font-semibold">
         Academic consistency <span className="ml-1 font-normal text-muted-foreground">{review.findings.length} to review · {review.total-review.empty}/{review.total} sections with text</span>

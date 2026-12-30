@@ -1,4 +1,5 @@
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
+import { organisationNames } from './researchCitations';
 
 export type ManuscriptReferenceLink = { text: string; anchor: string; authors: string[]; year: string };
 const plain = (nodes: DOMNode[]): string => nodes.map(node => node instanceof Text ? node.data : node instanceof Element ? plain(node.children as DOMNode[]) : '').join('');
@@ -25,7 +26,7 @@ export function manuscriptReferenceLinks(html: string): ManuscriptReferenceLink[
     const author = match[1].trim();
     const people = [...author.matchAll(/(?:^|,\s*(?:&\s*)?)([\p{L}'’-]+(?: [\p{L}'’-]+)*),\s*\p{Lu}\./gu)];
     const first = people[0]?.[1];
-    const authors = !first ? [author.replace(/\.$/, '')] : people.length===1 ? [first]
+    const authors = !first ? organisationNames(author.replace(/\.$/, '')) : people.length===1 ? [first]
       : people.length===2 ? [first+' & '+people[1][1],first+' and '+people[1][1]] : [first+' et al.'];
     return [{ text, anchor: `manuscript_ref_${index + 1}`, authors, year: match[2] }];
   });

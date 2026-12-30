@@ -37,7 +37,7 @@ export function localEdit(id:string,text:string) {
   const after=text.replace(/\bin order to\b/gi,m=>m.startsWith('I')?'To':'to')
     .replace(/\bdue to the fact that\b/gi,m=>m.startsWith('D')?'Because':'because')
     .replace(/\bat the present time\b/gi,m=>m.startsWith('A')?'Currently':'currently')
-    .replace(/\bduring the study period of (?=[A-Z][a-z]+ to [A-Z][a-z]+ \d{4})/g,'from');
+    .replace(/\bduring the study period of (?=[A-Z][a-z]+ to [A-Z][a-z]+ \d{4})/g,'from ');
   if(after!==text)return {after,reason:'Shorten indirect phrasing without changing the study design.'};
 }
 
@@ -101,6 +101,11 @@ function validatedPhrase(before:string,parsed:unknown,target?:string){
     const span=difference(from,to);
     if(span.removed.trim().split(/\s+/).length>30||span.inserted.trim().split(/\s+/).length>32)
       throw Error('The suggested edit changed more than one short passage.');
+    const offset=before.indexOf(from);
+    const word=/[\p{L}\p{N}]/u;
+    if((word.test(from[0]) && word.test(before[offset-1]||'')) ||
+       (word.test(from.slice(-1)) && word.test(before[offset+from.length]||'')))
+      throw Error('The proposed edit cuts through a word.');
     const after=before.replace(from,()=>to);
     if(!after || /[<>\r\n]/.test(after) || after.length>before.length*1.5+60)throw Error('The response was not a single plain-text edit.');
     if(before===after)throw Error('No wording change was suggested.');
