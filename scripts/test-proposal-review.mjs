@@ -86,6 +86,11 @@ const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDr
   assert.equal(api.shortOpdTopic('Factors affecting hygiene','hygiene',place),undefined);
   assert.match(api.notesPrompt(proposalGroups[2],title,'Field survey'),/simple English familiar to Ugandan diploma students/);
   assert.match(api.draftQuality('chapter3','samplingMethod','We will use systematic sampling.','systematic sampling','').issues.join(' '),/random start/);
+  const procedure='Systematic random sampling will be used. For each session, k will be the expected eligible arrivals divided by the session allocation. Choose a random start and find each later position by adding k.';
+  const checkStep=text=>api.draftQuality('chapter3','samplingMethod',text,'systematic sampling','').issues.join(' ');
+  assert.match(checkStep(procedure.replace('random start','fixed start')),/Check systematic sampling/);
+  assert.doesNotMatch(checkStep(procedure),/Check systematic sampling/);
+  assert.match(checkStep(procedure.replace('adding k','a convenient choice')),/Check systematic sampling/);
   assert.match(api.draftQuality('chapter3','studyDesign','A cohort survey will be done.','cross-sectional','').issues.join(' '),/cross-sectional/);
 }
 for(const [text,author] of [

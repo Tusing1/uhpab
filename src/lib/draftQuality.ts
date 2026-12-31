@@ -77,8 +77,11 @@ export function draftQuality(section:string,id:string,html:string,notes:string,r
   if (id==='studyDesign' && /\b(?:cross[ -]?sectional|one[- ]visit survey)\b/i.test(notes)
       && !/\bcross[ -]?sectional\b/i.test(text))
     issues.push('The draft does not name the planned cross-sectional design. Check the study design before inserting.');
+  const definedStep=/\bk\s*(?:=|is\b|will be\b|equals\b)[^.;]{1,110}(?:divided by|[\/÷])/i.test(text)
+    && /\b(?:add(?:ing)?\s+k|k\s+(?:is |will be )?added|multiples of k)\b/i.test(text);
+  const randomStart=/\brandom(?:ly)?\b[^.;]{0,50}\b(?:start(?:ing)?|first|initial|number)\b|\b(?:start(?:ing)?|first|initial)\b[^.;]{0,50}\brandom(?:ly)?\b/i.test(text.replace(/\bsystematic random sampling\b/gi,'systematic sampling'));
   if (id==='samplingMethod' && /\bsystematic (?:random )?sampling\b/i.test(notes)
-      && (!/\bsystematic\b/i.test(text) || !/\brandom(?:ly)?\b/i.test(text) || !/\b(?:interval|every)\b/i.test(text)))
+      && (!/\bsystematic\b/i.test(text) || !randomStart || (!definedStep && !/\b(?:interval|every)\b/i.test(text))))
     issues.push('Check systematic sampling: explain the interval, random start and how each later patient is selected.');
   if(['background','statementOfProblem','body'].includes(id)) {
     const known=new Set(percentages(notes));
