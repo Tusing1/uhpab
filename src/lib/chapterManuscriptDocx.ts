@@ -34,6 +34,10 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
     while (parts.length) { parts[parts.length-1].value=parts[parts.length-1].value.replace(/\s+$/,''); if(parts[parts.length-1].value) break; parts.pop(); }
   }
   const fullText = parts.map(part => part.value).join('');
+  // Only style a recognisable APA journal tail. Leave other publication types alone.
+  const journal=bibliography && /\((?:19|20)\d\d[a-z]?\)\./i.test(fullText)
+    ? /[.?!]\s+([\p{Lu}][^.!?;:/\n]{1,145},\s*\d{1,4})(?=(?:\([^)]+\))?,\s*(?:Article\s+|[a-z]?\d))/u.exec(fullText) : null;
+  const italic=journal ? [{start:journal.index+journal[0].length-journal[1].length,end:journal.index+journal[0].length}] : [];
   const target = bibliography ? references.find(reference => reference.text === fullText.trim().replace(/\s+/g,' ')) : undefined;
   const spans = bibliography ? [] : manuscriptCitationSpans(fullText, references);
   // eslint-disable-next-line no-control-regex -- Stop link capture at XML control characters.
@@ -45,9 +49,9 @@ function paragraph(nodes: DOMNode[], element?: Element, prefix = '', forceBold =
   const linkedRuns = parts.flatMap((part): Array<TextRun | InternalHyperlink | ExternalHyperlink> => {
     const start = offset; offset += part.value.length;
     if (part.lineBreak) return [new TextRun({ break: 1 })];
-    const cuts = [...new Set([start, offset, ...[...spans, ...urls].flatMap(span => [span.start, span.end]).filter(value => value > start && value < offset)])].sort((a, b) => a - b);
+    const cuts = [...new Set([start, offset, ...[...spans, ...urls,...italic].flatMap(span => [span.start, span.end]).filter(value => value > start && value < offset)])].sort((a, b) => a - b);
     return cuts.slice(0, -1).map((from, index) => {
-      const child = text(part.value.slice(from - start, cuts[index + 1] - start), part.bold, part.italics, part.underline);
+      const child = text(part.value.slice(from - start, cuts[index + 1] - start), part.bold, part.italics || italic.some(s=>s.start<=from && from<s.end), part.underline);
       const span = spans.find(item => from >= item.start && from < item.end);
       const url = urls.find(item => from >= item.start && from < item.end);
       return span ? new InternalHyperlink({ anchor: span.anchor, children: [child] }) : url ? new ExternalHyperlink({ link: url.url, children: [child] }) : child;
@@ -86,10 +90,12 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
   let tableNumber=0;
   const blocks = (nodes: DOMNode[], forceBold = false, tableCell = false): Array<Paragraph | Table> => {
     const makeParagraph = (children: DOMNode[], element?: Element, prefix = '', forceBold = false) => {
-      const instrumentHeading=!!options.instrument && !tableCell && /^(?:[A-Z]\. (?:Visit observation sheet|Exit interview)|Section [A-Z]: .{1,80}|Coding and analysis)$/i.test(inlineText(children).trim());
+      const label=inlineText(children).trim();
+      const instrumentHeading=!!options.instrument && !tableCell && /^(?:[A-Z]\. (?:Visit observation sheet|Exit interview|Session log(?: \(.+\))?)|Section [A-Z]: .{1,80}|Coding and analysis)$/i.test(label);
       // Short respondent sections flow together. Keep keys off the participant sheet.
-      const startSheet = !!options.instrument && !tableCell && element?.name==='h3' &&
-        /\b(?:analyst|scoring|answer key|coding (?:guide|key)|researcher only|page \d+)\b/i.test(inlineText(children)) &&
+      const startSheet = !!options.instrument && !tableCell && !!element &&
+        ((instrumentHeading && /^(?:[A-Z]\. (?:Exit interview|Session log)|Coding and analysis)/i.test(label)) ||
+          (element.name==='h3' && /\b(?:analyst|scoring|answer key|coding (?:guide|key)|researcher only|page \d+)\b/i.test(label))) &&
         nodes.slice(0,nodes.indexOf(element)).some(n=>n instanceof Element && n.name==='table');
       return paragraph(children, element, prefix, forceBold || instrumentHeading, options.references, options.bibliography, tableCell, instrumentHeading, startSheet);
     };
@@ -109,7 +115,6 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
       const preceding=nodes.slice(0,nodes.indexOf(node)).reverse().find(n=>n instanceof Element);
       const label=preceding instanceof Element?inlineText(preceding.children as DOMNode[]).trim():'';
       const captioned=/^Table\s+[A-Z]?\d/i.test(label)||node.children.some(n=>n instanceof Element&&n.name==='caption');
-      const tableIndex=++tableNumber;
       const items=options.instrument && !captioned && options.tableLabel!=='Table A' && !node.children.some(n=>n instanceof Element && n.name==='tfoot')
         ? questionItems(values.map(row=>row.map(value=>value.trim()))) : undefined;
       if(items)return items.map(({code,question,choices},i)=>new Paragraph({
@@ -117,6 +122,7 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
         children:[text((i+1)+'. '+question+' ('+code+')',true),
           ...choices.flatMap((choice,j)=>[new TextRun({break:1}),text('      '+String.fromCharCode(97+j)+')   '+choice)])]
       }));
+      const tableIndex=++tableNumber;
       const caption=!options.tableLabel || captioned ? '' : options.tableLabel==='Table A'
         ? 'Table A'+tableIndex+': '+(preceding instanceof Element && preceding.name==='h3' && label && label.length<=90 ? label.replace(/^Tool \d+:\s*/i,'') : 'Data extraction sheet')
         : options.tableLabel.replace('{n}',String(tableIndex))+(!options.tableLabel.includes('{n}')&&tableIndex>1?' (continued)':'');
@@ -177,6 +183,14 @@ export function chapterManuscriptBlocks(html: string, placeholder: string, optio
           margins: { top: 80, bottom: 80, left: 100, right: 100 },
         })),
       })));
+    }
+    // Expand only the blank four-field log. Never replace a recorded measurement.
+    if(options.instrument && !tableCell && node.name==='p' &&
+      /^Position:\s*_+\s+Time:\s*_+:_+\s+Patients ahead:\s*_+\s+Active rooms:\s*_+$/i.test(inlineText(node.children as DOMNode[]).trim()) &&
+      nodes.slice(0,nodes.indexOf(node)).some(n=>n instanceof Element && /^(?:[A-Z]\.\s*)?Session log\b/i.test(inlineText(n.children as DOMNode[]).trim()))){
+      const row='<tr><td>_____</td><td>____:____</td><td>_____</td><td>_____</td></tr>';
+      return chapterManuscriptBlocks('<table><tr><th>Position</th><th>Time (24 h)</th><th>Patients ahead</th><th>Active rooms</th></tr>'+row.repeat(14)+'</table>','',
+        {preserveTableHeaders:true,tableLabel:'Table A'+(++tableNumber)+': Clinic session record'});
     }
     if (['ol', 'ul'].includes(node.name)) return node.children.filter(child => child instanceof Element && child.name === 'li').map((child, index) => makeParagraph((child as Element).children as DOMNode[], child as Element, node.name === 'ol' ? `${index + 1}. ` : '\u2022 '));
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li'].includes(node.name)) return [makeParagraph(node.children as DOMNode[], node, '', forceBold)];

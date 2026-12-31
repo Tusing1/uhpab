@@ -1,3 +1,4 @@
+import {proposalAdvice} from './proposalSafeguards';
 import { sectionInstruction, checkLocalWording } from './ugandaSectionGuide';
 import { assertOpening } from './literatureOpening';
 import { strictGuidelineRules } from '@/data/researchGuidelineRules';
@@ -73,6 +74,7 @@ export function notesPrompt(group:NotesGroup,title:string,notes:string,published
     published ? 'This is a secondary analysis of published aggregate records only. Do not claim fieldwork, interviews, recruitment, consent, ethical clearance or exemption.' :
       (staffStudy ? 'Prevent duplicate staff enrolment across shifts. Use the duty roster only when specified by the sampling plan. ' : '')+
       'For an anonymous survey do not add a signature field to the response form. Never add items or change supplied question wording. In tables use direct definitions, not future-tense sentences. When visits are timed, use one matching code on both forms. Keep patient-reported experience questions on the interview form only. Do not observe confidential consultations.',
+    published ? '' : proposalAdvice(group.section,Object.keys(group.fields),title+' '+notes),
     'Topic: '+title, 'Evidence and design notes: '+notes,
     'Return only these fields as top-level JSON keys. Do not echo the notes or topic as separate fields.',
     JSON.stringify(Object.fromEntries(Object.entries(group.fields).map(([id,task])=>{

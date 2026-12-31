@@ -2,7 +2,23 @@ import type { MarkingCriterion, MarkingGuideSection } from '@/data/markingGuide'
 import type { ExtractedDocumentChunk, ExtractedDocumentText } from '@/lib/documentTextExtraction';
 import type { RubricCriterionScore, RubricScore } from './types';
 
-export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-3';
+import {referenceDate} from '@/lib/researchCitations';
+import {recruitmentChecks} from '@/lib/proposalSafeguards';
+export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-4';
+const reviewPoints:Record<string,string>={
+  'problem-statement':'Match the numerical evidence to the actual outcome and denominator. Distinguish other sites from local evidence and explain the consequences.',
+  'objective-based-literature':'Map findings to each objective. Distinguish direct measurements from indirect evidence and explain disagreement.',
+  'sample-size':'Recalculate the completion target, response allowance and invitations separately.',
+  sampling:'Check eligible numbers, allocations, selection, refusals and shortfalls against the planned sample.',
+  variables:'Match indicators to objectives and check separate definitions for each outcome.',
+  'data-analysis':'State valid denominators and how uncertain, missing and sparse observations will be handled.',
+  instruments:'Compare each question and observation with the methods, including any session log and anonymous linking codes.',
+  'consent-form':'Check withdrawal, independent contacts, permitted record use and separation of consent from data.',
+  'introduction-letter':'Confirm stage requirements and inspect original permissions. A draft request is not an approval.',
+  'maps-pictures':'Inspect the actual labelled image, its source and privacy. A link does not establish what is printed.',
+  'work-plan':'Confirm that required permission precedes the pretest and fieldwork. Compare the collection window with the scope.',
+  budget:'Reconcile copies, form pages, field support, language checks, in-kind contributions and totals with the methods.',
+};
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const headingNames: Record<string, string[]> = {
@@ -98,7 +114,8 @@ export function countStructuralReferences(text: string): number {
   const entries = new Set<string>();
   const pattern = /^\s*(?:\[?\d+[\].)]?\s+)?(\p{L}[\p{L}\p{M} '’&.,-]{2,650}?)\s*\(?(?:19|20)\d{2}[a-z]?\)?\.\s+(.{12,})$/iu;
   for (const line of text.split(/\r?\n/)) {
-    if (!placeholder.test(line) && pattern.test(line)) entries.add(normalize(line));
+    const dated=line.trim().match(referenceDate);
+    if (!placeholder.test(line) && (pattern.test(line) || (dated && line.trim().slice(dated[0].length).trim().length>=12))) entries.add(normalize(line));
   }
   return entries.size;
 }
@@ -140,7 +157,7 @@ function criterionEvidence(criterion: MarkingCriterion, sectionId: string, block
     supported = candidates.flatMap(item => item.lines).some(line => /^[A-Z][A-Z0-9]{1,10}\s*[:=-]\s*[a-z].{5,}/i.test(line));
   } else if (criterion.id === 'title-page') {
     supported = supported && /\b(?:submitted|partial fulfilment|diploma|certificate|degree)\b/i.test(body) && /\b(?:candidate|student|HTIN|registration)\b/i.test(body);
-  } else if (criterion.id === 'apa-format' || criterion.id === 'similarity-report' || criterion.id === 'maps-pictures') {
+  } else if (criterion.id === 'introduction-letter' || criterion.id === 'apa-format' || criterion.id === 'similarity-report' || criterion.id === 'maps-pictures') {
     // Text cannot establish visual formatting or the contents of image attachments.
     supported = false;
   }
@@ -158,7 +175,7 @@ function criterionEvidence(criterion: MarkingCriterion, sectionId: string, block
     evidenceSnippet: diagnostic ?? (supported ? body.replace(/\s+/g, ' ').slice(0, 320) : undefined),
     pageNumber: evidence?.block.bodyPageNumber ?? heading?.pageNumber ?? null,
     found: supported ? [diagnostic ?? body.replace(/\s+/g, ' ').slice(0, 320)] : [],
-    improvements: ['Inspect the original section before academic assessment.'],
+    improvements: [reviewPoints[criterion.id] || 'Inspect the original section before academic assessment.'],
   };
 }
 
@@ -172,9 +189,20 @@ export function buildStructuralChecklist(
     rubricVersion: STRUCTURAL_ENGINE_VERSION, assessmentMode: 'structural', provisional: true,
     sections: guide.map(section => {
       const blocks = blocksFor(relevantChunks(extracted, section.id), section.criteria);
+      const sampleText=(id:string)=>blocks.filter(block=>headingNames[id].includes(block.heading)).flatMap(b=>b.lines).join(' ');
+      const warnings=section.id==='methodology' ? recruitmentChecks(sampleText('sample-size'),sampleText('sampling')) : [];
       return {
         id: section.id, title: section.title, marks: section.marks, awarded: 0,
-        criteria: section.criteria.map(criterion => criterionEvidence(criterion, section.id, blocks)),
+        criteria: section.criteria.map(criterion => {
+          const item=criterionEvidence(criterion, section.id, blocks);
+          if(criterion.id==='sample-size' && warnings.length){
+            item.improvements=warnings;
+            item.missing=warnings;
+            item.guidance=warnings.join(' ');
+            item.found=[];
+          }
+          return item;
+        }),
       };
     }),
   };

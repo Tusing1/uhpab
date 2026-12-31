@@ -23,7 +23,7 @@ import { chapterManuscriptBlocks, hasStructuredManuscriptContent } from '@/lib/c
 import { manuscriptReferenceLinks } from '@/lib/manuscriptCitationLinks';
 import { extractResearchCitations, parseResearchReferences } from '@/lib/researchCitations';
 import { assertResearchWordSize } from '@/lib/documentFilePolicy';
-import {resolveAppendixImages,type AppendixExportContext} from '@/lib/appendixAssets';
+import {parseAppendixImages,prepareAppendixImage,resolveAppendixImages,type AppendixExportContext,type ExportMap} from '@/lib/appendixAssets';
 import { researchTitlePageBlocks, savedResearchTitlePageBlocks } from '@/lib/researchTitlePage';
 import { cleanManuscriptSection, sectionBodyTitle } from './manuscriptContent';
 import { assertManuscriptExportable } from './manuscriptCorrection';
@@ -395,7 +395,7 @@ const addSection = (children: Array<Paragraph | import('docx').Table>, projectDa
 
 export type ChapterExportScope = { chapterKey: 'chapter1' | 'chapter2' | 'chapter3' | 'chapter4' | 'chapter5'; sectionIds: string[] };
 
-export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[] } = {}) => {
+export const buildTemplateDocx = async (projectType: 'proposal' | 'report', projectData: any, scope?: ChapterExportScope, attachmentContext?:AppendixExportContext, options: { structuredSections?: readonly string[]; exportMap?:ExportMap } = {}) => {
   if(projectType==='report'&&(!scope||scope.chapterKey==='chapter4')&&profileSize(projectData.chapters||{})){
     const c=projectData.chapters;
     const conflict=profileConflict(c);
@@ -443,6 +443,16 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     }));
   }
   const appendixImages=await resolveAppendixImages(projectData?.chapters?._appendixAttachments,Object.keys(getAppendixSections(projectType)),attachmentContext);
+  if(options.exportMap){
+    if(!attachmentContext || appendixImages.some(image=>image.reference.appendixKey==='maps'))
+      throw Error('Open a project without an existing map attachment to add an export map.');
+    const caption=options.exportMap.caption.trim();
+    if(!caption)throw Error('Provide the map caption and source before downloading.');
+    const {reference,asset}=await prepareAppendixImage(options.exportMap.file,attachmentContext,'maps');
+    reference.caption=caption;
+    parseAppendixImages([...appendixImages.map(image=>image.reference),reference]);
+    appendixImages.push({reference,bytes:new Uint8Array(await asset.file.arrayBuffer())});
+  }
   const student = projectData?.student || {};
   const title = cleanTitle(projectData?.title || student.researchTopic);
   const name = student.name || '[[Candidate name]]';
@@ -582,10 +592,11 @@ export async function generateReport(
   projectType: 'proposal' | 'report',
   format: 'pdf' | 'docx' | 'doc' = 'docx',
   projectData?: any,
-  onProgress?: (message: string) => void
+  onProgress?: (message: string) => void,
+  exportMap?:ExportMap
 ): Promise<{ url: string; format: string; warnings?:string[] }> {
   if (format !== 'docx' && format !== 'pdf') throw new Error('Choose PDF or editable DOCX.');
-  const blob = await buildTemplateDocx(projectType, projectData, undefined, {ownerId:userId,projectId});
+  const blob = await buildTemplateDocx(projectType, projectData, undefined, {ownerId:userId,projectId},{exportMap});
   if (format === 'pdf') {
     const { createManuscriptPdf } = await import('./manuscriptPdf');
     const { renderedGuidance } = await import('./renderedGuidance');

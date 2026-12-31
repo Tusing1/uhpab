@@ -1,3 +1,4 @@
+import {recruitmentChecks} from './proposalSafeguards';
 import type {ChapterSource} from './chapterWorkspace';
 import {checkedAttribution,citedStudies,timingTopic,timingRate} from './apaEvidence';
 import {notesPrompt,proposalGroups,readNotesDraft,type NotesGroup} from './proposalNotes';
@@ -121,6 +122,10 @@ export function reviewBatch(batch:ProposalBatch,raw:string,refs:string,title:str
         }
       }
     }
+  }
+  if(group.section==='chapter3'){
+    const plain=(id:string)=>(items.find(item=>item.id===id)?.html||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+    problems.push(...recruitmentChecks(plain('sampleSize'),plain('samplingMethod')));
   }
   return {items,problems};
 }

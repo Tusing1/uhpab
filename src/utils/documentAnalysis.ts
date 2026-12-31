@@ -40,7 +40,7 @@ export const analyzeDocument = async (file: File, documentType: DocumentType, co
     totalGuidelines: rubricScore.total,
     rubricScore,
     issues: weak.map(({ section, criterion }) => `${section.title}: ${(criterion.missing || [criterion.guidance]).join(' ')}`),
-    detailedIssues: weak.map(({ section, criterion }) => ({ section: section.title, issue: (criterion.missing || [criterion.guidance]).join(' '), severity: criterion.awarded === 0 ? 'high' : 'medium', guideline: `${MARKING_RUBRIC_VERSION}: ${criterion.awarded}/${criterion.marks}`, suggestion: (criterion.improvements || [criterion.guidance]).join(' ') })),
+    detailedIssues: weak.map(({ section, criterion }) => ({ section: section.title, issue: (criterion.missing || [criterion.guidance]).join(' '), severity: criterion.awarded === 0 ? 'high' : 'medium', guideline: `${rubricScore.rubricVersion || MARKING_RUBRIC_VERSION}: ${criterion.assessmentState==="unassessable"?"Review pending":criterion.awarded+"/"+criterion.marks}`, suggestion: (criterion.improvements || [criterion.guidance]).join(' ') })),
     suggestions: weak.slice(0, 5).map(({ criterion }) => (criterion.improvements || [criterion.guidance]).join(' ')),
   };
 };

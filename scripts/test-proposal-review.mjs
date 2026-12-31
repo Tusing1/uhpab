@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 
 const output=resolve('tmp/review-tests.mjs');
 await build({stdin:{resolveDir:process.cwd(),contents:[
+  'export * from "@/lib/proposalSafeguards";',
   'export * from "@/lib/researchCitations";',
   'export * from "@/lib/manuscriptContent";',
   'export * from "@/lib/manuscriptTableLayout";',
@@ -36,6 +37,18 @@ await build({stdin:{resolveDir:process.cwd(),contents:[
 const {draftWarnings,extractResearchCitations,manuscriptColumnWidths,readNotesDraft,proposalGroups}=await import(pathToFileURL(output));
 {
   const api=await import(pathToFileURL(output));
+  const sample='97 completed interviews, 10% non-response, 108 invitations';
+  assert.equal(api.recruitmentChecks('97 valid responses with 10% for non-response, 108 invitations','Five days each week for four weeks. Each week, 26 invitations will be allocated.').length,1);
+  assert.deepEqual(api.recruitmentChecks(sample,'27 invitations per week for 4 weeks'),[]);
+  assert.equal(api.recruitmentChecks(sample.replace('108','107'),'27 invitations per week for 4 weeks').length,2);
+  assert.deepEqual(api.recruitmentChecks('A planned census','20 weekly visits'),[]);
+  const visit='Waiting time in the outpatient department';
+  assert.match(api.notesPrompt(proposalGroups[2],visit,'Timed visits'),/simultaneous arrivals/);
+  assert.doesNotMatch(api.notesPrompt(proposalGroups[2],visit,'Published',true),/simultaneous arrivals/);
+  assert.doesNotMatch(api.notesPrompt(proposalGroups[2],'Hand washing','Staff'),/simultaneous arrivals/);
+  const dated=api.parseResearchReferences('Example Agency. (2025, May 19). First.\nExample Agency. (2026). Second.');
+  assert.equal(dated.length,2);
+  assert.equal(dated[0].key,api.researchCitationKey('Example Agency','2025'));
   const place='the outpatient department at District Hospital, Example District';
   const title=api.shortOpdTopic('Factors influencing waiting time and service delivery','Waiting Time and Service Delivery',place);
   assert.equal(title,'FACTORS INFLUENCING WAITING TIME AND SERVICE DELIVERY IN '+place.toUpperCase());
@@ -324,6 +337,8 @@ assert.equal(verified.findings.length,1);
 assert.equal(verified.rejected,3);
 const parts=['The target is 30 trainees.','The target is 20 trainees.','x'.repeat(23000),'y'.repeat(23000),'z'.repeat(33000)].map((text,i)=>({text,component:i?'step'+i:'scope'}));
 const {groups,skipped}=reviewGroups(parts);
+const privatePages=['titlePage','ethicalRequirements','informationSheets','maps'].map(component=>({component,text:'Private identifier',section:'appendices'}));
+assert.doesNotMatch(reviewGroups([...privatePages,parts[0]]).groups[0].prompt,/Private identifier/);
 assert.deepEqual(skipped,[parts[4]]);
 assert.equal(groups.length,2);
 assert.ok(groups.every(g=>g.prompt.length<=31500&&g.steps.includes(parts[0])));

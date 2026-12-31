@@ -34,6 +34,7 @@ export interface UhpabSectionGuidelines {
   formatting?: string;
 }
 
+import {proposalAdvice} from './proposalSafeguards';
 export interface UhpabWritingContext {
   respondents?: string;
   projectTitle?: string;
@@ -573,6 +574,7 @@ Task:
 
 Section contract:
 - ${sectionInstruction(context.sectionKey,context.componentId)}
+${context.projectType==='proposal' && !/secondary analysis|published aggregate/i.test(context.studyContext||'') ? proposalAdvice(context.sectionKey,[context.componentId],context.projectTitle||'') : ''}
 - Purpose: ${contract.purpose}
 - Output shape: ${contract.outputShape.join('; ')}
 - Allowed HTML: ${contract.allowedHtml.map((tag) => `<${tag}>`).join(', ')}

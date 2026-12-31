@@ -13,6 +13,7 @@ const reference=z.object({
 export type AppendixImageRef=z.infer<typeof reference>;
 export type AppendixContext={ownerId:string;projectId:string};
 export type AppendixAsset={ownerId:string;projectId:string;id:string;sourceSha256:string;sha256:string;fileName:string;file:Blob;original:Blob;preview:Blob};
+export type ExportMap={file:File;caption:string};
 export type ResolvedAppendixImage={reference:AppendixImageRef;bytes:Uint8Array};
 type RasterOptions={decodeRaster?:RasterDecoder};
 export const APPENDIX_IMAGE_BYTES=9_000_000;

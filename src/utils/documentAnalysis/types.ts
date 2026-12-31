@@ -31,6 +31,7 @@ export interface RubricCriterionScore {
   missing?: string[];
   improvements?: string[];
   assessmentState?: 'assessed' | 'unassessable';
+  pendingMarks?: number;
 }
 
 export interface RubricSectionScore {

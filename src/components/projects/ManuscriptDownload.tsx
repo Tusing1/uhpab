@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { configureInstalledManuscriptFonts, configureManuscriptFonts, installedFontAccessAvailable, manuscriptFontsReady } from '@/lib/manuscriptPdfFonts';
 
+import type {ExportMap} from '@/lib/appendixAssets';
 type ManuscriptDownloadProps = {
   title: string;
   plan: StudentPlan | null;
@@ -23,8 +24,8 @@ type ManuscriptDownloadProps = {
   setReviewCopy: (value:boolean)=>void;
   disabled?: boolean;
   disabledReason?: string;
-  onDownload: (compact:boolean) => void | Promise<void>;
-  onDownloadPdf: (compact:boolean) => void | Promise<void>;
+  onDownload: (compact:boolean,map?:ExportMap) => void | Promise<void>;
+  onDownloadPdf: (compact:boolean,map?:ExportMap) => void | Promise<void>;
   onReviewCorrections?: () => void;
 };
 
@@ -37,6 +38,10 @@ export function focusManuscriptDownloads() {
 }
 
 export function ManuscriptDownload({ title, plan, chapters, openStep, projectType, busy, reviewCopy, setReviewCopy, disabled = false, disabledReason, onDownload, onDownloadPdf, onReviewCorrections }: ManuscriptDownloadProps) {
+  const [mapFile,setMapFile]=useState<File>();
+  const [caption,setCaption]=useState('');
+  const exportMap=mapFile ? {file:mapFile,caption} : undefined;
+  const needsCaption=!!mapFile && !caption.trim();
   const [compactResults,setCompactResults] = useState(true);
   const feedback=useReportProblem();
   const review = useMemo(()=>plan && academicConsistency(plan,chapters,projectType,compactResults),[plan,chapters,projectType,compactResults]);
@@ -52,7 +57,7 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
     fontRequest.current?.abort(); fontRequest.current = null;
     setFontBusy(false); setFontError(''); setFontOpen(open);
   };
-  const downloadPdf = () => { if (manuscriptFontsReady()) void onDownloadPdf(compactResults); else changeFontOpen(true); };
+  const downloadPdf = () => { if (manuscriptFontsReady()) void onDownloadPdf(compactResults,exportMap); else changeFontOpen(true); };
   const fonts = async (files?: FileList|'tinos') => {
     fontRequest.current?.abort();
     const request = new AbortController();
@@ -63,7 +68,7 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
       else if (files) await configureManuscriptFonts(Array.from(files), request.signal);
       else await configureInstalledManuscriptFonts(request.signal);
       if (fontRequest.current !== request || request.signal.aborted) return;
-      setFontOpen(false); await onDownloadPdf(compactResults);
+      setFontOpen(false); await onDownloadPdf(compactResults,exportMap);
     }
     catch (error) { if (fontRequest.current === request && !request.signal.aborted) setFontError(error instanceof Error ? error.message : 'The fonts could not be read. Choose DOCX instead.'); }
     finally { if (fontRequest.current === request) { fontRequest.current = null; setFontBusy(false); } }
@@ -74,11 +79,11 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
     </DialogDescription></DialogHeader>
       <Button type="button" variant="outline" disabled={fontBusy} onClick={()=>fonts('tinos')}>Create PDF with Tinos</Button>
       {fontBusy && <button type="button" className="min-h-11 text-sm underline" onClick={()=>changeFontOpen(true)}>Cancel font request</button>}
-      {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(compactResults); }}>Download DOCX instead</Button>}
+      {!installedFontAccessAvailable() && <Button onClick={() => { changeFontOpen(false); void onDownload(compactResults,exportMap); }}>Download DOCX instead</Button>}
       {installedFontAccessAvailable() && <Button type="button" disabled={fontBusy} onClick={() => fonts()}>{fontBusy ? 'Reading fonts...' : 'Use installed Times New Roman'}</Button>}
       <label className="space-y-2 text-sm font-medium">Regular, bold, italic and bold italic TTF files<input aria-label="Times New Roman font files" type="file" multiple accept=".ttf" disabled={fontBusy} className="block w-full min-w-0 rounded border p-3" onChange={event => { if (event.target.files?.length) void fonts(event.target.files); event.target.value = ''; }}/></label>
       {fontError && <p role="alert" className="text-sm text-destructive">{fontError}</p>}
-      {installedFontAccessAvailable() && <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(compactResults); }}>Download DOCX instead</Button>}
+      {installedFontAccessAvailable() && <Button variant="outline" onClick={() => { changeFontOpen(false); void onDownload(compactResults,exportMap); }}>Download DOCX instead</Button>}
     </DialogContent></Dialog>
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-64">
@@ -96,6 +101,16 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
             <button type="button" disabled={busy||disabled} className="min-h-11 text-left font-medium text-primary underline" onClick={()=>openStep(targets[0])}>Open {targets[0].label}</button>
           </div>)}
         </div>}
+        {!chapters._publishedData && !(Array.isArray(chapters._appendixAttachments)&&chapters._appendixAttachments.some(a=>a?.appendixKey==='maps')) &&
+          <details className="mt-2 min-w-0 text-sm">
+            <summary className="cursor-pointer py-3 font-medium">Study area map {mapFile?'(selected)':'(optional)'}</summary>
+            <p className="text-muted-foreground">For these downloads only. The map is not uploaded or saved to the project.</p>
+            <input type="file" aria-label="Study area map" accept="image/png,image/jpeg" disabled={busy} className="my-2 block w-full min-w-0 max-w-full rounded border p-2"
+              onChange={e=>{setMapFile(e.target.files?.[0]);setCaption('');}}/>
+            {mapFile && <label className="block">Map caption and source
+              <input required maxLength={200} disabled={busy} value={caption} onChange={e=>setCaption(e.target.value)} className="my-1 block min-h-11 w-full rounded border bg-background p-2" />
+            </label>}
+          </details>}
         <label className="mt-2 block text-sm">Cover and declaration
           <select disabled={busy} className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2 text-base sm:text-sm" value={reviewCopy?'review':'award'} onChange={e=>setReviewCopy(e.target.value==='review')}>
             <option value="review">Review copy (not submitted)</option>
@@ -124,11 +139,11 @@ export function ManuscriptDownload({ title, plan, chapters, openStep, projectTyp
         {reviewCopy && <p className="mt-1 text-sm text-muted-foreground">The review copy replaces the cover, declaration and approval text. Other sections may still identify you. Check unfinished sections and missing attachments before submission.</p>}
       </div>
       <div className="grid w-full min-w-0 gap-2 sm:w-auto">
-      <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>
+      <Button className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled || needsCaption} title={disabled ? disabledReason : 'Download the whole saved manuscript as PDF'} onClick={downloadPdf}>
         {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
         {busy ? 'Preparing manuscript...' : `Download ${projectType} PDF`}
       </Button>
-      <Button variant="outline" className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled} title={disabled ? disabledReason : 'Download the whole saved manuscript as DOCX'} onClick={()=>onDownload(compactResults)}>
+      <Button variant="outline" className="min-h-11 max-w-full gap-2 whitespace-normal text-left" disabled={busy || disabled || needsCaption} title={disabled ? disabledReason : 'Download the whole saved manuscript as DOCX'} onClick={()=>onDownload(compactResults,exportMap)}>
         {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0" />}
         {busy ? 'Please wait...' : `Download ${projectType} DOCX`}
       </Button>

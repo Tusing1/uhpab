@@ -32,6 +32,17 @@ await check('Proposal excludes report-only work and includes budget and work pla
   assert.ok(!proposal.some(section => ['results', 'discussion'].includes(section.id)));
   assert.equal(proposal.reduce((sum, section) => sum + section.marks, 0), 64);
 });
+await check('Proposal letter authenticity cannot be awarded from extracted text',()=>{
+  const data=response(['met','met']);
+  data.criteria[0].id='introduction-letter';
+  const [letter]=engine.validateStrictMarkingBatch(JSON.stringify(data),[{...criteria[0],id:'introduction-letter',marks:1}],chunks,true);
+  assert.equal(letter.pendingMarks,1);
+  assert.equal(letter.awarded,0);
+  assert.equal(letter.assessmentState,'unassessable');
+  const mixed=validate(response(['missing','unassessable']));
+  assert.equal(mixed.pendingMarks,1.5);
+  assert.equal(mixed.awarded,0);
+});
 await check('Application computes partial marks and ignores model totals', () => {
   const score = validate(response());
   assert.equal(score.awarded, 2.25); assert.equal(score.status, 'partial'); assert.equal(score.pageNumber, 4);
@@ -80,12 +91,14 @@ await check('An unidentified section never borrows text from another chapter', a
   assert.equal(score.sections[0].criteria[0].assessmentState, 'unassessable');
   assert.match(score.sections[0].criteria[0].guidance, /absence has not been established/);
 });
-await check('Retention defaults to exactly seven days, including older local records', () => {
+await check('Seven-day metadata must not expire documents while deletion is disabled', () => {
   const now = Date.parse('2026-10-17T12:00:00Z');
   assert.equal(retention.defaultDocumentExpiry(now), '2026-10-24T12:00:00.000Z');
   const record = { createdAt: new Date(now).toISOString() };
   assert.equal(retention.isResearchDocumentExpired(record, now + 7 * 86400000 - 1), false);
-  assert.equal(retention.isResearchDocumentExpired(record, now + 7 * 86400000), true);
+  assert.equal(retention.documentDeletionEnabled,false);
+  assert.throws(()=>retention.assertDocumentDeletionAllowed(),/disabled/);
+  assert.equal(retention.isResearchDocumentExpired(record, now + 7 * 86400000), false);
   assert.equal(retention.isResearchDocumentExpired({ ...record, keepDocument: true }, now + 90 * 86400000), false);
 });
 await check('Unreadable PDF pages force a provisional assessment', async () => {

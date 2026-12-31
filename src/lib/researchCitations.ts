@@ -59,6 +59,8 @@ export function extractResearchCitations(text: string): ResearchCitation[] {
   return [...found.values()];
 }
 
+// In-text keys use only the year, including for dated institutional webpages.
+export const referenceDate = new RegExp('^([^()]{2,800})\\(('+yearPattern+')(?:,\\s*(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\\s+(?:0?[1-9]|[12]\\d|3[01]))?)?\\)\\s*\\.','i');
 /** Keep wrapped entries together; never match an author in one entry to a year in another. */
 export function parseResearchReferences(text: string): ResearchReference[] {
   const entries: string[] = [];
@@ -66,14 +68,14 @@ export function parseResearchReferences(text: string): ResearchReference[] {
     let current = '';
     for (const line of paragraph.split('\n').map(line => line.trim()).filter(Boolean)) {
       if (/^(?:references|bibliography)$/i.test(line)) continue;
-      const startsEntry = new RegExp(`^[^()]{2,800}\\((${yearPattern})\\)\\s*\\.`, 'i').test(line);
+      const startsEntry = referenceDate.test(line);
       if (startsEntry && current) { entries.push(current); current = ''; }
       current += `${current ? ' ' : ''}${line}`;
     }
     if (current) entries.push(current);
   }
   return entries.map(entry => {
-    const match = entry.match(new RegExp(`^([^()]{2,800})\\((${yearPattern})\\)\\s*\\.`, 'i'));
+    const match = entry.match(referenceDate);
     return { text: entry, ...(match ? { key: researchCitationKey(match[1].trim().replace(/\.$/, ''), match[2]) } : {}) };
   });
 }

@@ -3,8 +3,10 @@ import { sanitizeFileName, triggerBrowserDownload } from './download';
 
 export function criterionAllocation(criterion: RubricCriterionScore, structural = false) {
   const awarded = structural ? 0 : criterion.awarded;
-  const pending = structural || criterion.assessmentState === 'unassessable' ? Math.max(0, criterion.marks - awarded) : 0;
-  return { awarded, pending, withheld: Math.max(0, criterion.marks - awarded - pending), total: criterion.marks };
+  const remaining=Math.max(0,criterion.marks-awarded);
+  const pending = structural ? remaining : criterion.assessmentState === 'unassessable'
+    ? Math.min(remaining,Math.max(0,criterion.pendingMarks ?? remaining)) : 0;
+  return { awarded, pending, withheld: Math.round((remaining-pending)*100)/100, total: criterion.marks };
 }
 export function markingAllocation(rubric: RubricScore | RubricSectionScore, structural = 'assessmentMode' in rubric && rubric.assessmentMode === 'structural') {
   const criteria = 'sections' in rubric ? rubric.sections.flatMap(section => section.criteria) : rubric.criteria;

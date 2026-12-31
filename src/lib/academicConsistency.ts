@@ -60,6 +60,7 @@ function checkBudget(table: string[][]) {
   return Math.abs(total-sum) > .005 ? 'Budget rows add up to '+Number(sum.toFixed(2))+', not '+total+'.' : '';
 }
 
+import {recruitmentChecks,timedVisit} from './proposalSafeguards';
 // Only compare like quantities. A recruitment target is not the achieved sample.
 export function academicConsistency(plan: StudentPlan, chapters: Chapters, type: 'proposal'|'report', compactResults=false) {
   const findings: Finding[] = [];
@@ -208,6 +209,20 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
   }
   const size = method('sampleSize');
   if(type==='proposal'){
+    const sampling=method('samplingMethod'),collection=method('dataCollection');
+    for(const warning of recruitmentChecks(size?.text||'',sampling?.text||''))
+      add('invitation-count',warning,true,size,sampling);
+    const procedure=[sampling,collection,method('researchInstruments')].map(step=>step?.text).join(' ');
+    if(budget?.text && /\b(?:field|research) assistants?\b/i.test(procedure) && !/assistant|personnel|staffing|in.kind/i.test(budget.text))
+      add('field-cost','The plan uses an assistant. Include their cost or identify in-kind support.',true,budget,collection);
+    if(tools?.text && timedVisit([procedure,tools.text,method('studyPopulation')?.text].join(' '))){
+      if(/session (?:log|record|register)|arrival (?:log|register)/i.test(procedure) && !/session (?:log|record|register)|arrival (?:log|register)/i.test(tools.text))
+        add('session-record','The method names a session record. Include the blank record or identify the authorised register.',true,tools,collection);
+      if(/exit interview/i.test(procedure) && !/(?:study|visit|participant|matching|form|unique) (?:code|id|number)/i.test(tools.text))
+        add('visit-link','Check that the timing sheet and exit interview can be linked by code without names.',true,tools,collection);
+      if(/systematic/i.test(sampling?.text||'') && !/random (?:start|number|position)|randomly|draw lots|lottery/i.test(sampling!.text))
+        add('random-start','Specify how the first eligible arrival is selected at random for each sampling interval.',true,sampling);
+    }
     const population=method('studyPopulation');
     const minimumAge=(step?:PlanStep)=>step?.text.match(/\b(?:aged?\s+(?:at least\s+)?|at least\s+)(\d{1,2})\s+years?\s+(?:or older|and above|and over)\b/i)?.[1];
     const required=minimumAge(eligibility);
@@ -218,7 +233,6 @@ export function academicConsistency(plan: StudentPlan, chapters: Chapters, type:
     }
     const month=(step?:PlanStep)=>step?.text.match(/\b(?:in|during)\s+((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d\d)\b/i)?.[1];
     const objective=find('chapter1','specificObjectives');
-    const collection=method('dataCollection');
     const period=month(objective);
     const fieldwork=collection?.text.match(/\b(?:data collection|the survey|fieldwork)\s+(?:will (?:take place|be conducted|occur)|is scheduled)\s+(?:in|during)\s+([A-Za-z]+\s+20\d\d)\b/i)?.[1];
     if(period && fieldwork && period.toLowerCase()!==fieldwork.toLowerCase())

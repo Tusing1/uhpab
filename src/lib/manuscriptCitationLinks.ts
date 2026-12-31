@@ -1,5 +1,5 @@
 import { htmlToDOM, Element, Text, type DOMNode } from 'html-react-parser';
-import { organisationNames } from './researchCitations';
+import { organisationNames, referenceDate } from './researchCitations';
 
 export type ManuscriptReferenceLink = { text: string; anchor: string; authors: string[]; year: string };
 const plain = (nodes: DOMNode[]): string => nodes.map(node => node instanceof Text ? node.data : node instanceof Element ? plain(node.children as DOMNode[]) : '').join('');
@@ -21,7 +21,9 @@ export function manuscriptReferenceLinks(html: string): ManuscriptReferenceLink[
     // Bibliography exports collapse typographic spaces, including those in journal titles.
     const text=entry.replace(/\s+/g,' ');
     if (/\[\[|\.{4,}|add (?:full|reference|source)|placeholder/i.test(text)) return [];
-    const match = text.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)\.\s*(\S.+)$/u);
+    const dated=text.match(referenceDate);
+    const match = dated && text.slice(dated[0].length).trim().length>1 ? dated
+      : text.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|n\.d\.)\)\.\s*(\S.+)$/u);
     if (!match) return [];
     const author = match[1].trim();
     const people = [...author.matchAll(/(?:^|,\s*(?:&\s*)?)([\p{L}'’-]+(?: [\p{L}'’-]+)*),\s*\p{Lu}\./gu)];

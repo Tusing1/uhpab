@@ -47,7 +47,7 @@ export function DocumentReview({steps,openStep,disabled,depth=false,collection=f
     {depth&&<><EvidenceReview steps={steps} openStep={openStep} disabled={disabled}/>
       <h3 className="mt-4 font-semibold">Academic review with AI</h3>
       <p>Questions about synthesis, research gaps, scope and methods. The provider cannot read the original publications.</p></>}
-    <p>Each group sends its readable text, including any names, to the writing provider for one request. Use only de-identified material. Comparisons are within groups, not between groups. Nothing is edited.</p>
+    <p>One request sends the listed sections to the writing provider. Remove personal details first. Check preliminary pages, consent, letters and maps separately. Each group is reviewed on its own; your writing stays unchanged.</p>
     {skipped.length>0&&<p className="mt-2 text-amber-800">Too long for comparison: {skipped.map(s=>s.label).join(', ')}. Review separately.</p>}
     {groups.map((g,i)=>{
       const entry=results[i]?.prompt===g.prompt?results[i]:undefined;

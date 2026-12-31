@@ -14,7 +14,8 @@ const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
 // Repeat the methodological anchors for each batch. Never silently truncate a section.
 export function reviewGroups(steps:PlanStep[],task=instructions){
   const prompt=(items:PlanStep[])=>task+'\n'+JSON.stringify(items.map((s,i)=>[i+1,s.section,s.component,clean(s.text)]));
-  const readable=steps.filter(s=>clean(s.text));
+  const readable=steps.filter(s=>clean(s.text) && !/^preliminary/i.test(s.section) &&
+    !/^(?:titlePage|approval|declaration|ethicalRequirements|informationSheets|consentForm|approvalLetters|introductionLetter|schoolApprovals|pictures|maps|similarityReport)$/i.test(s.component));
   const core=readable.filter(s=>/^(specificObjectives|researchQuestions|scope|studyDesign|studyPopulation|sampleSize|studyVariables|inclusionExclusion|dataManagement|dataPresentation|tools)$/.test(s.component));
   const shared=prompt(core).length<12000?core:[];
   const groups:ReviewGroup[]=[];

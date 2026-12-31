@@ -26,6 +26,22 @@ async function wordText(project) {
   return xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 }
 
+{
+  const log='<p>C. Session log</p><p>Position: ____ Time: ____:____ Patients ahead: ____ Active rooms: ____</p>';
+  const mock=tools=>({type:'proposal',title:'Outpatient visit timing',reviewCopy:true,chapters:{
+    appendices:{tools},references:{content:'Example Agency. (2025, May 19). Service notes. https://example.org/notes\n\nTest, J. (2024). A paper. Sample Journal, 11(1), 1-3.'},
+    chapter1:{background:'Earlier service notes (Example Agency, 2025).'}
+  }});
+  const raw=await a.buildTemplateDocx('proposal',mock('<table><tr><th>Code</th><th>Question</th><th>Response options</th></tr><tr><td>EX01</td><td>First visit?</td><td>Yes / No</td></tr></table>'+log));
+  const xml=strFromU8(unzipSync(new Uint8Array(await raw.arrayBuffer()))['word/document.xml']);
+  assert.match(xml,/Table A1: Clinic session record/);
+  assert.match(xml,/w:anchor="manuscript_ref_1"/);
+  assert.match(xml,/<w:i\/>[^<]*(?:(?!<\/w:r>).)*Sample Journal, 11<\/w:t>/);
+  const filled=await wordText(mock(log.replace('Position: ____','Position: 123')));
+  assert.match(filled,/Position: 123/);
+  assert.doesNotMatch(filled,/Clinic session record/);
+  console.log('PASS journal styling, dated citation link, blank log grid and retained filled observations');
+}
 // Fictional teaching cases. Each row gives an objective focus, a finding and its numerator.
 const cases = [
   {
