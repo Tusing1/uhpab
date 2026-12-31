@@ -41,4 +41,8 @@ assert.ok(!check('CHAPTER THREE: METHODOLOGY\n3.12 Quality control').has('qualit
 assert.ok(!check('APPENDICES\nAppendix 2: Ethical requirements\nAn introductory letter from the school was supplied to the coordinator before any data collection.').has('consent-form'));
 const entry='Šimşek, A., & Okuroğlu, B. (2024). A study of placement practices.';
 assert.equal(a.countStructuralReferences(entry+'\n'+entry),1);
+assert.equal(a.countStructuralReferences('Author, A., & Tutor, B.\n(2025). A study of placement practices.'),1);
+assert.equal(a.countStructuralReferences('Author, A. (2025).\nA study of placement practices.'),1);
+assert.equal(a.countStructuralReferences('Author, A. (2025).\n'+entry),1);
+assert.equal(a.countStructuralReferences('Author, A. (2025).\nhttps://example.org/untitled'),0);
 console.log('PASS native report headings, combined eligibility, Unicode references and negative controls');

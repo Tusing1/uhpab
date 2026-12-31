@@ -4,7 +4,7 @@ import type { RubricCriterionScore, RubricScore } from './types';
 
 import {referenceDate} from '@/lib/researchCitations';
 import {recruitmentChecks} from '@/lib/proposalSafeguards';
-export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-4';
+export const STRUCTURAL_ENGINE_VERSION = 'local-structure-substantive-5';
 const reviewPoints:Record<string,string>={
   'problem-statement':'Match the numerical evidence to the actual outcome and denominator. Distinguish other sites from local evidence and explain the consequences.',
   'objective-based-literature':'Map findings to each objective. Distinguish direct measurements from indirect evidence and explain disagreement.',
@@ -113,9 +113,23 @@ const substantiveLines = (block: Block) => block.lines.filter(line =>
 export function countStructuralReferences(text: string): number {
   const entries = new Set<string>();
   const pattern = /^\s*(?:\[?\d+[\].)]?\s+)?(\p{L}[\p{L}\p{M} '’&.,-]{2,650}?)\s*\(?(?:19|20)\d{2}[a-z]?\)?\.\s+(.{12,})$/iu;
-  for (const line of text.split(/\r?\n/)) {
-    const dated=line.trim().match(referenceDate);
-    if (!placeholder.test(line) && (pattern.test(line) || (dated && line.trim().slice(dated[0].length).trim().length>=12))) entries.add(normalize(line));
+  // PDF line endings can fall between the last author, date and title.
+  // Never attach a new dated entry or a URL as the missing title.
+  const lines=text.split(/\r?\n/).map(line=>line.trim());
+  for (let i=0;i<lines.length;i++) {
+    let line=lines[i];
+    if(!line||placeholder.test(line))continue;
+    const next=lines[i+1]||'';
+    if(!referenceDate.test(line) && /^[\p{L}][\p{L}\p{M} '’&.,-]+,\s*\p{Lu}\.$/u.test(line) &&
+        /^\((?:19|20)\d{2}[a-z]?\)\./i.test(next))line+=' '+lines[++i];
+    const dated=line.match(referenceDate);
+    if(dated && line.slice(dated[0].length).trim().length<12){
+      const continuation=lines[i+1]||'';
+      if(continuation && !referenceDate.test(continuation) && !pattern.test(continuation) &&
+          !/^(?:https?:|doi:|\d+$)/i.test(continuation) && !placeholder.test(continuation))
+        line+=' '+continuation;
+    }
+    if (pattern.test(line) || (dated && line.slice(dated[0].length).trim().length>=12)) entries.add(normalize(line));
   }
   return entries.size;
 }
