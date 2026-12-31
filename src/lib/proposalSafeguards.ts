@@ -25,7 +25,7 @@ export function proposalAdvice(section:string,fields:string[],context:string) {
   if(advice.length && timedVisit(context)) {
     advice.push('Distinguish time to consultation from total visit duration, and specific patient experiences from general satisfaction.');
     if(section==='chapter3'||section==='appendices')
-      advice.push('For linked timing and exit interviews, separate observation, interview and session records. Use a study code, no names. Plan for clock checks, simultaneous arrivals, early departures and missing times. Use median and interquartile range for skewed waits. Keep experience questions on the interview only. Follow the approved protocol; do not add unsupplied indicators.');
+      advice.push('For linked timing and exit interviews separate observation, interview and session records. Use codes, no names. Clarify missed positions versus refusals. Address pretest re-enrolment, clock checks and simultaneous arrivals; never guess an uncertain match. Separate early departures and invalid pairs from valid waits. Use median and interquartile range for skewed waits. Keep experience questions on the interview only. Follow the protocol; do not add unsupplied indicators.');
   }
   return advice.join(' ');
 }

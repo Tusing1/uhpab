@@ -10,7 +10,7 @@ import {EvidenceReview} from './EvidenceReview';
 import {collectionInstructions} from '@/lib/collectionPlan';
 type Result=(ReturnType<typeof readConflicts>|ReturnType<typeof depthResults>)&{provider:string};
 export function DocumentReview({steps,openStep,disabled,depth=false,collection=false}:{steps:PlanStep[];openStep:(step:PlanStep)=>void;disabled:boolean;depth?:boolean;collection?:boolean}){
-  const {groups,skipped}=useMemo(()=>reviewGroups(steps,collection?collectionInstructions:depth?depthInstructions:undefined),[steps,depth,collection]);
+  const {groups,skipped}=useMemo(()=>reviewGroups(steps,collection?collectionInstructions:depth?depthInstructions:undefined,collection),[steps,depth,collection]);
   const tools=steps.find(s=>s.section==='appendices'&&s.component==='tools');
   const [results,setResults]=useState<Record<number,{prompt:string;result?:Result;error?:string}>>({});
   const [loading,setLoading]=useState<number>();

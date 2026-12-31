@@ -45,6 +45,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
   const ready=preview?.context===snapshot();
   const step=(id:string)=>plan.steps.find(s=>s.section===group.section&&s.component===id);
   const available=preview?.items.filter(x=>step(x.id)?.status==='Empty')||[];
+  const compareOnly=!Object.keys(group.fields).some(id=>step(id)?.status==='Empty');
   const chosen=available.filter(item=>selected.includes(item.id));
   const [repair,setRepair]=useState<{context:string;raw:string;tasks:ProposalBatch[];plan:NonNullable<ReturnType<typeof planEvidenceRepair>>}>();
   const generate=async(correct=false)=>{
@@ -133,7 +134,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
       }
       setError(problems.join(' '));
       if(!items.length)return;
-      setSelected(items.filter(item=>!item.review.issues.length).map(item=>item.id));
+      setSelected(items.filter(item=>step(item.id)?.status==='Empty'&&!item.review.issues.length).map(item=>item.id));
       setPreview({papers,items,context:snapshot()});
     }catch(e){
       setError(e instanceof SyntaxError?'The response was incomplete. No draft inserted.':e instanceof Error?e.message:'Draft unavailable.');
@@ -179,14 +180,24 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
         </div>:<p>The manuscript changed. Discard the pending correction.</p>}
         <Button variant="ghost" disabled={loading} onClick={()=>{setRepair(undefined);setError('')}}>Discard request</Button>
       </div>}
-      {!preview && !repair && <Button disabled={disabled||loading||!notes.trim()||!!series&&series.context!==snapshot()||!Object.keys(group.fields).some(id=>step(id)?.status==='Empty')} onClick={()=>generate()}>{loading?'Preparing draft...':series?'Draft objective '+(series.parts.length+1):'Generate section preview'}</Button>}
+      {compareOnly && !preview && <p>These sections already contain writing. A new preview cannot replace it.</p>}
+      {!preview && !repair && <Button disabled={disabled||loading||!notes.trim()||!!series&&series.context!==snapshot()} onClick={()=>generate()}>{loading?'Preparing draft...':series?'Draft objective '+(series.parts.length+1):compareOnly?'Preview alternative wording':'Generate section preview'}</Button>}
       {loading && <p role="status">{progress||'Preparing your preview. Keep this page open.'}</p>}
       {error&&<p role="alert" className="text-destructive">{error}</p>}
       {preview&&<>
         <StudyList studies={citedStudies(preview.papers,preview.items.map(i=>i.html).join(" "))}/>
         {!ready&&<p role="alert">Your manuscript has changed. Discard this preview before continuing.</p>}
-        <p>Check facts, citations and calculations. Existing writing is kept. Inserted sections still need saving and review.</p>
-        <p role="status" className="font-medium">{available.filter(i=>i.review.issues.length).length} of {available.length} sections flagged for review. Flagged sections start unchecked.</p>
+        {preview.items.filter(item=>step(item.id)?.status!=='Empty').map(item=>
+          <details key={item.id} className="border-t [overflow-wrap:anywhere]">
+            <summary className="cursor-pointer py-3 font-medium">Compare {step(item.id)?.label||item.id}</summary>
+            <p className="font-semibold">Current writing</p>
+            <p className="my-2 max-h-60 overflow-auto whitespace-pre-line">{step(item.id)?.text}</p>
+            <p className="font-semibold">Alternative · {item.review.words} words · Not saved</p>
+            {item.review.issues.map(issue=><p key={issue} className="my-2 border-l-2 border-amber-500 pl-2">{issue}</p>)}
+            <div className="prose max-h-80 overflow-auto" dangerouslySetInnerHTML={{__html:item.html}}/>
+          </details>)}
+        {!!available.length && <p>Check facts, citations and calculations. Existing writing is kept. Inserted sections still need saving and review.</p>}
+        {!!available.length && <p role="status" className="font-medium">{available.filter(i=>i.review.issues.length).length} of {available.length} sections flagged for review. Flagged sections start unchecked.</p>}
         {available.map(item=>{
           const {words,characters,issues}=item.review;
           return <div key={item.id} className="space-y-2 border-t py-2">
@@ -207,13 +218,13 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
               setSelected(ids=>ids.filter(id=>id!==item.id));
             }}/>
           </div>})}
-        <div className="flex flex-wrap gap-2"><Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
+        <div className="flex flex-wrap gap-2">{!!available.length && <Button disabled={!ready||disabled||!chosen.length} onClick={()=>{
           const rest=available.filter(item=>!selected.includes(item.id));
           const cited=citedStudies(preview.papers,chosen.map(i=>i.html).join(' '));
           apply(group.section,chosen.map(({id,html})=>({id,html})),cited);
           setSelected([]);
           setPreview(rest.length?{...preview,items:rest,context:snapshot(chosen,cited)}:undefined);
-        }}>Insert into {chosen.length} empty {chosen.length === 1 ? 'section' : 'sections'}</Button>
+        }}>Insert into {chosen.length} empty {chosen.length === 1 ? 'section' : 'sections'}</Button>}
         <Button variant="outline" disabled={disabled} onClick={()=>setPreview(undefined)}>Discard preview</Button></div>
       </>}
     </div>

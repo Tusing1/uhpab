@@ -12,12 +12,15 @@ const instructions=[
 
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
 // Repeat the methodological anchors for each batch. Never silently truncate a section.
-export function reviewGroups(steps:PlanStep[],task=instructions){
+export function reviewGroups(steps:PlanStep[],task=instructions,collection=false){
   const prompt=(items:PlanStep[])=>task+'\n'+JSON.stringify(items.map((s,i)=>[i+1,s.section,s.component,clean(s.text)]));
   const readable=steps.filter(s=>clean(s.text) && !/^preliminary/i.test(s.section) &&
+    (!collection || s.section==='chapter3' || /^(specificObjectives|researchQuestions|scope|tools|budget|workPlan)$/.test(s.component)) &&
     !/^(?:titlePage|approval|declaration|ethicalRequirements|informationSheets|consentForm|approvalLetters|introductionLetter|schoolApprovals|pictures|maps|similarityReport)$/i.test(s.component));
   const core=readable.filter(s=>/^(specificObjectives|researchQuestions|scope|studyDesign|studyPopulation|sampleSize|studyVariables|inclusionExclusion|dataManagement|dataPresentation|tools)$/.test(s.component));
-  const shared=prompt(core).length<12000?core:[];
+  const shared:PlanStep[]=[];
+  // Keep short protocol anchors even if the whole instrument cannot be repeated.
+  for (const step of core) if(prompt([...shared,step]).length<12000)shared.push(step);
   const groups:ReviewGroup[]=[];
   const skipped:PlanStep[]=[];
   let current=[...shared];
@@ -27,7 +30,11 @@ export function reviewGroups(steps:PlanStep[],task=instructions){
   };
   for(const s of readable){
     if(shared.includes(s))continue;
-    if(prompt([...shared,s]).length>31500){skipped.push(s);continue}
+    if(prompt([...shared,s]).length>31500){
+      if(prompt([s]).length<=31500)groups.push({steps:[s],prompt:prompt([s])});
+      else skipped.push(s);
+      continue;
+    }
     if(prompt([...current,s]).length>31500)flush();
     current.push(s);
   }

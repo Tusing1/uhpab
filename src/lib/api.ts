@@ -554,9 +554,9 @@ export const buildTemplateDocx = async (projectType: 'proposal' | 'report', proj
     }
     const labels:Record<string,string>={tools:'Table A{n}: Data collection sheet',ethicalRequirements:'Table B{n}: Ethical requirements',budget:'Table F{n}: Proposed budget',workPlan:'Table G{n}: Work plan'};
     const tableLabel=projectData.chapters?._publishedData && key==='tools' ? 'Table A' : labels[key];
-    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools',tableLabel }) : contentOrPlaceholder(saved, section.description)));
+    main.push(heading(section.title, HeadingLevel.HEADING_2, AlignmentType.LEFT, (key==='maps' && !!options.exportMap) || !!saved && ['ethicalRequirements','informationSheets','budget','workPlan'].includes(key)), ...(!saved.trim()&&appendixImages.some(image=>image.reference.appendixKey===key)?[]:options.structuredSections?.includes(`appendices.${key}`) || hasStructuredManuscriptContent(saved) ? chapterManuscriptBlocks(saved, section.description, { preserveTableHeaders: true, instrument:key==='tools',tableLabel }) : contentOrPlaceholder(saved, section.description)));
     for(const [index,image] of appendixImages.filter(image=>image.reference.appendixKey===key).entries()){
-      const ref=image.reference,scale=Math.min(1,600/ref.width,600/ref.height),caption=ref.caption||`Image ${index+1}`;
+      const ref=image.reference,scale=Math.min(1,600/ref.width,(key==='maps' && saved ? 420 : 600)/ref.height),caption=ref.caption||`Image ${index+1}`;
       main.push(new Paragraph({alignment:AlignmentType.CENTER,keepNext:true,spacing:{line:240,before:160,after:120},children:[new ImageRun({type:ref.mimeType==='image/png'?'png':'jpg',data:image.bytes,transformation:{width:ref.width*scale,height:ref.height*scale},altText:{name:ref.id,title:caption,description:caption}})]}),new Paragraph({style:'ResearchCaption',alignment:AlignmentType.CENTER,keepLines:true,spacing:{line:480,after:160},children:[textRun(caption)]}));
     }
   }
