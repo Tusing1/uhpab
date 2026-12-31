@@ -128,7 +128,7 @@ export function readNotesDraft(group:NotesGroup,raw:string,refs:string,sources:u
     // A preview lists the chapter contents, not provider-generated study claims.
     if(id==='introduction' && group.section!=='chapter2')
       return {id,html:group.section==='chapter1'?firstPreview:methodsPreview(false)};
-    const draft=checkedDraftTables(sanitizeChapterHtml(group.section==='chapter3'?value.replace(/^\s*<h3>[^<]*<\/h3>\s*(?=<p>)/i,''):value),protocol,id==='tools');
+    const draft=checkedDraftTables(sanitizeChapterHtml(group.section==='chapter3'?value.replace(/^\s*<h3>[^<]*<\/h3>\s*(?=<p>)/i,'').replace(/^\s*<h3>\s*(?:3\.\d+\s+)?(?:study variables|data presentation)\s*<\/h3>\s*(?=<table\b)/i,''):value),protocol,id==='tools');
     const html=id==='studyVariables'?draft.replace(/<th>\s*How it will be measured\s*<\/th>/gi,'<th>Measurement</th>'):
       id==='dataPresentation'?draft.replace(/No percentage will be reported if the denominator is zero\./g,'A zero denominator precludes a percentage.'):draft;
     if(!html.replace(/<[^>]+>/g,'').trim())throw Error('Missing text for '+id);
@@ -172,7 +172,7 @@ export function draftWarnings(notes:string,html:string){
   if(/(?:within|in|during) (?:the )?(?:past|last|preceding|previous) /i.test(notes) &&
     /shifts? (?:preceding|before) the (?:last|past|previous)/i.test(html))
     warnings.push('Check the recall period. The draft places shifts before the period rather than within it.');
-  if(/\b(?:significantly|correlates? with|causes?|proves?)\b/i.test(html.replace(/\b(?:cannot|does not|do not|can not|will not|may not|not)\s+(?:directly\s+)?(?:establish (?:causes?|that [^.]{1,40} causes?)|(?:observe compliance,? |measure [^.]{1,35} or )?test causes?|prove|cause|correlate with|significantly)\b/gi,'')))
+  if(/\b(?:significantly|correlates? with|causes?|caused|proves?)\b/i.test(html.replace(/\b(?:cannot|does not|do not|can not|will not|may not|not)\s+(?:directly\s+)?(?:support claims of cause and effect|establish (?:causes?|that [^.]{1,40} causes?)|(?:observe compliance,? |measure [^.]{1,35} or )?test causes?|prove|cause|correlate with|significantly)\b/gi,'')))
     warnings.push('Check claims of significance, correlation or cause against the original results.');
   return warnings;
 }

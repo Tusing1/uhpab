@@ -24,6 +24,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
 }){
   const [index,select]=useState(0),[notes,setNotes]=useState(''),[error,setError]=useState('');
   const [loading,setLoading]=useState(false);
+  const [provider,setProvider]=useState('');
   const [lite,setLite]=useState(false);
   const [automatic,setAutomatic]=useState(false);
   const [progress,setProgress]=useState('');
@@ -63,13 +64,21 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
       const papers=tasks.flatMap(b=>b.papers);
       const task=withReviewProgress(tasks[parts.length],parts.join(''),papers);
       const prompt=repair?.plan.prompt??task.prompt;
-      const ask=async()=>lite && !managedWriting && !hasPersonalDeepSeek()
-        ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
-        : await generateWriting(prompt);
+      const ask=async()=>{
+        if(managedWriting){
+          const answer=await studentWriting(prompt);
+          if(current())setProvider(answer.provider||'');
+          return answer.text!;
+        }
+        return lite && !hasPersonalDeepSeek()
+          ? (await generateResearchResponse(prompt,[],{model:'gemini-3.1-flash-lite'})).text
+          : await generateWriting(prompt);
+      };
       let raw:string,notice='';
       if(!repair&&managedWriting&&automatic&&index<2){
         if(!current())return;
         const draft=await studentWriting(prompt);
+        if(current())setProvider(draft.provider||'');
         // Preserve one request per later section, one per remaining theme and one report.
         const laterSections=proposalGroups.length-index-1;
         const laterThemes=tasks.length-parts.length-1;
@@ -185,6 +194,7 @@ export function ProposalNotes({title,plan,refs,sources,disabled,apply,busy,publi
       {loading && <p role="status">{progress||'Preparing your preview. Keep this page open.'}</p>}
       {error&&<p role="alert" className="text-destructive">{error}</p>}
       {preview&&<>
+        {provider && <p role="status">Draft provider: {provider}</p>}
         <StudyList studies={citedStudies(preview.papers,preview.items.map(i=>i.html).join(" "))}/>
         {!ready&&<p role="alert">Your manuscript has changed. Discard this preview before continuing.</p>}
         {preview.items.filter(item=>step(item.id)?.status!=='Empty').map(item=>

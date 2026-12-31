@@ -168,10 +168,13 @@ for (const n of [1,3,4,5]) {
   assert.ok(body.length<=budget.maxCharacters && body.split(/\s+/).length<=budget.maxWords);
 }
 assert.throws(()=>readNotesDraft(proposalGroups[1],JSON.stringify({introduction:'<script>alert(1)</script>',body:'text'}),'',[]));
+assert.deepEqual(draftWarnings('','The survey will not support claims of cause and effect.'),[]);
+assert.equal(draftWarnings('','It will not support claims of cause and effect, but age caused delays.').length,1);
 assert.ok(draftWarnings('blank missing','incorrect/blank (0)').length);
 assert.ok(draftWarnings('within preceding four weeks','shifts preceding the last four weeks').length);
 assert.deepEqual(draftWarnings('blank missing','blank responses are missing'),[]);
 const {previewChecks,draftQuality,applyPhrase,localEdit,correctionPrompt}=await import(pathToFileURL(output));
+assert.match(draftQuality('chapter3','studyVariables','<p>Age group by interview and record review.</p>','Exit interview only','').issues.join(' '),/record source/);
 assert.doesNotMatch(notesPrompt(proposalGroups[1],'Test topic','Supplied evidence'),/34-53|75 words|650 characters|Use 1 paragraph\./);
 assert.deepEqual(previewChecks('chapter2','introduction',localExample.replace(' In the greater','</p><p>In the greater')).issues,[]);
 const change=(from,to)=>JSON.stringify({from,to});

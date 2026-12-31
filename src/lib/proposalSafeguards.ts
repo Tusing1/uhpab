@@ -13,6 +13,8 @@ export function proposalAdvice(section:string,fields:string[],context:string) {
   }
   if(section==='chapter2') forFields('body','Distinguish direct measures from proxies. Compare conflicting findings and methods, then explain what is still unknown at the proposed site.');
   if(section==='chapter3'){
+    forFields('studyDesign','Write 45 to 52 words. Do not repeat age or place. Name the design, why it fits, and its limits on causal interpretation.');
+    forFields('studyVariables researchInstruments','Preserve each indicator source. Never add record review or use clinical records for an interview response.');
     forFields('studySetting studyPopulation','Distinguish documented location from proposed access. Do not presume access to records or adequate attendance.');
     forFields('sampleSize samplingMethod','Separate required completions from invitations. For proportional non-response divide the completion target by the response fraction and round invitations up. Reconcile allocations with the total. For systematic sampling specify the eligible frame, random start, interval, session allocation, handling repeat visits, refusals and shortfalls. Do not replace refusals by convenience.');
     forFields('studyVariables researchInstruments dataPresentation','Only include indicators mapped to an objective. Keep distinct outcomes separate. Give valid denominators, missing and uncertain codes, zero denominator and sparse subgroup handling. Do not invent scoring cutoffs.');

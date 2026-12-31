@@ -71,6 +71,9 @@ export function draftQuality(section:string,id:string,html:string,notes:string,r
   const metrics=previewChecks(section,id,html);
   const text=manuscriptPlainText(html);
   const issues=[...metrics.issues,...draftWarnings(notes,text)];
+  const recordSource=/\b(?:record review|review of .{0,25}records|patient files?|medical records?)\b/i;
+  if(id==='studyVariables' && recordSource.test(text) && !recordSource.test(notes))
+    issues.push('The variables add a record source not stated in the study notes. Check which items are interview-only before using it.');
   if (id==='studyDesign' && /\b(?:cross[ -]?sectional|one[- ]visit survey)\b/i.test(notes)
       && !/\bcross[ -]?sectional\b/i.test(text))
     issues.push('The draft does not name the planned cross-sectional design. Check the study design before inserting.');
